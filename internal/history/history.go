@@ -192,7 +192,7 @@ func apply(t *Transcript, e *entry, custom *string) {
 	if t.warming || e.Type == "last-prompt" && IsKeepWarm(e.LastPrompt) {
 		return
 	}
-	if e.Timestamp.After(t.Updated) {
+	if e.Timestamp.After(t.Updated) && e.Type != "api-request" {
 		t.Updated = e.Timestamp
 	}
 	switch e.Type {

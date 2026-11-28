@@ -24,6 +24,7 @@ func TestKeepWarmTurnLeavesTheTranscriptAsItWas(t *testing.T) {
 	before := x.Scan()[0]
 
 	warm := []string{
+		`{"type":"api-request","timestamp":"2026-10-01T10:51:00.100Z"}`,
 		`{"type":"user","promptId":"p2","uuid":"u2","timestamp":"2026-10-01T10:51:00Z","message":{"content":"` + KeepWarm + ` Reply with just: ok."}}`,
 		`{"type":"assistant","uuid":"a2","timestamp":"2026-10-01T10:51:02Z","message":{"model":"claude-opus-5-5","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"cache_read_input_tokens":90050,"cache_creation_input_tokens":20}}}`,
 		`{"type":"system","subtype":"turn_duration","timestamp":"2026-10-01T10:51:03Z"}`,
