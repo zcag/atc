@@ -45,7 +45,9 @@ type Agent struct {
 	Check   string     `json:"check,omitempty"`
 	Prompt  string     `json:"prompt,omitempty"`
 	Reset   *resetSpec `json:"reset,omitempty"`
-	Share   *share     `json:"share,omitempty"`
+	// KeepWarm, a duration, keeps its prompt cache from expiring while it sits idle, for up to that long after its last turn.
+	KeepWarm string `json:"keepWarm,omitempty"`
+	Share    *share `json:"share,omitempty"`
 	// Talk lets the user talk to it directly on a call; Person is who it sounds and looks like there, and Background
 	// replaces the background of whoever that is.
 	Talk       bool   `json:"talk,omitempty"`
@@ -108,6 +110,9 @@ func (a Agent) valid() error {
 	}
 	if a.Share != nil && a.Share.Page == "" {
 		return errors.New("share needs a page: the name of the page whose state it shares")
+	}
+	if _, err := a.warmFor(); err != nil {
+		return err
 	}
 	_, err := a.policy()
 	return err
@@ -191,7 +196,8 @@ func (a Agent) standing() string {
 - Messages reach you from the user, from your schedule and from other tools. One that is not from the user starts with a line in brackets saying where it came from.
 - This conversation starts over now and then, with a handover note. Keep what must outlive it in notes.md in your folder, and read that file when a conversation starts.
 - Park yourself (atc's park tool, or `+"`atc park`"+`) when your work with the user is done: nothing left for them to answer or look at. A parked agent leaves their list. When a wake-up turns up something for them, unpark (park with unpark) before you tell them; otherwise stay parked and keep it short.
-- Show pages with atc show; they belong to you, not to one conversation.`, a.label(), agentRef, a.Name, a.Folder)
+- Show pages with atc show; they belong to you, not to one conversation.
+- A message starting with `+history.KeepWarm+` only keeps your prompt cache from expiring: reply with just ok, use no tools, and do nothing else.`, a.label(), agentRef, a.Name, a.Folder)
 }
 
 func exists(p string) bool {
@@ -495,19 +501,76 @@ func (s *Server) watchAgents() {
 		}
 		for _, a := range s.localAgents() {
 			cur := agentSession(live, a.Name)
-			if cur == nil || !cur.Parked || cur.State != sessions.YourTurn || strings.HasPrefix(s.lastPrompt(cur.SessionID), seedMark) {
+			if cur == nil || !cur.Parked || cur.State != sessions.YourTurn {
 				continue
 			}
 			p, _ := a.policy()
-			if why := p.Due(time.Since(cur.Last()), cur.Context); why != "" {
+			if why := p.Due(time.Since(cur.Last()), cur.Context); why != "" && !strings.HasPrefix(s.lastPrompt(cur.SessionID), seedMark) {
 				go func() {
 					if err := s.resetAgent(context.Background(), a, why); err != nil {
 						log.Printf("agent %s: start over: %v", a.Name, err)
 					}
 				}()
+				continue
 			}
+			s.keepWarm(a, *cur)
 		}
 	}
+}
+
+// warmEvery is how long an idle agent goes before atc keeps its prompt cache warm: Claude Code's cache
+// lasts an hour from its last use, and rebuilding it costs 40 times what reading it does.
+const warmEvery = 50 * time.Minute
+
+const keepWarmPrompt = history.KeepWarm + " This only keeps your prompt cache from expiring. Reply with just: ok. Use no tools and do nothing else."
+
+func (a Agent) warmFor() (time.Duration, error) {
+	if a.KeepWarm == "" {
+		return 0, nil
+	}
+	d, err := time.ParseDuration(a.KeepWarm)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("keepWarm: a duration such as 6h, got %q", a.KeepWarm)
+	}
+	return d, nil
+}
+
+// keepWarm types a keep-warm prompt into an idle agent whose cache is about to expire, for up to its
+// keepWarm after its last real turn. The turn is invisible to atc (history.KeepWarm) but for its tokens.
+func (s *Server) keepWarm(a Agent, cur sessions.Session) {
+	limit, _ := a.warmFor()
+	if limit == 0 || !cur.Attachable || time.Since(cur.Last()) > limit || s.lineTo(a.Name) != nil {
+		return
+	}
+	s.mu.Lock()
+	cache := s.warmed[cur.SessionID]
+	s.mu.Unlock()
+	if cache.Before(cur.Last()) {
+		cache = cur.Last()
+	}
+	if time.Since(cache) < warmEvery {
+		return
+	}
+	mu := s.agentLock(a.Name)
+	if !mu.TryLock() {
+		return
+	}
+	go func() {
+		defer mu.Unlock()
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := s.Term.Send(ctx, cur.ID, keepWarmPrompt); err != nil {
+			log.Printf("agent %s: keep warm: %v", a.Name, err)
+			return
+		}
+		log.Printf("agent %s: keep warm (%s since its last turn)", a.Name, time.Since(cur.Last()).Round(time.Minute))
+		s.mu.Lock()
+		defer s.mu.Unlock()
+		if s.warmed == nil {
+			s.warmed = map[string]time.Time{}
+		}
+		s.warmed[cur.SessionID] = time.Now()
+	}()
 }
 
 // seedMark starts the first message of a conversation that started over; one with nothing after

@@ -68,6 +68,8 @@ email/
 - `every`, `from`, `check`, `prompt`: when it wakes up (below). `prompt` also starts its first
   conversation from atc.
 - `reset`: when its conversation starts over (below).
+- `keepWarm`: a duration such as `6h`, off by default: keeps its prompt cache warm while it sits idle, for that long
+  after its last turn ([below](#keeping-its-cache-warm)).
 - `talk`: `true` lets the user talk to it directly on a call ([Talking to an agent](calls.md#talking-to-an-agent)), off
   by default, and [what it may do there](#on-a-call) follows the assistant's level. `person` names who it sounds and looks like there, and `background` a background of its own over theirs. Settings, Persons sets both.
 - `whatsapp`: `true` gives it a WhatsApp group of its own with the user, where they write to it and it writes to them
@@ -158,6 +160,19 @@ off Claude's list under a dated name, its transcript kept. A conversation with n
 started over is left alone, so an idle agent never starts over twice. **Start over** in its menu does
 it now. The notes are in `agents/<name>/` in atc's config folder. This is the assistant's rule too
 (`internal/startover`).
+
+### Keeping its cache warm
+
+Claude Code's prompt cache lasts an hour from its last use. An agent that wakes later finds it gone and
+writes its whole conversation to the cache again, which costs about 40 times what reading it does: on a
+100k conversation that rebuild is most of what a quiet wake-up costs. With `keepWarm`, atc types a
+one-line `[atc: keep-warm]` prompt into the agent once it has been idle (parked, its turn over) for 50
+minutes, and again every 50 minutes, until `keepWarm` has passed since its last real turn. The agent
+answers `ok`. atc leaves that turn out of everything but token use: the session's last prompt, reply,
+time, summary, pushes, the feed and the start-over rule all still see its last real turn.
+
+It pays for an agent that wakes every few hours (a sweep every 3h is the clear case). For one that wakes
+once a day or less, the pings cost about what they save, so leave it off or keep `keepWarm` short.
 
 ### In the UI
 

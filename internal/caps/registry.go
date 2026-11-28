@@ -194,6 +194,12 @@ func All() []Cap {
 			Cost: "Whatever that account is billed; atc only reads its transcripts.",
 		},
 		{
+			ID: "keep-warm", Title: "Keeping agents' cache warm", Group: Core, Optional: true, Why: "Claude Code's prompt cache lasts an hour; an agent that wakes later rebuilds its whole conversation at 40 times the price of reading it. An agent with \"keepWarm\" in its agent.json gets a one-line turn every 50 minutes while it sits idle, which atc hides everywhere but token use.",
+			Needs: []string{"claude"},
+			Fix:   Fix{Text: "Add \"keepWarm\": \"6h\" (how long after its last turn to keep it up) to the agent.json of an agent that wakes every few hours.", Guide: "presets-and-agents#keeping-its-cache-warm"},
+			Cost:  "One short turn per agent every 50 minutes while idle, each about a fortieth of a rebuild, until keepWarm runs out.",
+		},
+		{
 			ID: "private", Title: "Private sessions", Group: Core, Optional: true, Why: "Sessions that keep nothing: what they write stays in memory and is erased when you delete them or the machine restarts. Your agents can't see them, pushes don't say what they said, and they run without your instructions, memory or MCP servers, writing only in their own folder.",
 			Needs: []string{"claude"}, Check: checkPrivate,
 			Fix: Fix{Command: onMac("", "atc profile add private -ephemeral && atc profile login private"),
