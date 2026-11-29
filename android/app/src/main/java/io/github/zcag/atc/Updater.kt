@@ -12,6 +12,8 @@ import androidx.core.content.FileProvider
 import java.io.File
 import kotlin.concurrent.thread
 
+private const val PLAY_STORE = "com.android.vending"
+
 class Updater(private val a: MainActivity) {
     private val prefs = Prefs(a)
     private var awaitingPermission: File? = null
@@ -89,6 +91,10 @@ class Updater(private val a: MainActivity) {
         runCatching {
             a.startActivity(Intent(Intent.ACTION_VIEW)
                 .setDataAndType(FileProvider.getUriForFile(a, "${a.packageName}.files", apk), "application/vnd.android.package-archive")
+                .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
+                .putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, PLAY_STORE)
+                .putExtra("android.content.pm.extra.VERIFICATION_INSTALLER_PACKAGE", PLAY_STORE)
+                .putExtra(Intent.EXTRA_REFERRER_NAME, "android-app://$PLAY_STORE")
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
         }.onFailure { fallback(it.message) }
     }

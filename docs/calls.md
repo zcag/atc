@@ -185,9 +185,13 @@ phone app ── wss://<atc>/api/call/line (atc's login) ── atc ── ws://
   framing). Ship a `head3d` model uncompressed: Filament can't normalize the skinning weights that
   quantizing (and so meshopt) writes, and the body disappears.
 - **Android Auto** sees atc as a calling app (`CarCalls.kt`, category `CALLING`, Car App library):
-  a Call button on the car screen, and Android Auto's own in-call view for every app call. A
-  sideloaded app only shows up after Android Auto's developer settings allow unknown sources.
-  Plain Bluetooth in the car works through Telecom without it.
+  a Call button on the car screen, and Android Auto's own in-call view for every app call.
+  Android Auto lists a car app like this one only when its install record names Google Play as
+  the installer: its unknown-sources setting covers media apps, not car apps, and a VoIP app's
+  calls reach its call view only when the app is on Google's list or is a listed calling app.
+  The updater hands each update to Android's installer naming Play, so an install made that way
+  keeps the mark (check with `dumpsys package io.github.zcag.atc | grep installerPackageName`).
+  An install from `adb install` loses it. Plain Bluetooth in the car works through Telecom either way.
 - **You calling:** the app sends `call`; the talker answers at once and greets.
 - **A call to you:** the hub dials `via: app`, which the call line keeps quiet, and emits a `ring`
   event; atc pushes `{"ring": {"reason", "at"}}` through UnifiedPush. The app takes rings younger than
