@@ -5,7 +5,7 @@ import asyncio, os, sys, time, unittest
 from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_press import OFF, ON, fake, frames, talk
+from test_press import FRAME, OFF, ON, fake, frames, talk
 
 WINDOW_MS = 32
 
@@ -36,6 +36,29 @@ class Commit(unittest.IsolatedAsyncioTestCase):
         await frames(t, ms(700), OFF)
         self.assertIn("committed", t.events)
         self.assertFalse(t.in_speech)
+
+
+class SpeechOverASentTurn(unittest.IsolatedAsyncioTestCase):
+    async def sent(self):
+        t = fake()
+        t.reply, t.unfinished, t.utt, t.app = asyncio.get_running_loop().create_future(), "the sent turn", bytearray(FRAME * 5), None
+        t.a.barge = 10 ** 6
+        return t
+
+    async def test_the_answer_going_live_keeps_recording_what_they_still_say(self):
+        t = await self.sent()
+        await frames(t, 5, ON)
+        self.assertTrue(t.reopening)
+        t.went_live()
+        before = len(t.utt)
+        await frames(t, 50, ON)
+        self.assertEqual(len(t.utt), before + 50 * len(FRAME))
+
+    async def test_the_answer_going_live_after_they_stopped_empties_the_buffer(self):
+        t = await self.sent()
+        t.went_live()
+        self.assertEqual(t.utt, bytearray())
+        self.assertTrue(t.live)
 
 
 class Hold(unittest.IsolatedAsyncioTestCase):

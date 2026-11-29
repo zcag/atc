@@ -651,6 +651,14 @@ class Talk:
             asyncio.ensure_future(self.send_cmd({"cmd": "flush"}))
         self.log(event="barge-in", said=said)
 
+    def went_live(self):
+        """Delta's answer is audible: what they said before it is done with, unless they are still saying it. Speech that
+        began over a sent turn runs on in the same buffer and transcript, and emptying the buffer under it stopped both
+        until the turn ended."""
+        self.live, self.opening, self.unfinished = True, False, None
+        if not self.in_speech:
+            self.utt = bytearray()
+
     def talking(self):
         return self.live and (bool(self.speaking) or bool(self.reply and not self.reply.done()))
 
@@ -949,7 +957,8 @@ class Talk:
                 if first:
                     mark("first_audio")
                     await self.may_speak.wait()
-                    self.live, self.utt, self.opening, self.unfinished, first = True, bytearray(), False, None, False
+                    self.went_live()
+                    first = False
                 item, head, rate = [sentence, 0, False, b""], b"", self.rate
                 self.speaking.append(item)
                 if gap:
