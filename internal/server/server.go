@@ -50,7 +50,7 @@ import (
 )
 
 type Server struct {
-	agentMu map[string]*sync.Mutex
+	keyMu   map[string]*sync.Mutex
 	leaving map[string]Agent
 	warmed  map[string]time.Time
 	linesMu sync.Mutex

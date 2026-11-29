@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 
 	"github.com/zcag/atc/internal/backlog"
@@ -46,6 +48,28 @@ func TestBacklog(t *testing.T) {
 	}
 	if _, body := get(t, ts.URL+"/api/backlog", "tok"); body != "[]\n" && body != "[]" {
 		t.Fatalf("empty list: %q", body)
+	}
+}
+
+func TestBacklogStartsOnce(t *testing.T) {
+	bin := fakeClaude(t)
+	os.WriteFile(filepath.Join(filepath.Dir(bin), "agents.json"), []byte(`[{"id":"abcd1234","sessionId":"s9","kind":"background","pid":1,"state":"working","cwd":"/tmp","name":"try it"}]`), 0o644)
+	ts := serverWith(t, bin, nil, Voice{})
+	_, body := do(t, "POST", ts.URL+"/api/backlog", "tok", `{"dir":"/tmp","title":"try it"}`)
+	var it backlog.Item
+	json.Unmarshal([]byte(body), &it)
+
+	var wg sync.WaitGroup
+	for range 3 {
+		wg.Go(func() {
+			if res, body := do(t, "POST", ts.URL+"/api/backlog/"+it.ID+"/start", "tok", ""); res.StatusCode != 200 || !strings.Contains(body, "abcd1234") {
+				t.Errorf("start: %d %s", res.StatusCode, body)
+			}
+		})
+	}
+	wg.Wait()
+	if started, _ := os.ReadFile(filepath.Join(filepath.Dir(bin), "started")); strings.Count(string(started), "--bg") != 1 {
+		t.Fatalf("pressing start three times starts one session, got:\n%s", started)
 	}
 }
 

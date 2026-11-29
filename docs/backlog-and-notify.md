@@ -11,7 +11,8 @@ the board, or `/`) is its own screen, filtered by project like the list:
   behind *prompt* on the row; without one the session gets the title).
 - Items are **ready** or **blocked** (with what they wait on). **Start** turns one into a session
   with that first message (in its own worktree if you set that), and the item follows the
-  session's state until you mark it **done**. The session is told it came from the backlog, and
+  session's state until you mark it **done**. Starting it again while that session runs opens it
+  rather than starting another. The session is told it came from the backlog, and
   marks its own item done or blocked with the `mark` MCP tool.
 - **Put on the backlog** (a session's menu, or the palette) sets a session aside: it stops unless it
   is working, and its item gets **Resume**, which brings that same conversation back.

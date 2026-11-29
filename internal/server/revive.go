@@ -276,7 +276,7 @@ func (s *Server) reviveOne(r running) (string, error) {
 		return "", errRetired
 	}
 	if was.Agent != "" {
-		mu := s.agentLock(was.Agent)
+		mu := s.keyLock(was.Agent)
 		mu.Lock()
 		defer mu.Unlock()
 	}

@@ -110,7 +110,7 @@ func (s *Server) lineOver(l *hubLink) {
 	if !ok {
 		return
 	}
-	mu := s.agentLock(a.Name)
+	mu := s.keyLock(a.Name)
 	mu.Lock()
 	defer mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -141,7 +141,7 @@ func (s *Server) agentLine(w http.ResponseWriter, r *http.Request) {
 		lineRefused(w, http.StatusForbidden, map[string]string{"why": "off", "title": a.label(), "error": a.label() + " has no \"talk\": true in its agent.json"})
 		return
 	}
-	mu := s.agentLock(a.Name)
+	mu := s.keyLock(a.Name)
 	mu.Lock()
 	defer mu.Unlock()
 	live, err := s.M.Live(r.Context())

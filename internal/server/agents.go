@@ -344,16 +344,16 @@ func (s *Server) fullID(ref string) string {
 	return ref
 }
 
-func (s *Server) agentLock(name string) *sync.Mutex {
+func (s *Server) keyLock(key string) *sync.Mutex {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.agentMu == nil {
-		s.agentMu = map[string]*sync.Mutex{}
+	if s.keyMu == nil {
+		s.keyMu = map[string]*sync.Mutex{}
 	}
-	if s.agentMu[name] == nil {
-		s.agentMu[name] = &sync.Mutex{}
+	if s.keyMu[key] == nil {
+		s.keyMu[key] = &sync.Mutex{}
 	}
-	return s.agentMu[name]
+	return s.keyMu[key]
 }
 
 // agentSession is the agent's current conversation: its newest one Claude still lists.
@@ -383,7 +383,7 @@ func (s *Server) hasTranscript(sid string) bool {
 }
 
 func (s *Server) wakeAgent(ctx context.Context, a Agent, text string) (string, error) {
-	mu := s.agentLock(a.Name)
+	mu := s.keyLock(a.Name)
 	mu.Lock()
 	defer mu.Unlock()
 	return s.deliverAgent(ctx, a, text)
@@ -551,7 +551,7 @@ func (s *Server) keepWarm(a Agent, cur sessions.Session) {
 	if time.Since(cache) < warmEvery {
 		return
 	}
-	mu := s.agentLock(a.Name)
+	mu := s.keyLock(a.Name)
 	if !mu.TryLock() {
 		return
 	}
@@ -599,7 +599,7 @@ const handoverPrompt = "[atc: this conversation is about to start over] Write a 
 // one starts with it (parked as the old one was), and the old one leaves Claude's list under a
 // dated name, its transcript kept.
 func (s *Server) resetAgent(ctx context.Context, a Agent, why string) error {
-	mu := s.agentLock(a.Name)
+	mu := s.keyLock(a.Name)
 	if !mu.TryLock() {
 		return errAgentBusy
 	}

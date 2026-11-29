@@ -35,7 +35,7 @@ func fakeClaude(t *testing.T) string {
 	os.WriteFile(bin, []byte(`#!/bin/sh
 case "$1" in
 agents) cat "`+dir+`/agents.json" ;;
---bg) echo "$@" > "`+dir+`/started"; echo "backgrounded · abcd1234 · x" ;;
+--bg) echo "$@" >> "`+dir+`/started"; echo "backgrounded · abcd1234 · x" ;;
 attach) IFS= read -r line; printf '%s' "$line" > "`+dir+`/sent" ;;
 esac
 `), 0o755)

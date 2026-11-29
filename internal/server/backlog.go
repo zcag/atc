@@ -137,6 +137,9 @@ func (s *Server) backlogRemove(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) backlogStart(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
+	mu := s.keyLock("backlog/" + id)
+	mu.Lock()
+	defer mu.Unlock()
 	var it backlog.Item
 	for _, x := range s.Backlog.List() {
 		if x.ID == id {
@@ -146,6 +149,13 @@ func (s *Server) backlogStart(w http.ResponseWriter, r *http.Request) {
 	if it.ID == "" {
 		backlogFail(w, backlog.ErrNotFound)
 		return
+	}
+	if !it.Aside && it.Session != "" && it.Status != backlog.Done {
+		live, _ := s.M.Live(r.Context())
+		if i := slices.IndexFunc(live, func(x sessions.Session) bool { return it.Of(x.SessionID, x.ID) }); i >= 0 {
+			s.done(w, live[i].ID, nil)
+			return
+		}
 	}
 	if it.Aside && it.SID != "" {
 		ref, err := s.wake(r.Context(), it.SID)

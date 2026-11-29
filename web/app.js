@@ -5634,7 +5634,12 @@ function BacklogPage({ live, say, onAdd, only }) {
     } catch (e) { say(`Not ${verb.toLowerCase()}: ${e.message}`); }
   };
   const remove = async (it) => { try { await call(it, "DELETE"); load(); say(`Deleted: ${itemTitle(it)}`); } catch (e) { say(e.message); } };
-  const start = async (it) => { try { go((await call(it, "POST", undefined, "/start")).id); say(it.aside ? "Resumed." : "Session started."); load(); } catch (e) { say(e.message); } };
+  const starting = useRef(new Set());
+  const start = async (it) => {
+    if (starting.current.has(it.id)) return;
+    starting.current.add(it.id);
+    try { go((await call(it, "POST", undefined, "/start")).id); say(it.aside ? "Resumed." : "Session started."); await load(); } catch (e) { say(e.message); } finally { starting.current.delete(it.id); }
+  };
   const run = (it) => itemRun(it, live);
   const primary = (it) => {
     const st = itemStage(it), r = run(it);
