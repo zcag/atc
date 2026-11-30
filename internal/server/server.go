@@ -983,7 +983,7 @@ func worktreeable(ctx context.Context, dir string) error {
 	var repos []string
 	entries, _ := os.ReadDir(dir)
 	for _, e := range entries {
-		if _, err := os.Stat(filepath.Join(dir, e.Name(), ".git")); err == nil && e.IsDir() {
+		if fi, err := os.Stat(filepath.Join(dir, e.Name(), ".git")); err == nil && fi.IsDir() {
 			repos = append(repos, filepath.Join(dir, e.Name()))
 		}
 	}
