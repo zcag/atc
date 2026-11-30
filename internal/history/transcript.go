@@ -91,6 +91,7 @@ type rawMsg struct {
 type block struct {
 	Type      string          `json:"type"`
 	Text      string          `json:"text"`
+	Thinking  string          `json:"thinking"`
 	Name      string          `json:"name"`
 	ID        string          `json:"id"`
 	ToolUseID string          `json:"tool_use_id"`
@@ -524,6 +525,8 @@ func convert(m rawMsg) []Message {
 			text, _ := SlashCommand(b.Text)
 			sd := envelope(text)
 			out = append(out, Message{Role: "user", Text: sd.body, Time: m.Timestamp, Via: sd.via, Channel: sd.channel, Pastes: sd.pastes, Mark: sd.mark, Kind: sd.kind})
+		case b.Type == "thinking" && strings.TrimSpace(b.Thinking) != "":
+			out = append(out, Message{Role: "assistant", Text: strings.TrimSpace(b.Thinking), Time: m.Timestamp})
 		case b.Type == "image" && m.Type == "user":
 			if img := image(b); img != "" {
 				images = append(images, img)

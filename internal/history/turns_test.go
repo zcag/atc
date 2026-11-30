@@ -114,6 +114,14 @@ func TestMidTurnMessagesBelongToTheTurn(t *testing.T) {
 	}
 }
 
+func TestThinkingWithWordsIsShown(t *testing.T) {
+	var m rawMsg
+	json.Unmarshal([]byte(`{"type":"assistant","timestamp":"2026-10-01T10:00:00Z","message":{"content":[{"type":"thinking","thinking":"","signature":"x"},{"type":"thinking","thinking":"Your note arrived mid-step; waiting for the build.\n","signature":"y"}]}}`), &m)
+	if got := convert(m); len(got) != 1 || got[0].Role != "assistant" || got[0].Text != "Your note arrived mid-step; waiting for the build." {
+		t.Fatalf("the words Claude Code shows as a summary line should be in the transcript, the empty thinking not: %+v", got)
+	}
+}
+
 func TestWaitingFollowsTheQueue(t *testing.T) {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "s.jsonl")
