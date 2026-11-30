@@ -294,7 +294,8 @@ func Run(ctx context.Context, c *client.Client) error {
 	mcp.AddTool(s, &mcp.Tool{Name: "mark", Description: "Mark a backlog item done, blocked (with what it waits on) or ready again. " +
 		"A session started from the backlog marks its own item: done when the work has shipped, blocked when it cannot go on without something."}, t.mark)
 	mcp.AddTool(s, &mcp.Tool{Name: "park", Description: "Park a session (default: this one): it leaves the user's list and sends no pushes until it needs them " +
-		"(a question or a permission brings it back). An agent parks itself when its work with the user is done, and unparks when it has something for them."}, t.park)
+		"(a question or a permission brings it back). An agent parks itself when its work with the user is done, and unparks when it has something for them. " +
+		"Parking is not an ending: a worker whose job is over is stopped, or removed with `atc rm` once nothing will resume it, never left parked."}, t.park)
 	mcp.AddTool(s, &mcp.Tool{Name: "shelve", Description: "Send a session to the backlog: it stops (its memory freed; a working one at the end of its turn), " +
 		"leaves the user's list, and becomes a backlog item that resumes the same conversation where it left off when started. " +
 		"For sessions the user won't come back to for a while; park keeps one warm instead. Only on the user's word."}, t.shelve)
