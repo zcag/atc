@@ -76,8 +76,9 @@ and the sender uses atc's client; the rest are what a login means.
 - **The approval line is text.** "relays the user's own go-ahead" is the last line of a message, added
   and refused in atc's client (`internal/client/self.go`), not by the server, and what acts on it is
   the receiving Claude reading it. Any session with a shell can read your token (`~/.config/atc/token`)
-  and post a message that ends in that line. A session
-  talked into it by something it read can therefore approve work in another session.
+  and post a message that ends in that line. Any session
+  can also set `approved` itself, so one talked into it by something it read can approve work in another
+  session; the receiving Claude weighing the relay is the only guard.
 - **The assistant acts without a tap.** Nobody can approve a tool on a call or on WhatsApp, so what it may do is set up front:
   [its level](assistant.md#what-it-may-do-alone), `daily` by default. At `daily` it reads your files and the web, so a page that
   talks it into something has more to work with than at `limited`; at `full` there are no checks at all.

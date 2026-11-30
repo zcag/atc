@@ -743,7 +743,7 @@ func sendTo(args []string) error {
 	fs := flags("send")
 	report := fs.Bool("report", false, "from inside a Claude session: ask it to answer this session")
 	wake := fs.Bool("wake", false, "from inside a Claude session: resume it although it is stopped and not waiting on this session")
-	approved := fs.Bool("approved", false, "from the assistant only: this relays the user's own go-ahead, so it counts as their approval")
+	approved := fs.Bool("approved", false, "this relays the user's go-ahead, as you understood it; the receiver weighs it and acts on it without asking them again")
 	fs.Parse(args)
 	args = fs.Args()
 	if len(args) < 1 {

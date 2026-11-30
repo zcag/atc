@@ -18,8 +18,8 @@ func TestRelayedApproval(t *testing.T) {
 		t.Fatalf("not approved but marked: %q", text)
 	}
 	other := []sessions.Session{{SessionID: "me", ID: "me", Kind: "background", Title: "x", Attachable: true}}
-	if _, err = Signed(other, Sign{Approved: true}, "merge it"); err == nil {
-		t.Fatal("a non-assistant session relayed an approval")
+	if text, err = Signed(other, Sign{Approved: true}, "merge it"); err != nil || !strings.Contains(text, relayedApproval) {
+		t.Fatalf("another session could not relay the user's go-ahead: %q %v", text, err)
 	}
 	guests := []sessions.Session{{SessionID: "me", ID: "me", Kind: "hub", Agent: "guests", Title: "guests", Attachable: true}}
 	if _, err = Signed(guests, Sign{Approved: true}, "deploy it"); err == nil {

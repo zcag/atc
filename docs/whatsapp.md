@@ -80,9 +80,9 @@ and without your WhatsApp tools or atc's settings, so it can reach people only t
 conversation.
 
 What needs you it brings to the assistant with `report`; the assistant asks you on whatever channel
-you are on and passes your yes back with `send @guests` and `approved`. Only the assistant can mark a
-message as your go-ahead (atc refuses `approved` from any other session, the guests' conversation
-included), so nothing a guest says can approve anything as long as its Claude follows its brief: see
+you are on and passes your yes back with `send @guests` and `approved`. The guests' conversation
+cannot mark a message as your go-ahead (atc refuses `approved` from it), and @guests takes a go-ahead
+only from the assistant, so nothing a guest says can approve anything as long as its Claude follows its brief: see
 [what atc does not enforce](security.md#what-atc-does-not-enforce). Its Claude loads only atc's MCP
 (`--strict-mcp-config`): no WhatsApp, mail or browser of yours. A `mcp.json` in `~/guests` adds the
 tools you want it to have (a wiki your groups plan in, say) and a `settings.json` there holds back what

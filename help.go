@@ -279,7 +279,7 @@ path under the server's home.`,
 		flags: [][2]string{
 			{"--report", "from inside a Claude session: ask the other to report back to this one"},
 			{"--wake", "from inside a Claude session: resume it although it stopped and does not wait on this one"},
-			{"--approved", "from the assistant only: this relays the user's own go-ahead, so it counts as their approval"},
+			{"--approved", "this relays the user's go-ahead, as you understood it; the receiver weighs it and acts on it without asking them again"},
 		},
 		examples: []string{"atc send 2 run the tests again", "make test 2>&1 | atc send 'upload test'", "atc send @reports what changed today?"},
 		more: `It reads stdin when no text is given. @name wakes that agent, starting its conversation if

@@ -133,8 +133,8 @@ So you can hand a big job to one session and let it organize the rest:
 
 These are not hidden subagents. Each is an ordinary session on your board, which you can open, correct or take over at any point. Every
 message says which session sent it and whether it wants a report back, so nothing has to be pieced together later. A request from
-another session doesn't count as your approval to push, deploy or send. Only the assistant can pass your go-ahead on, because you
-gave it. [What atc does not enforce](docs/security.md#what-atc-does-not-enforce) says where the limits of that are.
+another session doesn't count as your approval to push, deploy or send by itself. When you tell a session to have another one do it,
+it passes your go-ahead on, and the receiving session weighs it and acts without asking you again. [What atc does not enforce](docs/security.md#what-atc-does-not-enforce) says where the limits of that are.
 
 Below is one such chain: a Grafana alert woke @ops, which worked out what broke, put the evidence on a page and rang the phone.
 
