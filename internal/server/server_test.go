@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -360,6 +361,17 @@ func TestStartWorktreeAndSend(t *testing.T) {
 	ts := serverWith(t, bin, nil, Voice{})
 	dir := t.TempDir()
 	b, _ := json.Marshal(map[string]any{"dir": dir, "name": "Fix the Login bug!", "prompt": "go", "worktree": true})
+	if res, body := do(t, "POST", ts.URL+"/api/sessions", "tok", string(b)); res.StatusCode != 400 || !strings.Contains(body, "not in a git repository") {
+		t.Fatalf("worktree outside a repo: %d %s", res.StatusCode, body)
+	}
+	repo := filepath.Join(dir, "repo")
+	if err := exec.Command("git", "init", "-q", repo).Run(); err != nil {
+		t.Fatal(err)
+	}
+	if res, body := do(t, "POST", ts.URL+"/api/sessions", "tok", string(b)); res.StatusCode != 400 || !strings.Contains(body, "start in the repo itself ("+repo+")") {
+		t.Fatalf("worktree in a folder of repos: %d %s", res.StatusCode, body)
+	}
+	b, _ = json.Marshal(map[string]any{"dir": repo, "name": "Fix the Login bug!", "prompt": "go", "worktree": true})
 	if res, body := do(t, "POST", ts.URL+"/api/sessions", "tok", string(b)); res.StatusCode != 200 {
 		t.Fatalf("start: %d %s", res.StatusCode, body)
 	}

@@ -957,6 +957,9 @@ func (s *Server) startSession(ctx context.Context, req startReq) (id string, err
 		return s.startOpenCode(ctx, dir, req.Name, req.Prompt, e, p)
 	}
 	if req.Worktree {
+		if err := worktreeable(ctx, dir); err != nil {
+			return "", err
+		}
 		extra = append(extra, "--worktree="+worktreeName(req.Name))
 	}
 	if req.Engine != "" {
@@ -970,6 +973,24 @@ func (s *Server) startSession(ctx context.Context, req startReq) (id string, err
 		s.tag(ctx, id, func(m *store.Meta) { m.Engine = cmp.Or(req.Engine, m.Engine) })
 	}
 	return id, err
+}
+
+// worktreeable refuses a worktree outside a git repo: claude --bg reports such a start as backgrounded, then exits.
+func worktreeable(ctx context.Context, dir string) error {
+	if _, err := gitIn(ctx, dir, "rev-parse", "--show-toplevel"); err == nil {
+		return nil
+	}
+	var repos []string
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if _, err := os.Stat(filepath.Join(dir, e.Name(), ".git")); err == nil && e.IsDir() {
+			repos = append(repos, filepath.Join(dir, e.Name()))
+		}
+	}
+	if len(repos) == 0 {
+		return badf("%s is not in a git repository, so it cannot have a worktree: start without one", dir)
+	}
+	return badf("%s is not a git repository, so it cannot have a worktree: start in the repo itself (%s) or without one", dir, strings.Join(repos, ", "))
 }
 
 func worktreeName(name string) string {

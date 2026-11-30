@@ -136,7 +136,7 @@ type startIn struct {
 	Prompt   string `json:"prompt,omitempty" jsonschema:"the first message"`
 	Name     string `json:"name,omitempty" jsonschema:"short title; without one Claude titles it"`
 	Host     string `json:"host,omitempty" jsonschema:"machine name from the sessions list; default the main one"`
-	Worktree bool   `json:"worktree,omitempty" jsonschema:"work in its own git worktree so it cannot clash with other sessions in the repo"`
+	Worktree bool   `json:"worktree,omitempty" jsonschema:"work in its own git worktree so it cannot clash with other sessions in the repo; dir must be inside that git repo"`
 	Profile  string `json:"profile,omitempty" jsonschema:"Claude account to run it on, by name; default the one the folder belongs to. Only when the user names one"`
 	Report   bool   `json:"report,omitempty" jsonschema:"have it report back to you when done; only when your own next step needs its outcome. Off, the work is handed off and it does not report"`
 	Approved bool   `json:"approved,omitempty" jsonschema:"assistant only: the user told you, in their own words, to have exactly this done, so it counts as their approval for it (a merge, push, deploy, send)"`
@@ -699,12 +699,17 @@ func (t *tools) start(ctx context.Context, _ *mcp.CallToolRequest, in startIn) (
 	if in.Report {
 		out.Note = "it reports back here when done; use wait to block on it, read to check in"
 	}
+	seen := false
 	t.c.Until(ctx, id, 20*time.Second, func(s sessions.Session) bool {
+		seen = true
 		if s.Title != "" {
 			out.Title, out.State = s.Title, s.State
 		}
 		return s.Title != "" && s.State != sessions.Stopped
 	})
+	if !seen {
+		return nil, done{}, fmt.Errorf("the start of %s was accepted, but no session %s appeared in 20s: it ended at once or never ran. Check the folder and options; atc ls shows what runs", cmp.Or(in.Name, in.Preset, "the session"), id)
+	}
 	return nil, out, nil
 }
 
