@@ -7418,11 +7418,11 @@ function Queued({ p, edit, cancel, now, undo }) {
     <p class="qt">${unpathed(p.text)}</p>${(p.text.match(UPLOADED) || []).length > 0 && html`<p class="qa">${plural((p.text.match(UPLOADED) || []).length, "attachment")}</p>`}</div>`;
 }
 
-function WaitingMessage({ w }) {
+function WaitingMessage({ w, now }) {
   const [all, setAll] = useState(false);
   const text = cleanPrompt(w.text), images = (w.text.match(/\[Image #\d+\]/g) || []).length;
   const long = text.length > 600 || text.split("\n").length > 8;
-  return html`<div class="queued" role="status"><div class="qh"><b>Waiting</b><span>sent ${hhmm(w.at)}, Claude reads it when its current step ends</span></div>
+  return html`<div class="queued" role="status"><div class="qh"><b>Waiting</b><span>sent ${hhmm(w.at)}, Claude reads it when its current step ends</span>${now && html`<span class="acts"><button class="btn" onClick=${now}>Send now</button></span>`}</div>
     ${text && html`<p class=${long && !all ? "qt clamp" : "qt"}>${text}</p>`}${images > 0 && html`<p class="qa">${plural(images, "image")}</p>`}
     ${long && html`<button class="kb more" onClick=${() => setAll(!all)}>${all ? "Show less" : "Show all"}</button>`}</div>`;
 }
@@ -7654,10 +7654,12 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     return () => removeEventListener("atc-txprefs", f);
   }, []);
 
-  const deliver = async (p) => {
+  const sendNow = s.harness ? null : () => api(`/api/sessions/${s.id || sid}/keys`, { method: "POST", body: { keys: "send-now" } }).catch((e) => say(`Couldn't send it now: ${e.message}`));
+  const deliver = async (p, now) => {
     setPending((ps) => [...ps.filter((x) => x.id !== p.id), { ...p, state: "sending", queued: working }]);
     try {
       await api(`/api/sessions/${s.id || sid}/send`, { method: "POST", body: { text: p.text, suggested: p.suggested } });
+      if (now && working && sendNow) sendNow();
       setPending((ps) => ps.map((x) => (x.id === p.id ? { ...x, state: "sent", sent: Date.now() } : x)));
       setTimeout(loadIdx, 1500);
     } catch (e) {
@@ -7988,8 +7990,8 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
       case "stream": return html`${HUB_CHANNEL[r.st.channel] && html`<p class="evt">${HUB_CHANNEL[r.st.channel]}</p>`}<div class="prose live" dangerouslySetInnerHTML=${{ __html: quietCitations(md(r.st.text)) + '<span class="caret"></span>' }}></div>`;
       case "live": return html`<${LiveRow} s=${s} step=${running} since=${lastAt(lastBody) || last?.end} steps=${last?.steps || 0} />`;
       case "ask": return html`<${Ask} s=${s} a=${r.a} keyRef=${askKey} onType=${() => focusInput.current()} />`;
-      case "waiting": return html`<${WaitingMessage} w=${r.w} />`;
-      case "queued": return html`<${Queued} p=${r.p} now=${() => deliver(r.p)}
+      case "waiting": return html`<${WaitingMessage} w=${r.w} now=${working && sendNow} />`;
+      case "queued": return html`<${Queued} p=${r.p} now=${() => deliver(r.p, true)}
         edit=${() => { setPending((ps) => ps.filter((x) => x.id !== r.p.id)); setDraft((d) => [d, unpathed(r.p.text)].filter(Boolean).join("\n")); focusInput.current(); }}
         cancel=${() => { setPending((ps) => ps.map((x) => (x.id === r.p.id ? { ...x, state: "cancelled" } : x))); setTimeout(() => setPending((ps) => ps.filter((x) => !(x.id === r.p.id && x.state === "cancelled"))), 8000); }}
         undo=${() => setPending((ps) => ps.map((x) => (x.id === r.p.id ? { ...x, state: "queued" } : x)))} />`;

@@ -1048,11 +1048,15 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 	s.done(w, id, s.Term.Send(context.WithoutCancel(r.Context()), id, req.Text))
 }
 
+const claudeSendNow = "\x18\x13"
+
 func (s *Server) keys(w http.ResponseWriter, r *http.Request) {
 	var req struct{ Keys string }
 	json.NewDecoder(r.Body).Decode(&req)
-	if req.Keys != "\x1b" && req.Keys != "\r" {
-		http.Error(w, "keys is Esc or Enter", http.StatusBadRequest)
+	if req.Keys == "send-now" {
+		req.Keys = claudeSendNow
+	} else if req.Keys != "\x1b" && req.Keys != "\r" {
+		http.Error(w, "keys is Esc, Enter or send-now", http.StatusBadRequest)
 		return
 	}
 	id := r.PathValue("id")

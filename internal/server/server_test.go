@@ -1,6 +1,7 @@
 package server
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -65,6 +66,22 @@ func serverWith(t *testing.T, bin string, peers []Peer, voice Voice, roots ...st
 	}
 	ts := serve(t, s)
 	return ts
+}
+
+func TestSendNowPressesClaudesChord(t *testing.T) {
+	bin := fakeClaude(t)
+	b, _ := os.ReadFile(bin)
+	os.WriteFile(bin, bytes.Replace(b, []byte("attach) IFS= read -r line; printf '%s' \"$line\""), []byte("attach) stty raw -echo; head -c 2"), 1), 0o755)
+	ts := serverWith(t, bin, nil, Voice{})
+	if res, body := do(t, "POST", ts.URL+"/api/sessions/loc00001/keys", "tok", `{"keys":"send-now"}`); res.StatusCode != 200 {
+		t.Fatalf("send-now: %d %s", res.StatusCode, body)
+	}
+	if b, _ := os.ReadFile(filepath.Join(filepath.Dir(bin), "sent")); string(b) != "\x18\x13" {
+		t.Fatalf("typed %q, want Claude's send-now chord ctrl+x ctrl+s", b)
+	}
+	if res, _ := do(t, "POST", ts.URL+"/api/sessions/loc00001/keys", "tok", `{"keys":"x"}`); res.StatusCode != 400 {
+		t.Fatalf("any other key is refused: %d", res.StatusCode)
+	}
 }
 
 func TestFontsLoadFromPages(t *testing.T) {
