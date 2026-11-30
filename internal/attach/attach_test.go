@@ -250,19 +250,24 @@ func TestSendChecksClaudeTookIt(t *testing.T) {
 while IFS= read -r line; do
   [ -n "$line" ] && printf '%s' "${line//\"/\\\"}" > "$TX.box"
   echo >> "$TX.enters"
-  [ $(wc -l < "$TX.enters") -ge $TAKE_AT ] && printf '{"type":"user","message":{"content":"%s"}}\n' "$(cat "$TX.box")" >> "$TX"
+  [ $(wc -l < "$TX.enters") -ge $TAKE_AT ] && printf '{"type":"user","message":{"content":"%s"}}\n' "$(cat "$TX.box")" >> "${INTO:-$TX}"
 done
 `), 0o755)
 	landWait = time.Second
 	for _, c := range []struct {
 		takeAt string
+		into   string
 		ok     bool
-	}{{"1", true}, {"2", true}, {"9", false}} {
-		tx := filepath.Join(dir, "tx"+c.takeAt+".jsonl")
+	}{{"1", "", true}, {"2", "", true}, {"9", "", false}, {"1", "resumed.jsonl", true}} {
+		tx := filepath.Join(dir, "tx"+c.takeAt+c.into+".jsonl")
 		os.WriteFile(tx, []byte("{\"type\":\"user\",\"message\":{\"content\":\"hello older\"}}\n"), 0o644)
-		h := &Hub{Bin: bin, Env: func(string) []string { return []string{"TX=" + tx, "TAKE_AT=" + c.takeAt} }, Transcript: func(string) string { return tx }}
-		if err := h.Send(context.Background(), "s"+c.takeAt, `hello "there"`); (err == nil) != c.ok {
-			t.Errorf("taken at Enter %s: err %v", c.takeAt, err)
+		env := []string{"TX=" + tx, "TAKE_AT=" + c.takeAt}
+		if c.into != "" {
+			env = append(env, "INTO="+filepath.Join(dir, c.into))
+		}
+		h := &Hub{Bin: bin, Env: func(string) []string { return env }, Transcript: func(string) string { return tx }}
+		if err := h.Send(context.Background(), "s"+c.takeAt+c.into, `hello "there"`); (err == nil) != c.ok {
+			t.Errorf("taken at Enter %s into %q: err %v", c.takeAt, c.into, err)
 		}
 	}
 }

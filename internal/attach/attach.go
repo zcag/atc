@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -451,8 +452,7 @@ func (h *Hub) watch(id, text string) func(time.Duration) bool {
 		return nil
 	}
 	path := h.Transcript(id)
-	st, err := os.Stat(path)
-	if path == "" || err != nil {
+	if _, err := os.Stat(path); path == "" || err != nil {
 		return nil
 	}
 	var b bytes.Buffer
@@ -460,15 +460,31 @@ func (h *Hub) watch(id, text string) func(time.Duration) bool {
 	enc.SetEscapeHTML(false)
 	enc.Encode(first)
 	needle := bytes.Trim(bytes.TrimSpace(b.Bytes()), `"`)
+	siblings := func() map[string]int64 {
+		sizes := map[string]int64{}
+		m, _ := filepath.Glob(filepath.Join(filepath.Dir(path), "*.jsonl"))
+		for _, f := range m {
+			if st, err := os.Stat(f); err == nil {
+				sizes[f] = st.Size()
+			}
+		}
+		return sizes
+	}
+	before := siblings()
 	return func(wait time.Duration) bool {
 		for end := time.Now().Add(wait); ; time.Sleep(200 * time.Millisecond) {
-			if f, err := os.Open(path); err == nil {
-				f.Seek(st.Size(), 0)
-				var got bytes.Buffer
-				got.ReadFrom(f)
-				f.Close()
-				if bytes.Contains(got.Bytes(), needle) {
-					return true
+			for f, size := range siblings() {
+				if size == before[f] {
+					continue
+				}
+				if r, err := os.Open(f); err == nil {
+					r.Seek(before[f], 0)
+					var got bytes.Buffer
+					got.ReadFrom(r)
+					r.Close()
+					if bytes.Contains(got.Bytes(), needle) {
+						return true
+					}
 				}
 			}
 			if time.Now().After(end) {
