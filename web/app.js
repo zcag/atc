@@ -3743,7 +3743,7 @@ function rateTable(w, x, perPctCost, from, end, now) {
   const outcome = (rate) => {
     if (rate <= 0) return `stays ${Math.round(w.percent)}%`;
     const out = now + ((100 - w.percent) / rate) * 3.6e6;
-    return out < end ? html`<b>out ${whenAt(out)}</b>` : `${Math.round(w.percent + (rate * (end - now)) / 3.6e6)}% at reset`;
+    return out < end ? html`<b>out ${whenAt(out)}</b><small>${duration((end - out) / 1000)} early</small>` : `${Math.round(w.percent + (rate * (end - now)) / 3.6e6)}% at reset`;
   };
   return html`<table class="xrates"><tbody>${spans.map(([name, used, hours]) => html`<tr><th>${name}</th><td>${(used / hours).toFixed(1)}%/h</td><td>${outcome(used / hours)}</td></tr>`)}</tbody></table>
     <div class="xnote">If you kept each span's rate. Recent spans turn cost into percent at this window's ${usd(perPctCost)} a percent.</div>`;

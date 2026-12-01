@@ -170,6 +170,8 @@ html.pal-bar .tx .toc { top: calc(104px + var(--pal-bar-h, 0px)); }
 .xp .xrates td { padding-right: var(--s3); white-space: nowrap; }
 .xp .xrates td:last-child { padding-right: 0; }
 .xp .xnote { color: var(--faint); }
+.xp .xrates small { margin-left: var(--s2); font-size: inherit; color: var(--faint); }
+.xp:has(.xrates) { max-width: 380px; }
 .lim { display: grid; grid-template-columns: 200px minmax(0, 1fr) 72px minmax(0, 340px); column-gap: var(--s5); align-items: center; padding: 10px 0; border-bottom: 1px solid var(--hair); }
 .lim .nm b { display: block; font-weight: 620; }
 .lim .nm span { font-family: var(--mono); font-size: var(--fs-small); color: var(--faint); }
