@@ -6090,10 +6090,19 @@ const TX_MEASURES = [560, 620, 680];
 const TX_SPACINGS = [1, 1.08, 1.2];
 const TX_PAPERS = [["", "Theme"], ["paper", "Paper"], ["sepia", "Sepia"], ["dusk", "Dusk"], ["night", "Night"]];
 
+function KeptWarm({ pings }) {
+  const n = pings.length, cost = pings.reduce((a, p) => a + (p.cost || 0), 0);
+  const odd = pings.filter((p) => !/^ok\.?$/i.test((p.reply || "").trim())).length;
+  const span = n > 1 ? `${whenAt(pings[0].at)} to ${whenAt(pings[n - 1].at)}` : whenAt(pings[0].at);
+  return html`<details class="kw"><summary title=${`Cache kept warm at ${pings.map((p) => hhmm(p.at)).join(", ")}`}>${ICON.pulse}<b>Kept warm</b>${n > 1 && html`<span class="n">×${n}</span>`}<span>${span}</span>${odd > 0 && html`<span class="odd">${ICON.warn}${odd}</span>`}${cost > 0 && html`<span class="c">${usd(cost)}</span>`}</summary>
+    <ol>${pings.map((p) => html`<li class=${/^ok\.?$/i.test((p.reply || "").trim()) ? "" : "odd"}><time>${whenAt(p.at)}</time><span class="r">${p.reply || "no reply"}</span><span>${p.ms ? duration(p.ms / 1000) : ""}</span><span>${p.cost ? usd(p.cost) : ""}</span></li>`)}</ol></details>`;
+}
+
 function bodyOf(msgs) {
   const items = [];
   let cost = 0, ms = 0;
   for (const m of msgs) {
+    if (m.role === "warm") continue;
     cost += m.cost || 0;
     if (m.role === "done") ms = Math.max(ms, m.ms || 0);
     else if (m.role === "assistant") items.push({ t: "text", text: m.text, time: m.time });
@@ -7871,7 +7880,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   const rows = [];
   const askedQs = new Set(), shownAns = new Set(), shownFail = new Set();
   let callAt = null, lastModel = "", lastDay = "";
-  turns.forEach((t, i) => {
+  const turnRows = (t, i) => {
     const b = bodies[t.from], open = isOpen(i), prev = turns[i - 1];
     const day = t.at && new Date(t.at).toDateString();
     if (day && day !== lastDay && (lastDay || turns.some((x) => x.at && new Date(x.at).toDateString() !== day))) rows.push({ k: "day", key: `d${t.from}`, text: stamp(t.at) });
@@ -7904,6 +7913,10 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
       rows.push({ ...r, key: `${t.from}:${j}`, i, live: working && i === turns.length - 1, call, callFrom, dest: r.answer ? replyDest(t) : "" });
       if (r.kind === "call-end") callAt = null;
     });
+  };
+  turns.forEach((t, i) => {
+    turnRows(t, i);
+    if (t.warm?.length) rows.push({ k: "warm", key: `kw${t.from}`, at: t.warm[0].at, pings: t.warm });
   });
   foldCalls(rows, calls, bodies);
   for (const r of ANSWERS.values()) {
@@ -7920,7 +7933,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   if (stream?.text) rows.push({ k: "stream", key: "stream", st: stream });
   if (working && !stream?.text) rows.push({ k: "live", key: "live", at: new Date().toISOString() });
   if (asking) rows.push({ k: "ask", key: `q${askId(asking)}`, at: s.updated, a: asking });
-  const di = markMs ? rows.findIndex((r) => r.at && r.k !== "live" && msOf(r.at) > markMs) : -1;
+  const di = markMs ? rows.findIndex((r) => r.at && r.k !== "live" && r.k !== "warm" && msOf(r.at) > markMs) : -1;
   if (di > 0) rows.splice(di, 0, { k: "since", key: "since", at: mark.current, after: rows.slice(di) });
   waiting.forEach((w, j) => rows.push({ k: "waiting", key: `w${w.at}:${j}`, w }));
   queued.forEach((p) => rows.push({ k: "queued", key: `qd${p.id}`, p }));
@@ -7963,6 +7976,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
           <details class="handover"><summary>The handover note${whole ? html`, from <a href=${`#/s/${prev}`} onClick=${(e) => e.stopPropagation()}>the conversation before</a>` : ""}</summary>
           <div class="prose ptxt" dangerouslySetInnerHTML=${{ __html: Marked.parse(cleanPrompt(r.b?.prompt ?? r.t.prompt), { breaks: true }) }}></div></details></div>`;
       }
+      case "warm": return html`<${KeptWarm} pings=${r.pings} />`;
       case "anchor": return html`<div id=${`tx${r.i}`}></div>`;
       case "bgfail": return html`<div class="bgfail" id=${r.anchor ? `tx${r.i}` : null} role="note"><span class="bx" aria-hidden="true">${ICON.x}</span><span class="bt"><code>${r.bg.cmd.replace(/^cd \S+ && /, "") || "A background command"}</code><span>failed${r.bg.exit != null ? `, exit ${r.bg.exit}` : ""}</span></span>${r.bg.output && html`<button class="vlink" onClick=${() => openFileRef(r.bg.output, { exact: true })}>Output</button>`}</div>`;
       case "gap": return html`<div class="tgap"><span>${r.text}</span></div>`;

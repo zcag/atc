@@ -742,6 +742,19 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .tx .evt.stopped { box-shadow: inset 2px 0 0 var(--fail); color: var(--faint); font-size: var(--fs-small); padding-block: 2px; }
 
 /* a scheduled wake-up: one quiet line, its message folded under it */
+.tx .kw { margin: var(--s2) 0; font-size: var(--fs-small); color: var(--faint); }
+.tx .kw summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 2px 0; }
+.tx .kw summary::-webkit-details-marker { display: none; }
+.tx .kw summary:hover { color: var(--dim); }
+.tx .kw summary svg { width: 13px; height: 13px; flex: none; }
+.tx .kw summary b { font-weight: 500; }
+.tx .kw .n, .tx .kw .c, .tx .kw time { font-family: var(--mono); }
+.tx .kw .c { margin-left: auto; }
+.tx .kw .odd { display: inline-flex; align-items: center; gap: 3px; color: var(--needs-ink); }
+.tx .kw ol { list-style: none; margin: 2px 0 0; padding: 0 0 0 21px; display: grid; grid-template-columns: auto 1fr auto auto; gap: 2px var(--s3); }
+.tx .kw li { display: contents; }
+.tx .kw li .r { color: var(--dim); overflow-wrap: anywhere; }
+.tx .kw li.odd .r { color: var(--ink); }
 .tx .wake { margin: var(--s4) 0; }
 .tx .wake summary { display: flex; align-items: center; gap: 8px; cursor: pointer; list-style: none; padding: 6px var(--s3); font-size: var(--fs-small); color: var(--dim); box-shadow: inset 2px 0 0 var(--line-strong); }
 .tx .wake summary::-webkit-details-marker { display: none; }

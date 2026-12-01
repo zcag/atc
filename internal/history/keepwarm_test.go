@@ -39,8 +39,19 @@ func TestKeepWarmTurnLeavesTheTranscriptAsItWas(t *testing.T) {
 		t.Fatalf("a keep-warm turn changed the transcript:\nbefore %+v\nafter  %+v", before, got)
 	}
 	turns, _, err := x.Turns(path)
-	if err != nil || len(turns) != 1 || turns[0].Prompt != "sweep the inbox" {
+	if err != nil || len(turns) != 1 || turns[0].Prompt != "sweep the inbox" || turns[0].Reply != "Nothing new." {
 		t.Fatalf("turns %+v, %v: want only the real one", turns, err)
+	}
+	if w := turns[0].Warm; len(w) != 1 || w[0].Reply != "ok" || w[0].Ms != 3000 || !w[0].At.Equal(time.Date(2026, 10, 1, 10, 51, 0, 0, time.UTC)) {
+		t.Fatalf("the real turn should keep the keep-warm turn as one ping: %+v", w)
+	}
+	p, _ := ReadRange(path, 0, 0)
+	var roles []string
+	for _, m := range p.Messages {
+		roles = append(roles, m.Role)
+	}
+	if got := strings.Join(roles, " "); got != "user assistant done warm" {
+		t.Fatalf("messages %q: the keep-warm prompt and its ok should read as one warm message", got)
 	}
 
 	f, _ = os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0)

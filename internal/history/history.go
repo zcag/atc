@@ -36,7 +36,7 @@ type Transcript struct {
 	Pending        string    `json:"pending,omitempty"`
 	pendingID      string
 	Ended          bool `json:"ended,omitempty"`
-	warming        bool
+	warmID         string
 	Harness        string    `json:"harness,omitempty"`
 	Context        int       `json:"context"`
 	Updated        time.Time `json:"updated"`
@@ -187,9 +187,9 @@ func head(path string) (cwd, origin string) {
 
 func apply(t *Transcript, e *entry, custom *string) {
 	if e.Type == "user" && e.PromptID != "" && !e.IsSidechain {
-		t.warming = IsKeepWarm(promptText(e.Message.Content))
+		t.warmID = warmID(e.PromptID, e.Message.Content, t.warmID)
 	}
-	if t.warming || e.Type == "last-prompt" && IsKeepWarm(e.LastPrompt) {
+	if t.warmID != "" || e.Type == "last-prompt" && IsKeepWarm(e.LastPrompt) {
 		return
 	}
 	if e.Timestamp.After(t.Updated) && e.Type != "api-request" {

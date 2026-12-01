@@ -39,6 +39,7 @@ type Turn struct {
 	Notes   []string     `json:"notes,omitempty"`
 	Cost    float64      `json:"cost,omitempty"`
 	Ms      int64        `json:"ms,omitempty"`
+	Warm    []Ping       `json:"warm,omitempty"`
 }
 
 // Ended is a background task or agent that ended in a turn: which call started it, when, how, and what it said.
@@ -74,13 +75,17 @@ func BuildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 		cur = &turns[len(turns)-1]
 	}
 	replyFrom, ended := false, false
-	channel, warming := "", false
+	channel := ""
 	for i, m := range msgs {
 		off := offs[i]
-		if m.Role == "user" {
-			warming = IsKeepWarm(m.Text)
-		}
-		if warming {
+		if m.Role == "warm" {
+			if cur != nil {
+				p := Ping{At: m.Time, Reply: clip(m.Text, 300), Ms: m.Ms}
+				if m.Usage != nil && price != nil {
+					p.Cost = price(m.Model, *m.Usage)
+				}
+				cur.Warm = append(cur.Warm, p)
+			}
 			continue
 		}
 		if m.Role == "user" || m.Role == "event" && (ended || cur == nil) {

@@ -3,14 +3,25 @@ package history
 import (
 	"encoding/json"
 	"strings"
+	"time"
 )
 
 // KeepWarm starts the prompt atc types into an idle agent so its prompt cache doesn't expire. Such a turn
-// and its reply are left out of the transcript's state and turns: to everything but token use, the
-// agent is still where its last real turn left it.
+// is left out of the transcript's state and turns: to everything but token use, the agent is still where
+// its last real turn left it. Read as messages, the whole turn is one "warm" message, which the turn
+// before it keeps as a Ping.
 const KeepWarm = "[atc: keep-warm]"
 
 func IsKeepWarm(prompt string) bool { return strings.HasPrefix(strings.TrimSpace(prompt), KeepWarm) }
+
+// warmID is the prompt id of the keep-warm turn a user line belongs to, or "". Every line of a turn,
+// tool results too, carries its prompt's id.
+func warmID(id string, content json.RawMessage, cur string) string {
+	if id == cur || IsKeepWarm(promptText(content)) {
+		return id
+	}
+	return ""
+}
 
 func promptText(raw json.RawMessage) string {
 	var s string
@@ -25,4 +36,48 @@ func promptText(raw json.RawMessage) string {
 		}
 	}
 	return ""
+}
+
+// Ping is one keep-warm turn: when it was typed in, what came back, how long it took and what it cost.
+type Ping struct {
+	At    time.Time `json:"at"`
+	Reply string    `json:"reply,omitempty"`
+	Ms    int64     `json:"ms,omitempty"`
+	Cost  float64   `json:"cost,omitempty"`
+}
+
+// warming folds a line of a keep-warm turn into its message. A message queued during the turn is real
+// input, so it ends the folding and Claude's answer to it shows as usual.
+func (rd *reader) warming(m rawMsg) bool {
+	if m.Type == "attachment" && m.Attachment != nil && m.Attachment.Type == "queued_command" {
+		rd.warm, rd.warmID = -1, ""
+		return false
+	}
+	w := &rd.msgs[rd.warm]
+	switch {
+	case m.Type == "system" && m.Subtype == "turn_duration":
+		w.Ms = m.DurationMs
+		if w.Ms == 0 && !m.Timestamp.IsZero() {
+			w.Ms = m.Timestamp.Sub(w.Time).Milliseconds()
+		}
+	case m.Type == "assistant":
+		for _, x := range convert(m) {
+			if x.Role == "assistant" {
+				w.Text = strings.TrimSpace(w.Text + "\n" + x.Text)
+			}
+		}
+		if u := m.Message.Usage; u != nil && !rd.billed[m.Message.ID] {
+			rd.billed[m.Message.ID] = true
+			w.Model = m.Message.Model
+			if w.Usage == nil {
+				w.Usage = &Usage{}
+			}
+			w.Usage.Input += u.Input
+			w.Usage.Output += u.Output
+			w.Usage.CacheRead += u.CacheRead
+			w.Usage.CacheWrite += u.CacheWrite
+			w.Usage.Write1h += u.CacheCreation.Write1h
+		}
+	}
+	return true
 }

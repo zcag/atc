@@ -66,6 +66,7 @@ type rawMsg struct {
 	DurationMs    int64           `json:"durationMs"`
 	IsMeta        bool            `json:"isMeta"`
 	IsSidechain   bool            `json:"isSidechain"`
+	PromptID      string          `json:"promptId"`
 	Timestamp     time.Time       `json:"timestamp"`
 	ToolUseResult json.RawMessage `json:"toolUseResult"`
 	Attachment    *struct {
@@ -216,10 +217,12 @@ type reader struct {
 	ended     map[string]bool
 	noImages  bool
 	sidechain bool
+	warm      int
+	warmID    string
 }
 
 func newReader(noImages bool) *reader {
-	return &reader{tools: map[string]int{}, billed: map[string]bool{}, ended: map[string]bool{}, noImages: noImages}
+	return &reader{tools: map[string]int{}, billed: map[string]bool{}, ended: map[string]bool{}, noImages: noImages, warm: -1}
 }
 
 func (rd *reader) read(r *bufio.Reader, off int64) int64 {
@@ -253,6 +256,16 @@ func (rd *reader) line(line []byte, off int64) {
 			rd.tools[x.ID] = len(rd.msgs)
 		}
 		rd.msgs, rd.offs = append(rd.msgs, x), append(rd.offs, off)
+	}
+	if m.Type == "user" && m.PromptID != "" && m.PromptID != rd.warmID {
+		if rd.warmID, rd.warm = warmID(m.PromptID, m.Message.Content, ""), -1; rd.warmID != "" {
+			rd.warm = len(rd.msgs)
+			add(Message{Role: "warm", Time: m.Timestamp})
+			return
+		}
+	}
+	if rd.warm >= 0 && rd.warming(m) {
+		return
 	}
 	switch {
 	case m.Type == "attachment" && m.Attachment != nil && m.Attachment.Type == "queued_command":
