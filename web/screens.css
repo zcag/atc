@@ -165,6 +165,11 @@ html.pal-bar .tx .toc { top: calc(104px + var(--pal-bar-h, 0px)); }
 .ubskel { display: flex; align-items: flex-end; gap: var(--s3); height: 160px; margin-top: var(--s5); padding-left: 48px; border-bottom: 1px solid var(--line); }
 .ubskel i { flex: 1; border-radius: var(--r1) var(--r1) 0 0; background: var(--skel); }
 .xp { position: fixed; z-index: 46; max-width: 320px; padding: var(--s2) var(--s3); border-radius: var(--r2); background: var(--board); box-shadow: var(--pop); color: var(--ink); font-size: var(--fs-small); line-height: 1.45; pointer-events: none; }
+.xp .xrates { margin: var(--s2) 0 var(--s1); border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.xp .xrates th { padding-right: var(--s3); font-weight: 500; color: var(--faint); text-align: left; white-space: nowrap; }
+.xp .xrates td { padding-right: var(--s3); white-space: nowrap; }
+.xp .xrates td:last-child { padding-right: 0; }
+.xp .xnote { color: var(--faint); }
 .lim { display: grid; grid-template-columns: 200px minmax(0, 1fr) 72px minmax(0, 340px); column-gap: var(--s5); align-items: center; padding: 10px 0; border-bottom: 1px solid var(--hair); }
 .lim .nm b { display: block; font-weight: 620; }
 .lim .nm span { font-family: var(--mono); font-size: var(--fs-small); color: var(--faint); }

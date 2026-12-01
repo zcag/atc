@@ -228,8 +228,27 @@ func (s *Server) usageSpend(w http.ResponseWriter, r *http.Request) {
 
 type windowSpend struct {
 	usage.Window
-	From time.Time `json:"from"`
-	Cost float64   `json:"cost"`
+	From   time.Time     `json:"from"`
+	Cost   float64       `json:"cost"`
+	Recent []recentSpend `json:"recent,omitempty"`
+}
+
+type recentSpend struct {
+	Hours int     `json:"hours"`
+	Cost  float64 `json:"cost"`
+}
+
+var recentHours = []int{1, 6, 24}
+
+func (s *Server) recentSpends(ctx context.Context, p claude.Profile) []spend {
+	out := make([]spend, len(recentHours))
+	now := time.Now()
+	var wg sync.WaitGroup
+	for i, h := range recentHours {
+		wg.Go(func() { out[i] = s.fleetSpend(ctx, p, now.Add(-time.Duration(h)*time.Hour)) })
+	}
+	wg.Wait()
+	return out
 }
 
 func (s *Server) usageWindows(w http.ResponseWriter, r *http.Request) {
@@ -242,6 +261,7 @@ func (s *Server) usageWindows(w http.ResponseWriter, r *http.Request) {
 		Week    *spend        `json:"week,omitempty"`
 	}{Windows: []windowSpend{}}
 	byFrom := map[time.Time]*spend{}
+	var recent []spend
 	for _, win := range s.limitsOf(r.Context(), p).Windows {
 		from := win.From()
 		sp := byFrom[from]
@@ -249,10 +269,13 @@ func (s *Server) usageWindows(w http.ResponseWriter, r *http.Request) {
 			v := s.fleetSpend(r.Context(), p, from)
 			sp, byFrom[from] = &v, &v
 		}
-		ws := windowSpend{Window: win, From: from}
-		for m, c := range sp.Models {
-			if win.Counts(m) {
-				ws.Cost += c
+		ws := windowSpend{Window: win, From: from, Cost: win.CostOf(sp.Models)}
+		if win.Key != "session" {
+			if recent == nil {
+				recent = s.recentSpends(r.Context(), p)
+			}
+			for i, h := range recentHours {
+				ws.Recent = append(ws.Recent, recentSpend{h, win.CostOf(recent[i].Models)})
 			}
 		}
 		if win.Key == "weekly_all" {

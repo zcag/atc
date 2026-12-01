@@ -36,6 +36,16 @@ func (w Window) Counts(model string) bool {
 	return w.Scope == "" || strings.Contains(model, strings.ToLower(w.Scope))
 }
 
+func (w Window) CostOf(models map[string]float64) float64 {
+	var c float64
+	for m, v := range models {
+		if w.Counts(m) {
+			c += v
+		}
+	}
+	return c
+}
+
 type Limits struct {
 	Plan      string    `json:"plan,omitempty"`
 	Windows   []Window  `json:"windows"`

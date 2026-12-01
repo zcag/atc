@@ -3733,7 +3733,20 @@ function limitRow(w, x) {
     pace: `Even pace: ${Math.round(gone * 100)}% of the window has passed, so ${Math.round(gone * 100)}% used would last exactly to the reset.`,
     proj: `The average since the window opened is ${perHour.toFixed(1)}% an hour${r.hit ? `; the remaining ${Math.round(100 - w.percent)}% lasts until ${whenAt(at100)}` : `, about ${Math.round(r.proj)}% by the reset`}.`,
   };
+  const perPctCost = x?.cost > 0 ? x.cost / w.percent : 0;
+  if (perPctCost && x.recent?.length && w.percent < 100) r.why.proj = html`${r.why.proj}${rateTable(w, x, perPctCost, from, end, now)}`;
   return r;
+}
+
+function rateTable(w, x, perPctCost, from, end, now) {
+  const spans = [...x.recent.map((s) => [s.hours === 1 ? "Last hour" : `Last ${s.hours}h`, s.cost / perPctCost, s.hours]), ["Since reset", w.percent, (now - from) / 3.6e6]];
+  const outcome = (rate) => {
+    if (rate <= 0) return `stays ${Math.round(w.percent)}%`;
+    const out = now + ((100 - w.percent) / rate) * 3.6e6;
+    return out < end ? html`<b>out ${whenAt(out)}</b>` : `${Math.round(w.percent + (rate * (end - now)) / 3.6e6)}% at reset`;
+  };
+  return html`<table class="xrates"><tbody>${spans.map(([name, used, hours]) => html`<tr><th>${name}</th><td>${(used / hours).toFixed(1)}%/h</td><td>${outcome(used / hours)}</td></tr>`)}</tbody></table>
+    <div class="xnote">If you kept each span's rate. Recent spans turn cost into percent at this window's ${usd(perPctCost)} a percent.</div>`;
 }
 
 function X({ why, label, xp }) {
