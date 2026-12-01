@@ -22,6 +22,7 @@ var Prompt string
 
 const (
 	verbatimUpTo = 160
+	lineUpTo     = 45
 	overviewFrom = 1200
 	maxReplies   = 3
 	keep         = 400
@@ -32,6 +33,7 @@ const (
 type Summary struct {
 	Reply    string    `json:"reply"`
 	Status   string    `json:"status"`
+	Line     string    `json:"line,omitempty"`
 	Gist     []string  `json:"gist,omitempty"`
 	Overview []string  `json:"overview,omitempty"`
 	Replies  []string  `json:"replies,omitempty"`
@@ -203,6 +205,9 @@ func (s *Summarizer) make(j job) (Summary, error) {
 	case short:
 		x.Status, x.Gist = line, nil
 	}
+	if short && len([]rune(line)) <= lineUpTo {
+		x.Line = line
+	}
 	if len([]rune(text)) < overviewFrom {
 		x.Overview = nil
 	}
@@ -217,6 +222,7 @@ var thanks = regexp.MustCompile(`(?i)\bthank`)
 func Parse(out string) (Summary, error) {
 	var raw struct {
 		Status   string `json:"status"`
+		Line     string `json:"line"`
 		Gist     any    `json:"gist"`
 		Overview any    `json:"overview"`
 		Replies  any    `json:"replies"`
@@ -224,7 +230,7 @@ func Parse(out string) (Summary, error) {
 	if err := json.Unmarshal([]byte(object.FindString(out)), &raw); err != nil {
 		return Summary{}, fmt.Errorf("unreadable answer: %.200s", out)
 	}
-	x := Summary{Status: clean(raw.Status), Gist: lines(raw.Gist), Overview: lines(raw.Overview)}
+	x := Summary{Status: clean(raw.Status), Line: clean(raw.Line), Gist: lines(raw.Gist), Overview: lines(raw.Overview)}
 	for _, r := range lines(raw.Replies) {
 		if !thanks.MatchString(r) {
 			x.Replies = append(x.Replies, r)

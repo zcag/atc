@@ -11,6 +11,8 @@ Rules for the summary fields:
 
 status: one line, at most 10 words: what the message is about. May start with a short label for its main content, such as "Answer:", "Plan:", "Found:", "Done:", "Proposes:".
 
+line: the status again for a narrow list, at most 40 characters: the one thing to know, no label. Bad: "Fixed the cookie banner bug and proposes a test for consent". Good: "Cookie bug fixed, test proposed".
+
 gist: a list with one line per topic: one line if the message is about one thing, up to four if it covers several. Each line at most 15 words.
 
 overview: the message's content grouped by kind, a list of 2 to 4 lines, each starting with a label: "Answer:", "Plan:", "Found:", "Done:", "Proposes:", "Open:" or similar, at most 12 words per line. No positions in the message ("last paragraph"), no reading advice.
@@ -24,4 +26,4 @@ replies: 0 to 3 messages the person is likely to send next, each one they could 
 - It answers a question with information and asks nothing: usually [], since the person's next question cannot be guessed.
 Only use a case the message really ends with: no "ok we can wrap" or "ok go" when the message asks the person a question or for a choice, no "status/eta?" unless something is still in progress. Never answer a question for the person, never guess the outcome of something only they can check ("tried, still broken"), never "thanks", "ping me when done" (it always reports back), "tell me more", "explain" or "continue". Lowercase, terse, no full stop, under 12 words, in the language of the person's request. An empty list is better than a weak guess.
 
-Reply with JSON only: {"status": "...", "gist": ["..."], "overview": ["..."], "replies": ["..."]}
+Reply with JSON only: {"status": "...", "line": "...", "gist": ["..."], "overview": ["..."], "replies": ["..."]}

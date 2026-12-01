@@ -12,11 +12,11 @@ import (
 )
 
 func TestParse(t *testing.T) {
-	x, err := Parse("Here:\n```json\n{\"status\": \"Plan: **two** PRs\", \"gist\": [\"- parser first\", \"\", \"ui after\"], \"overview\": \"Plan: A\\nOpen: B\", \"replies\": [\"ok thanks\", \"ok go\", \"- ok do all\", \"status/eta?\", \"ok we can wrap\"]}\n```")
+	x, err := Parse("Here:\n```json\n{\"status\": \"Plan: **two** PRs\", \"line\": \"Two PRs\", \"gist\": [\"- parser first\", \"\", \"ui after\"], \"overview\": \"Plan: A\\nOpen: B\", \"replies\": [\"ok thanks\", \"ok go\", \"- ok do all\", \"status/eta?\", \"ok we can wrap\"]}\n```")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if x.Status != "Plan: two PRs" || strings.Join(x.Gist, "|") != "parser first|ui after" || strings.Join(x.Overview, "|") != "Plan: A|Open: B" ||
+	if x.Status != "Plan: two PRs" || x.Line != "Two PRs" || strings.Join(x.Gist, "|") != "parser first|ui after" || strings.Join(x.Overview, "|") != "Plan: A|Open: B" ||
 		strings.Join(x.Replies, "|") != "ok go|ok do all|status/eta?" {
 		t.Fatalf("%+v", x)
 	}
@@ -96,7 +96,7 @@ func TestShortReplyKeepsItsText(t *testing.T) {
 	s.Want(tr)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if x := s.Wait(ctx, tr); x == nil || x.Status != "Done, all green. Merge it?" || x.Gist != nil || strings.Join(x.Replies, "|") != "ok go" {
+	if x := s.Wait(ctx, tr); x == nil || x.Status != "Done, all green. Merge it?" || x.Line != x.Status || x.Gist != nil || strings.Join(x.Replies, "|") != "ok go" {
 		t.Fatalf("%+v", x)
 	}
 

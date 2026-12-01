@@ -1194,7 +1194,7 @@ const askLine = (s) => {
   if (a.permission) { const cmd = (a.patterns || []).join(" "); return cmd ? html`Wants to run <code class="mono">${cmd}</code>` : `Wants to use ${toolName(a.permission)}`; }
   return oneLine(a.questions?.[0]?.question) || null;
 };
-const statusOf = (s) => (s.state === "needs-you" ? oneLine(s.summary?.status) || oneLine(s.preview || s.lastReply) || "Needs you" : headline(s)) || WORD[s.state] || "";
+const statusOf = (s) => (s.state === "needs-you" ? oneLine(s.summary?.line || s.summary?.status) || oneLine(s.preview || s.lastReply) || "Needs you" : headline(s, true)) || WORD[s.state] || "";
 const lineOf = (s) => askLine(s) || (s.state === "working" ? doing(s) : cutOff(s) ? s.ended.text : statusOf(s));
 const canResume = (s) => (s.state === "past" || s.state === "stopped") && !s.attachable && s.kind !== "interactive";
 const resumeFrom = (s, say) => resumeSession(s).then((r) => go(r.id), (e) => say?.(e.message));
@@ -1222,7 +1222,7 @@ function RailRow({ s, sel, cursor, say, qk, when, peek }) {
       <${StateBlock} s=${s} />
       <span class="r1"><span class="t" lang=${langOf(s.title)}>${s.title || "Untitled"}</span>
         <span class="ago" title=${stamp(rowAt(s))}>${peek?.every && html`<span class="bayn">${bayOf(s)}</span>`}${fresh && html`<i class="dot" aria-hidden="true"></i>`}${when || ago(s)}</span></span>
-      <span class="r2"><span class="s ${ask ? "q" : ""}" lang=${typeof line === "string" ? langOf(line) : null}>${line}</span>
+      <span class="r2"><span class="s" lang=${typeof line === "string" ? langOf(line) : null}>${line}</span>
         <span class="e2">${s.profile && html`<span class="prof" title=${`Runs on the ${s.profile} Claude account`}>${s.profile}</span>`}<${LoadTag} s=${s} short />${s.shown?.length > 0 && html`<span class="pg" title=${plural(s.shown.length, "page")}>${ICON.page}${s.shown.length > 1 && s.shown.length}</span>`}${qk && html`<kbd class="qk" aria-hidden="true">${qk}</kbd>`}</span></span>
     </button>
     ${canResume(s) && html`<${ResumeBtn} s=${s} say=${say} />`}
@@ -1495,7 +1495,7 @@ function HoldLine({ wait, work, end }) {
 
 function HoldRow({ s, say }) {
   const a = s.asks?.[0];
-  const line = s.state === "working" ? doing(s) : headline(s);
+  const line = s.state === "working" ? doing(s) : headline(s, true);
   const open = (e) => { e.preventDefault(); location.replace(`#/s/${keyOf(s)}`); };
   return html`<div class="hr ${waiting(s) ? "wt" : ""} ${s.state}">
     <a href=${`#/s/${keyOf(s)}`} onClick=${open}><${StateBlock} s=${s} /><b>${s.title || "Untitled"}</b><span class="by">${bayOf(s) && html`<${IdTick} name=${bayOf(s)} />${bayOf(s)}`}</span>${!a && line && html`<span class="l">${line}</span>`}</a>
@@ -2304,9 +2304,9 @@ function doing(s) {
     || `${toolName(tool)}: ${rest}`;
 }
 
-const headline = (s) => {
+const headline = (s, short) => {
   if (s.state === "needs-you" && s.activity) return `Waiting on you: ${oneLine(s.activity).replace(/^AskUserQuestion\s+/, "")}`;
-  const t = s.summary?.status?.replace(/^[A-Z][a-z]+:\s+/, "") || oneLine(s.preview || s.lastReply) || oneLine(s.lastPrompt);
+  const t = (short && s.summary?.line) || s.summary?.status?.replace(/^[A-Z][a-z]+:\s+/, "") || oneLine(s.preview || s.lastReply) || oneLine(s.lastPrompt);
   return t ? t[0].toUpperCase() + t.slice(1) : "";
 };
 const replyable = (s) => s.attachable && s.state === "your-turn" && !s.asks?.length && s.summary?.replies?.length > 0;
@@ -8656,7 +8656,7 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
     act("Put on the backlog", () => putAside(s, say), "later aside backlog");
   }
   for (const s of live) add("Sessions", s.title || "Untitled", { key: `s:${s.sessionId}`, s, extra: bayOf(s) || projectOf(s), boost: STATE_BOOST[s.state] || 0,
-    sub: s.state === "working" && s.activity ? doing(s) : headline(s), bay: bayOf(s) || projectOf(s), ago: ago(s),
+    sub: s.state === "working" && s.activity ? doing(s) : headline(s, true), bay: bayOf(s) || projectOf(s), ago: ago(s),
     to: `#/s/${keyOf(s)}`, run: run(`s:${s.sessionId}`, () => go(keyOf(s))) });
   const liveIDs = new Set(live.map((s) => s.sessionId));
   for (const s of past.filter((s) => !liveIDs.has(s.sessionId))) add("Earlier", s.title || "Untitled", { s, extra: project(s.cwd).name, bay: project(s.cwd).name, ago: ago(s), sub: (s.lastFrom ? `${s.lastFrom}: ` : "") + oneLine(s.lastPrompt), to: `#/s/${s.sessionId}`, run: run(null, () => go(s.sessionId)) });

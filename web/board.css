@@ -131,8 +131,7 @@
 .rail .brow .t { flex: 1; min-width: 0; font-size: var(--fs-body); font-weight: 600; }
 .rr.earlier .brow .t { font-weight: 500; }
 .rr.fresh .brow .t { font-weight: 700; }
-.rail .brow .s { flex: 1; min-width: 0; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 1.4; }
-.rail .brow .s.q { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.rail .brow .s { flex: 1; min-width: 0; color: var(--dim); line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .rail .brow .ago { flex: none; white-space: nowrap; font-family: var(--mono); font-size: var(--fs-small); color: var(--faint); }
 .rail .brow .e2 { flex: none; display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .rail .brow .e2:empty { display: none; }
@@ -209,7 +208,6 @@
   .rail .brow .t { font-size: 15px; }
   .rail .brow .load:not(.hot) { display: none; }
   .rail .brow .s { font-size: var(--fs-body); }
-  .rail .brow .s:not(.q) { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
   .rask { padding: 0 var(--s4) var(--s3) calc(var(--s4) + 30px); }
   .rask .ask.compact .acts { flex-direction: row; flex-wrap: wrap; }
   .rask .ask.compact .btn { width: auto; height: var(--hit); padding: 0 var(--s3); font-size: var(--fs-body); }

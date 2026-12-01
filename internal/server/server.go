@@ -1493,7 +1493,7 @@ func widgetList(list []sessions.Session) []widgetSession {
 		}
 		ws := widgetSession{x.ID, x.SessionID, x.Title, x.State, x.Host, x.Pinned, since, "", x.Bay(), pushAsk(x)}
 		if x.Summary != nil && x.State != sessions.Working {
-			ws.Summary = x.Summary.Status
+			ws.Summary = cmp.Or(x.Summary.Line, x.Summary.Status)
 		}
 		out = append(out, ws)
 		if len(out) == 12 {
