@@ -152,11 +152,13 @@ it back even while parked (this holds for any parked session).
 
 ### Starting over
 
-Only while it is parked, so never in the middle of work with you: when the conversation has been
-quiet for `reset.quiet` (default 6h) and is past `reset.over` tokens (80k), or quiet for
-`reset.capQuiet` (10m) and past `reset.cap` (150k), atc asks it for a handover note, starts a new
-conversation with that note as its first message (parked if the old one was), and takes the old one
-off Claude's list under a dated name, its transcript kept. A conversation with nothing in it since it
+Parked, when the conversation has been quiet for `reset.quiet` (default 6h) and is past `reset.over`
+tokens (80k), or quiet for `reset.capQuiet` (10m) and past `reset.cap` (150k). An agent you are
+working with (not parked) only by the first rule, so a short pause in the work never ends it, and not
+while you have typed into its terminal since its last turn. atc asks it for a handover note, starts a
+new conversation with that note as its first message, parked only if the old one was, and takes the
+old one off Claude's list under a dated name, its transcript kept. A conversation that was not parked
+opens by telling you where things stand: what is open, what waits on you, what it was in the middle of. A conversation with nothing in it since it
 started over is left alone, so an idle agent never starts over twice. **Start over** in its menu does
 it now. The notes are in `agents/<name>/` in atc's config folder. This is the assistant's rule too
 (`internal/startover`).
@@ -166,8 +168,8 @@ it now. The notes are in `agents/<name>/` in atc's config folder. This is the as
 Claude Code's prompt cache lasts an hour from its last use. An agent that wakes later finds it gone and
 writes its whole conversation to the cache again, which costs about 40 times what reading it does: on a
 100k conversation that rebuild is most of what a quiet wake-up costs. With `keepWarm`, atc types a
-one-line `[atc: keep-warm]` prompt into the agent once it has been idle (parked, its turn over) for 50
-minutes, and again every 50 minutes, until `keepWarm` has passed since its last real turn. The agent
+one-line `[atc: keep-warm]` prompt into the agent once its turn has been over for 50 minutes (parked
+or not, but not while you have typed into its terminal since that turn), and again every 50 minutes, until `keepWarm` has passed since its last real turn. The agent
 answers `ok`. atc leaves that turn out of everything but token use: the session's last prompt, reply,
 time, summary, pushes, the feed and the start-over rule all still see its last real turn.
 

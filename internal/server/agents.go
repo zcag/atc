@@ -501,11 +501,15 @@ func (s *Server) watchAgents() {
 		}
 		for _, a := range s.localAgents() {
 			cur := agentSession(live, a.Name)
-			if cur == nil || !cur.Parked || cur.State != sessions.YourTurn {
+			if cur == nil || cur.State != sessions.YourTurn || !cur.Parked && s.Term.TypedSince(cur.ID, cur.Last()) {
 				continue
 			}
 			p, _ := a.policy()
-			if why := p.Due(time.Since(cur.Last()), cur.Context); why != "" && !strings.HasPrefix(s.lastPrompt(cur.SessionID), seedMark) {
+			due := p.Due
+			if !cur.Parked {
+				due = p.Settled
+			}
+			if why := due(time.Since(cur.Last()), cur.Context); why != "" && !strings.HasPrefix(s.lastPrompt(cur.SessionID), seedMark) {
 				go func() {
 					if err := s.resetAgent(context.Background(), a, why); err != nil {
 						log.Printf("agent %s: start over: %v", a.Name, err)
@@ -649,7 +653,11 @@ func (s *Server) resetAgent(ctx context.Context, a Agent, why string) error {
 	if dir := filepath.Join(s.StateDir, "agents", a.Name); s.StateDir != "" && os.MkdirAll(dir, 0o755) == nil {
 		os.WriteFile(filepath.Join(dir, time.Now().Format("20060102-150405")+"-"+old.SessionID[:min(8, len(old.SessionID))]+".md"), []byte(note+"\n"), 0o644)
 	}
-	seed := fmt.Sprintf(seedMark+"; the previous one (%s) left this handover note]\n\n%s\n\nRead notes.md, then answer in one line.", old.SessionID[:min(8, len(old.SessionID))], note)
+	ask := history.ReadNotes
+	if !parked {
+		ask = history.ReadNotesUp
+	}
+	seed := fmt.Sprintf(seedMark+"; the previous one (%s) left this handover note]\n\n%s\n\n%s", old.SessionID[:min(8, len(old.SessionID))], note, ask)
 	if _, err := s.startAgent(ctx, a, seed, parked); err != nil {
 		return err
 	}

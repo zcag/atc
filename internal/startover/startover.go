@@ -23,3 +23,8 @@ func (p Policy) Due(quiet time.Duration, context int) string {
 	}
 	return ""
 }
+
+// Settled is Due's long rule alone, for a conversation the user is in: a short pause there is not the end of the work.
+func (p Policy) Settled(quiet time.Duration, context int) string {
+	return Policy{Quiet: p.Quiet, Small: p.Small, CapQuiet: p.Quiet, Cap: p.Small}.Due(quiet, context)
+}

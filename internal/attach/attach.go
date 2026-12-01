@@ -304,6 +304,19 @@ func (h *Hub) Viewing(id string) bool {
 	return false
 }
 
+func (h *Hub) TypedSince(id string, t time.Time) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if g := h.groups[id]; g != nil {
+		for v := range g.viewers {
+			if v.typed.After(t) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (h *Hub) show(id string, v *viewer, visible bool) {
 	h.mu.Lock()
 	defer h.mu.Unlock()

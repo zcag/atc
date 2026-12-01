@@ -38,7 +38,10 @@ var (
 
 var placeholder = regexp.MustCompile(`\\\{\w+\\\}`)
 
-const readNotes = "Read notes.md, then answer in one line."
+const (
+	ReadNotes   = "Read notes.md, then answer in one line."
+	ReadNotesUp = "Read notes.md, then tell the user where things stand: what is open, what waits on them, what you were in the middle of. Short."
+)
 
 type callNotes struct{ cut, too, only, outbound *regexp.Regexp }
 
@@ -144,7 +147,11 @@ func marked(t string) (string, *Mark, string) {
 		return strings.TrimSpace(t[len(m[0]):]), &Mark{Every: m[1]}, "wake"
 	}
 	if m := startedOver.FindStringSubmatch(t); m != nil {
-		return strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(t[len(m[0]):]), readNotes)), &Mark{Prev: m[1]}, "restart"
+		note := strings.TrimSpace(t[len(m[0]):])
+		for _, ask := range []string{ReadNotes, ReadNotesUp} {
+			note = strings.TrimSuffix(note, ask)
+		}
+		return strings.TrimSpace(note), &Mark{Prev: m[1]}, "restart"
 	}
 	var k Mark
 	for _, c := range callLines {

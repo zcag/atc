@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -36,15 +37,20 @@ func TestSeenKeepsTheLaterMark(t *testing.T) {
 	old, _ := json.Marshal(map[string]time.Time{"gone": time.Now().Add(-40 * 24 * time.Hour)})
 	os.WriteFile(filepath.Join(s.StateDir, "seen.json"), old, 0o644)
 
-	if res, _ := do(t, "PUT", ts.URL+"/api/seen", "tok", `{"at":"2026-11-01T10:00:00Z"}`); res.StatusCode != 400 {
+	later := time.Now().Add(-time.Hour).UTC().Truncate(time.Second)
+	earlier := later.Add(-48 * time.Hour)
+	at := func(sid string, t time.Time) string {
+		return fmt.Sprintf(`{"sessionId":%q,"at":%q}`, sid, t.Format(time.RFC3339))
+	}
+	if res, _ := do(t, "PUT", ts.URL+"/api/seen", "tok", at("", later)); res.StatusCode != 400 {
 		t.Fatalf("no session: %d", res.StatusCode)
 	}
-	do(t, "PUT", ts.URL+"/api/seen", "tok", `{"sessionId":"a","at":"2026-11-01T10:00:00Z"}`)
-	do(t, "PUT", ts.URL+"/api/seen", "tok", `{"sessionId":"a","at":"2026-10-30T10:00:00Z"}`)
+	do(t, "PUT", ts.URL+"/api/seen", "tok", at("a", later))
+	do(t, "PUT", ts.URL+"/api/seen", "tok", at("a", earlier))
 	_, body := do(t, "GET", ts.URL+"/api/seen", "tok", "")
 	var m map[string]time.Time
 	json.Unmarshal([]byte(body), &m)
-	if len(m) != 1 || !m["a"].Equal(time.Date(2026, 11, 1, 10, 0, 0, 0, time.UTC)) {
+	if len(m) != 1 || !m["a"].Equal(later) {
 		t.Errorf("want only a's later mark, the 40 day old one dropped: %s", body)
 	}
 	do(t, "PUT", ts.URL+"/api/seen", "tok", `{"sessionId":"a","at":"2999-01-01T00:00:00Z"}`)
