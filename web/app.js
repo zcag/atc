@@ -703,6 +703,7 @@ function App() {
         <div class="ph"><b>${only || "Every bay"}</b>${railPath ? html`<span class="w" title=${tilde(baseDir(railPath.cwd))}>${clipPath(tilde(baseDir(railPath.cwd)))}</span>` : html`<span class="w">${plural(inBay, "session")}</span>`}
           <span class="r"><button class="btn quiet" onClick=${() => setCreating(true)} aria-keyshortcuts=${ariaKeys("new")} title=${tip("new")}>${ICON.plus}New</button><${BayMore} only=${only} live=${live} say=${say} /><${PaneToggle} id="rail" on run=${() => togglePane("rail")} icon="rail" label="Hide the bay's sessions" /></span></div>
         <${RailList} live=${live} hist=${hist} more=${canMore && moreHist} only=${only} sel=${sel} cursor=${cursor} shell=${shellAt} say=${say} />
+        <${SideGrip} />
       </aside>
       <main class="main">
         ${shellAt ? html`<${ShellView} key=${shellAt.id} at=${shellAt} say=${say} />`
@@ -2752,20 +2753,34 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
 }
 
 const PAGE_SPLIT = "atc.pages.split", CHAT_W = "atc.pages.chatw";
-function PageSplit({ children }) {
-  const [w, setW] = useState(() => stored(CHAT_W, 400));
-  const box = useRef();
+function useDragWidth(key, def, range) {
+  const [w, setW] = useState(() => stored(key, def));
+  const [on, setOn] = useState(false);
   const drag = (e) => {
     e.preventDefault();
-    const left = box.current.getBoundingClientRect().left, max = box.current.clientWidth * 0.6;
-    const move = (ev) => setW(Math.round(Math.max(300, Math.min(max, ev.clientX - left))));
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); box.current?.classList.remove("dragging"); setW((v) => (store(CHAT_W, v), v)); };
-    box.current.classList.add("dragging");
+    const box = e.currentTarget.parentElement.getBoundingClientRect(), [min, max] = range(box);
+    const move = (ev) => setW(Math.round(Math.max(min, Math.min(max, ev.clientX - box.left))));
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); document.body.classList.remove("resizing"); setOn(false); setW((v) => (store(key, v), v)); };
+    document.body.classList.add("resizing");
+    setOn(true);
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
   };
+  const reset = () => { setW(def); store(key, def); };
+  return [w, html`<div class="grip ${on ? "on" : ""}" onPointerDown=${drag} onDblClick=${reset} title="Drag to resize, double-click to reset"></div>`];
+}
+
+function PageSplit({ children }) {
+  const [w, grip] = useDragWidth(CHAT_W, 400, (box) => [300, box.width * 0.6]);
   const [chat, pane] = children;
-  return html`<div class="pgsplit" ref=${box} style=${`--chat: ${w}px`}><div class="pgchat">${chat}</div><div class="pggrip" onPointerDown=${drag} title="Drag to resize"></div>${pane}</div>`;
+  return html`<div class="pgsplit" style=${`--chat: ${w}px`}><div class="pgchat">${chat}</div>${grip}${pane}</div>`;
+}
+
+const SIDE_W = "atc.side.w";
+function SideGrip() {
+  const [w, grip] = useDragWidth(SIDE_W, 400, () => [280, Math.min(720, innerWidth / 2)]);
+  useLayoutEffect(() => document.documentElement.style.setProperty("--side", `min(${w}px, 50vw)`), [w]);
+  return grip;
 }
 
 const SUM_OPEN = "atc.summary.open", SUM_HIDDEN = "atc.summary.hidden";

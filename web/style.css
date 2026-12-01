@@ -30,13 +30,14 @@ a:hover { text-decoration-color: currentColor; }
 #app { height: 100dvh; }
 
 .shell { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); height: 100%; }
-.side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
+.side { position: relative; display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
 .main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 @media (max-width: 899px) {
   .shell { grid-template-columns: minmax(0, 1fr); }
   .shell.open .side { display: none; }
   .shell:not(.open) .main { display: none; }
   .side { border-right: 0; }
+  .side > .grip { display: none; }
 }
 
 .top {
@@ -419,14 +420,15 @@ pre:hover > .copy, pre > .copy:focus-visible { opacity: 1; }
 .bdrive b { color: var(--ink); font-weight: 650; }
 .bstage.driving { box-shadow: inset 0 0 0 2px var(--work); }
 .bkeys { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; font-size: var(--fs-title); }
-.pgsplit.dragging .bstage { pointer-events: none; }
 
 .pgsplit { flex: 1; min-height: 0; display: grid; grid-template-columns: var(--chat) 6px minmax(0, 1fr); }
-.pgsplit.dragging { user-select: none; }
-.pgsplit.dragging iframe { pointer-events: none; }
+body.resizing { user-select: none; cursor: col-resize; }
+body.resizing :is(iframe, .bstage, .xterm) { pointer-events: none; }
 .pgchat { min-width: 0; min-height: 0; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
-.pggrip { cursor: col-resize; background: var(--board); }
-.pggrip:hover, .pgsplit.dragging .pggrip { background: color-mix(in srgb, var(--work) 30%, var(--board)); }
+.pgsplit > .grip { cursor: col-resize; background: var(--board); }
+.pgsplit > .grip:is(:hover, .on) { background: color-mix(in srgb, var(--work) 30%, var(--board)); }
+.side > .grip { position: absolute; top: 0; bottom: 0; right: -4px; width: 7px; z-index: 5; cursor: col-resize; }
+.side > .grip:is(:hover, .on) { background: linear-gradient(to right, transparent 3px, var(--work) 3px 5px, transparent 5px); }
 
 
 .pcard { position: relative; }
