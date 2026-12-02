@@ -257,6 +257,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .mitem.danger, .mitem.danger .ic { color: var(--fail); }
 .mitem:disabled { color: var(--faint); cursor: default; }
 .msep { flex: none; margin: var(--s1) 0; border: 0; border-top: 1px solid var(--hair); }
+.mitem.pgitem { padding-block: 6px; }
 .mitem.pgitem .ic { display: none; }
 @media (max-width: 899px) {
   .veil.mveil { z-index: 45; place-items: end stretch; padding: 0; }

@@ -68,7 +68,7 @@
 .pnote { flex: none; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--hair); background: var(--board); color: var(--dim); font-size: var(--fs-ui); }
 .pgdot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--ink); flex: none; vertical-align: 1px; }
 .pgdot.off { background: transparent; }
-.pgitem { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: var(--s2); align-items: center; }
+.pgitem .lb { display: grid; grid-template-columns: 8px minmax(0, 1fr); gap: var(--s2); align-items: center; }
 .pgitem .tx { display: flex; flex-direction: column; min-width: 0; text-align: left; }
 .pgitem .tx b, .pgitem .tx small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pgitem .tx small { color: var(--faint); font-size: var(--fs-small); }
