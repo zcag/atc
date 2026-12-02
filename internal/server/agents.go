@@ -681,8 +681,23 @@ func (s *Server) resetAgent(ctx context.Context, a Agent, why string) error {
 	if _, err := s.startAgent(ctx, a, seed, parked); err != nil {
 		return err
 	}
-	s.M.Store.Update(old.SessionID, func(m *store.Meta) { m.Name = a.label() + " " + old.StartedAt.Format("01-02 15:04") })
-	return s.remove(ctx, id)
+	for _, x := range live {
+		if x.Agent == a.Name && x.ID != cur.ID && x.State != sessions.Working && x.State != sessions.NeedsYou {
+			s.retireConversation(ctx, a, x)
+		}
+	}
+	return s.retireConversation(ctx, a, old)
+}
+
+// retireConversation takes an agent's earlier conversation off Claude's list under a dated name,
+// its transcript kept.
+func (s *Server) retireConversation(ctx context.Context, a Agent, x sessions.Session) error {
+	s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.Name = a.label() + " " + x.StartedAt.Format("01-02 15:04") })
+	err := s.remove(ctx, x.ID)
+	if err != nil {
+		log.Printf("agent %s: retire %s: %v", a.Name, x.ID, err)
+	}
+	return err
 }
 
 func (s *Server) markLeaving(id string, a Agent) {
