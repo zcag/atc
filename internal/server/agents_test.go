@@ -133,6 +133,12 @@ func TestAgentConversation(t *testing.T) {
 		t.Error("the user typing to it is active work: it comes back into the list")
 	}
 
+	st.Update("m0", func(m *store.Meta) { m.Agent, m.Name = "mail", "Mail 12-01 09:00" })
+	os.Remove(filepath.Join(dir, "started"))
+	if _, body := do(t, "POST", ts.URL+"/api/sessions/m0/resume", "tok", ""); !strings.Contains(body, `"abcd1234"`) || fileExists(filepath.Join(dir, "started")) {
+		t.Errorf("resuming a conversation the agent started over from reaches its current one, not a revived old one: %s", body)
+	}
+
 	if res, _ := do(t, "POST", ts.URL+"/api/agents/far/message", "tok", `x`); res.StatusCode != 404 {
 		t.Errorf("an agent of another machine with no peer: %d", res.StatusCode)
 	}

@@ -1095,8 +1095,12 @@ var errUnknown = errors.New("unknown session")
 var errRetired = errors.New("an earlier conversation of the assistant: it stays stopped, and messages for it go to the assistant (@assistant)")
 
 func (s *Server) resumeSession(ctx context.Context, sid string) (string, error) {
-	if sessions.RetiredHub(s.M.Store.Get(sid).Name) {
+	m := s.M.Store.Get(sid)
+	if sessions.RetiredHub(m.Name) {
 		return "", errRetired
+	}
+	if a, ok := s.agentNamed(m.Agent); ok {
+		return s.agentResume(ctx, a)
 	}
 	agents, _ := s.M.CLI.Agents(ctx)
 	chain := s.chain(sid, agents)

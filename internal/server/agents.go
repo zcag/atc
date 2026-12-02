@@ -395,13 +395,23 @@ func (s *Server) deliverAgent(ctx context.Context, a Agent, text string) (string
 	if l := s.lineTo(a.Name); l != nil {
 		return l.session(), s.linkSend(ctx, l, hub.Agent, text)
 	}
+	id, started, err := s.agentConversation(ctx, a, text)
+	if err != nil || started {
+		return id, err
+	}
+	return id, s.Term.Send(ctx, id, text)
+}
+
+// agentConversation brings up the agent's conversation, its running one or the last one resumed,
+// and waits until it takes input; with none yet it starts one with prompt.
+func (s *Server) agentConversation(ctx context.Context, a Agent, prompt string) (id string, started bool, err error) {
 	live, err := s.M.Live(ctx)
 	if err != nil {
-		return "", err
+		return "", false, err
 	}
 	cur := agentSession(live, a.Name)
 	if cur != nil && cur.Attachable {
-		return cur.ID, s.Term.Send(ctx, cur.ID, text)
+		return cur.ID, false, nil
 	}
 	sid := ""
 	if cur != nil && s.hasTranscript(cur.SessionID) {
@@ -410,16 +420,26 @@ func (s *Server) deliverAgent(ctx context.Context, a Agent, text string) (string
 		sid = t.SessionID
 	}
 	if sid == "" {
-		return s.startAgent(ctx, a, text, true)
+		if prompt == "" {
+			return "", false, fmt.Errorf("%s has no conversation yet", a.Name)
+		}
+		id, err := s.startAgent(ctx, a, prompt, true)
+		return id, true, err
 	}
-	id, err := s.resumeAgent(ctx, a, sid)
-	if err != nil {
-		return "", err
+	if id, err = s.resumeAgent(ctx, a, sid); err != nil {
+		return "", false, err
 	}
-	if err := s.untilAttachable(ctx, id); err != nil {
-		return id, err
-	}
-	return id, s.Term.Send(ctx, id, text)
+	return id, false, s.untilAttachable(ctx, id)
+}
+
+// agentResume is resuming one of an agent's conversations: always the agent's current one, so a
+// report addressed to a conversation that started over reaches its successor instead of reviving it.
+func (s *Server) agentResume(ctx context.Context, a Agent) (string, error) {
+	mu := s.keyLock(a.Name)
+	mu.Lock()
+	defer mu.Unlock()
+	id, _, err := s.agentConversation(ctx, a, "")
+	return id, err
 }
 
 func (s *Server) startAgent(ctx context.Context, a Agent, prompt string, parked bool) (string, error) {
