@@ -172,6 +172,11 @@ func (c CLI) Remove(ctx context.Context, id string) error {
 
 func (c CLI) RemoveFrom(ctx context.Context, p Profile, id string) error {
 	_, err := c.run(ctx, p, "", "rm", id)
+	if err != nil {
+		if tok := mergedDiscard(ctx, err.Error()); tok != "" {
+			_, err = c.run(ctx, p, "", "rm", id, "--discard-unpushed", tok)
+		}
+	}
 	return err
 }
 
