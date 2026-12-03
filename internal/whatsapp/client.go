@@ -131,7 +131,14 @@ type Sent struct {
 
 func (c *Client) Text(ctx context.Context, text, quoted string) (string, error) {
 	var s Sent
-	body := map[string]any{"chatId": c.chatOf(ctx), "text": text}
+	chat := c.chatOf(ctx)
+	body := map[string]any{"chatId": chat, "text": text}
+	if strings.HasSuffix(chat, "@g.us") {
+		g, _ := c.Group(ctx, chat)
+		if t, ids := g.Mentions(text); len(ids) > 0 {
+			body["text"], body["mentions"] = t, ids
+		}
+	}
 	if quoted != "" {
 		body["quotedMessageId"] = quoted
 	}

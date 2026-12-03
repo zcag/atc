@@ -483,9 +483,9 @@ anywhere, or while the session is parked.`,
 			{"--option TEXT", "one answer of the poll"},
 			{"--multi", "let them pick several answers"},
 			{"--to NAME", "send to that guest instead of the user (no polls)"},
-			{"--group GROUP", "send to that group, by name or id (no polls)"},
+			{"--group GROUP", "send to that group, by name or id (no polls). @905551234567 in the text (the number with country code, no +) is a real mention that notifies them; @Name is one too when it names exactly one member, by guest name, saved contact name or WhatsApp name (or its first word, any case); otherwise it stays plain text"},
 		},
-		examples: []string{"atc wa the report is ready", "atc wa --file report.pdf --caption 'this week'", "atc wa --poll 'Lunch?' --option yes --option no"},
+		examples: []string{"atc wa the report is ready", "atc wa --file report.pdf --caption 'this week'", "atc wa --poll 'Lunch?' --option yes --option no", "atc wa --group Trip '@ada can you book the hotel?'"},
 		more: `It reaches the user, with --to one of the guests atc listens to (atc guest), or with --group a
 WhatsApp group the user is in (atc group); anyone else is refused. Without either it goes where
 you belong: the assistant to the user's chat, an agent with a group of its own to that group,
