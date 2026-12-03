@@ -327,8 +327,7 @@ func (s *Server) waPost(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, fmt.Sprintf("%s is a group of atc's own: only %s writes there, with a bare atc wa", cmp.Or(g.Name, in.Group), who), http.StatusForbidden)
 			return
 		}
-		open, ok := s.WhatsApp.Open(ctx, g.ID)
-		if !ok {
+		if g, ok := s.WhatsApp.Open(ctx, g.ID); !ok {
 			http.Error(w, fmt.Sprintf("atc stays out of %s: the user is not in it, or it is quiet (atc group)", cmp.Or(g.Name, in.Group)), http.StatusForbidden)
 			return
 		}
@@ -337,7 +336,6 @@ func (s *Server) waPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		ctx = whatsapp.To(ctx, g.ID)
-		in.Text = s.WhatsApp.NameMentions(ctx, open, in.Text)
 	}
 	if in.To != "" {
 		chat, ok := s.WhatsApp.GuestChat(in.To)
