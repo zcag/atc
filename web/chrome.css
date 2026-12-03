@@ -33,9 +33,13 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .cn.w::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--work); }
 .parkedm { display: flex; align-items: stretch; flex: none; }
 .parkedm > div { display: flex; }
-.bay.parked { gap: 4px; padding: 0 10px; border: 0; background: none; color: var(--faint); font: inherit; }
-.bay.parked:hover, .bay.parked[aria-expanded="true"] { background: var(--chrome-hi); color: var(--ink); }
-.bay.parked svg { width: 14px; height: 14px; }
+.bay.parked, .bay.hidacct { gap: 4px; padding: 0 10px; border: 0; background: none; color: var(--faint); font: inherit; }
+.bay.parked:hover, .bay.parked[aria-expanded="true"], .bay.hidacct:hover { background: var(--chrome-hi); color: var(--ink); }
+.bay.parked svg, .bay.hidacct svg { width: 14px; height: 14px; }
+.hidm { display: flex; align-items: stretch; flex: none; }
+.bay.hidacct { gap: 6px; }
+.bay.hidacct .n { color: inherit; }
+.bay.hidacct.nd { color: var(--needs-text); }
 .pmenu { display: flex; flex-direction: column; padding: var(--s1); }
 .pmenu button { display: flex; align-items: center; gap: var(--s2); height: 30px; padding: 0 var(--s2); border: 0; border-radius: var(--r1); background: none; color: var(--dim); font: inherit; font-size: var(--fs-ui); text-align: left; }
 .pmenu button:hover, .pmenu button:focus-visible { background: var(--chrome-hi); color: var(--ink); outline: 0; }
@@ -220,6 +224,8 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
   .phead h1 { margin: 0; font-size: var(--fs-title); font-weight: 680; }
   .phead .pib { margin-left: auto; width: var(--hit); height: var(--hit); }
   .phead .pib svg { width: 18px; height: 18px; }
+  .phead .hidm .bay-sep { display: none; }
+  .phead .bay.hidacct { min-height: 32px; padding: 0 var(--s2); border-radius: var(--r2); }
   .ptabs { flex: none; display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); font-size: var(--fs-ui); padding: 0 var(--s1); }
   .ptabs::-webkit-scrollbar { display: none; }
   .ptabs .bay .bn { padding: 0 var(--s3); gap: 6px; }

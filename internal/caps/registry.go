@@ -187,7 +187,7 @@ func All() []Cap {
 			Cost: "Reads Claude's daemon log and the kernel log every 15 seconds.",
 		},
 		{
-			ID: "profiles", Title: "Claude accounts", Group: Core, Optional: true, Why: "Runs the sessions in some folders on another Claude account, such as work on a company one, each with its own sign-in, transcripts and usage.",
+			ID: "profiles", Title: "Claude accounts", Group: Core, Optional: true, Why: "Runs the sessions in some folders on another Claude account, such as work on a company one, each with its own sign-in, transcripts and usage. Any device can hide an account's sessions (h, or Settings).",
 			Needs: []string{"claude"}, Check: checkProfiles,
 			Fix: Fix{Command: "atc profile add work ~/proj/work",
 				Text: "Makes a config folder for the account, sharing your settings, CLAUDE.md, skills and MCP servers, and has new sessions under those folders use it. Then sign it in with the command it prints."},

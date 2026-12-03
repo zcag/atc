@@ -24,6 +24,7 @@ export const ICON_PATHS = {
   recv: '<path d="M11 5 5 11M10 11H5V6"/>',
   sent: '<path d="m5 11 6-6M6 5h5v5"/>',
   pin: '<path d="M6 2h4l-.5 4 2.5 2.5H4L6.5 6zM8 8.5V14"/>',
+  hide: '<path d="M2 2l12 12M6.4 4.2A6.6 6.6 0 0 1 8 4c3.8 0 6 4 6 4a10 10 0 0 1-1.7 2.2M4.2 5.3C2.8 6.3 2 8 2 8s2.2 4 6 4a6 6 0 0 0 2.6-.6"/>',
   park: '<path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/>',
   play: '<path d="M5 3.5v9l7-4.5z"/>',
   layout: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11M8.5 6h3M8.5 9h3"/>',

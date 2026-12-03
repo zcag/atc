@@ -8,6 +8,7 @@ export const KEY_GROUPS = [
     ["all", "0", "Every bay"],
     ["peek", "shift alt 1 … 9", "Peek at that bay, or hover its tab: answer without going there"],
     ["next", "n", "Next session waiting on you, any bay"],
+    ["hide", "h", "Hide another Claude account's sessions on this device (work, say), or show them again"],
     ["session", "s", "Session: the bay's last open one"],
     ["board", "b", "Board"],
     ["pages", "g", "Pages"],

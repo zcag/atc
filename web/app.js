@@ -131,7 +131,7 @@ addEventListener("atc-look", () => LOOK.restyle());
 addEventListener("message", (e) => { if (e.data?.atc === 1 && e.data.op === "hello" && e.source) e.source.postMessage(LOOK.message(), "*"); });
 const tilde = (p) => {
   if (!p) return "";
-  if (HOME && (p === HOME || p.startsWith(HOME + "/"))) return "~" + p.slice(HOME.length);
+  if (HOME && under(p, HOME)) return "~" + p.slice(HOME.length);
   const m = p.match(/^\/(home|Users)\/[^/]+(\/.*)?$/);
   return m ? "~" + (m[2] || "") : p;
 };
@@ -317,9 +317,14 @@ const FEED_STATES = ["needs-you", "your-turn", "working"];
 function App() {
   useSync();
   const [me, setMe] = useState(undefined);
-  const [runs, setLive] = useState(null);
+  const [every, setLive] = useState(null);
+  const hide = useHidden();
+  const runs = useMemo(() => every && (hide.names.length ? every.filter((x) => !hiddenAcct(x)) : every), [every, hide]);
   const live = useMemo(() => runs && runs.filter(listed), [runs]);
-  const reach = useMemo(() => runs && runs.filter((x) => listed(x) || x.kind === "hub"), [runs]);
+  const reachable = (x) => listed(x) || x.kind === "hub";
+  const reach = useMemo(() => runs && runs.filter(reachable), [runs]);
+  const reachAll = useMemo(() => every && every.filter(reachable), [every]);
+  const hid = hiddenTally(every, hide);
   const hub = runs?.find(isAssistant);
   const [agents, setAgents] = useState(null);
   const [off, setOff] = useState(0);
@@ -347,8 +352,9 @@ function App() {
   const [stale, setStale] = useState(null);
   const [panes, setPanesRaw] = useState(() => ({ rail: true, index: true, pgindex: true, aleft: true, ...stored("atc.panes", {}) }));
   const rememberPast = useCallback((list) => setPast((p) => Object.fromEntries([...Object.entries(p), ...list.map((s) => [s.sessionId, s])])), []);
-  const [hist, moreHist, canMore] = useBayHistory(!!me, rememberPast);
-  const lookingUp = usePastSession(route, !runs || !!past[route] || runs.some((s) => s.id === route || s.sessionId === route), rememberPast);
+  const [histAll, moreHist, canMore] = useBayHistory(!!me, rememberPast);
+  const hist = useMemo(() => histAll && (hide.names.length ? histAll.filter((x) => !hiddenAcct(x)) : histAll), [histAll, hide]);
+  const lookingUp = usePastSession(route, !every || !!past[route] || every.some((s) => s.id === route || s.sessionId === route), rememberPast);
   const togglePane = (k) => setPanesRaw((p) => { const n = { ...p, [k]: !p[k] }; store("atc.panes", n); return n; });
   const only = useBay();
   const wide = useWide();
@@ -419,6 +425,7 @@ function App() {
 
   useEffect(() => {
     if (!me) return;
+    if (hide.names.length) HIDE.put(hide.names);
     SHELLS.load();
     const t = setInterval(() => document.visibilityState === "visible" && SHELLS.load(), 20000);
     return () => clearInterval(t);
@@ -491,6 +498,10 @@ function App() {
       n.onclick = () => { window.focus(); go(keyOf(x)); n.close(); };
     }
   }, [live]);
+
+  useEffect(() => {
+    if (only && hide.names.length && every?.some((x) => hiddenAcct(x) && bayOf(x) === only) && !runs.some((x) => bayOf(x) === only)) BAY.set(null);
+  }, [runs, only]);
 
   const bayFor = useRef(null);
   useEffect(() => {
@@ -614,6 +625,7 @@ function App() {
         g: () => (location.hash = pagesHash()),
         ".": () => (Call.live() ? returnToCall() : openAssistant()),
         "+": () => setCreating(location.hash === BACKLOG ? { later: true } : true),
+        h: () => HIDE.toggle(say),
         n: () => {
           const bays = baysOf(k.live, BAY.only).map((b) => b.name);
           const needs = (k.live || []).filter(waiting).sort((a, b) => bays.indexOf(bayOf(a)) - bays.indexOf(bayOf(b)) || (a.state === "needs-you" ? 0 : 1) - (b.state === "needs-you" ? 0 : 1));
@@ -667,7 +679,7 @@ function App() {
   STALE = { off, hosts: staleHosts(down) };
   if (setup.machine) return html`<${SetupScreen} machine=${setup.machine} check=${setup.check} skip=${setup.skip} ui=${{ ...capsUI(say), home: me.host, shell: () => { setup.skip(); setShelling(true); } }} />`;
 
-  const all = runs || [];
+  const all = every || [];
   const sel = route && (all.find((s) => s.id === route || s.sessionId === route) || past[route]);
   const assistView = assisting || isAssistant(sel);
   const screen = assistView ? "assistant" : route || shellAt ? "session" : pagesAt ? "pages" : scr || "board";
@@ -685,18 +697,18 @@ function App() {
 
   return html`
     <div class="app ${assistView ? "assisting" : ""} ${phone && screen === "session" ? "insession" : ""}">
-    <${BayBar} bays=${bays} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} peek=${peek} onPeek=${setPeek} />
+    <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} peek=${peek} onPeek=${setPeek} />
     <${StaleLines} off=${off} down=${down} live=${all} retry=${retry} retryPeer=${retryPeer} />
     ${peek && html`<${BayPeek} key=${peek} bay=${peek} live=${live} hist=${hist} more=${canMore && moreHist} sel=${sel} say=${say} onClose=${() => setPeek(null)} />`}
     ${settings ? html`<main class="shell scr"><${SettingsPage} me=${me} say=${say} onClose=${closeSettings} /></main>`
     : assistView ? html`<${AssistantView} hub=${hub} live=${all} loaded=${!!runs} say=${say} panes=${panes} togglePane=${togglePane} />`
-    : pagesAt && !route ? html`<div class="shell pagesv"><${PagesView} at=${pagesAt} live=${all} bays=${bays} say=${say} index=${panes.pgindex !== false} /></div>`
+    : pagesAt && !route ? html`<div class="shell pagesv"><${PagesView} at=${pagesAt} live=${all} hide=${hide} bays=${bays} say=${say} index=${panes.pgindex !== false} /></div>`
     : scr && !route ? html`<main class="shell scr">${scr === "usage" ? html`<${UsagePage} limits=${limits} live=${all} down=${down} onOpen=${openFromUsage} />`
       : scr === "time" ? html`<${TimePage} live=${all} onOpen=${openFromUsage} />`
       : scr === "resources" ? html`<${ResourcesPage} hosts=${(me.hosts || [me.host]).filter((h) => h)} home=${me.host} live=${all} />`
       : scr === "backlog" ? html`<${BacklogPage} live=${all} say=${say} onAdd=${setCreating} only=${only} />`
       : html`<${AgentsPage} name=${agentName} agents=${agents} live=${all} past=${past} remember=${rememberPast} say=${say} reload=${loadAgents} panes=${panes} togglePane=${togglePane} />`}</main>`
-    : !route && !shellAt && phone ? html`<${PhoneHome} live=${live} hist=${hist} more=${canMore && moreHist} only=${only} bays=${bays} cursor=${cursor} limits=${limits} say=${say} />`
+    : !route && !shellAt && phone ? html`<${PhoneHome} live=${live} hid=${hid} hist=${hist} more=${canMore && moreHist} only=${only} bays=${bays} cursor=${cursor} limits=${limits} say=${say} />`
     : !route && !shellAt ? html`<div class="shell boardv"><${BoardView} live=${live} hist=${hist} more=${canMore && moreHist} only=${only} sel=${sel} cursor=${cursor} say=${say} index=${panes.index && wide} /></div>` : html`
     <div class="shell open ${!panes.rail ? "norail" : ""}">
       <aside class="side">
@@ -712,14 +724,14 @@ function App() {
           : html`<div class="blank">${!live || lookingUp ? "Opening…" : "This session is gone. Pick another from the list."}</div>`}
       </main>
     </div>`}
-    <${Console} hub=${hub} agents=${agents} runs=${runs} limits=${limits} onTalk=${openAssistant} onKeys=${() => setHelp(true)} say=${say} />
+    <${Console} hub=${hub} agents=${agents} runs=${every} limits=${limits} onTalk=${openAssistant} onKeys=${() => setHelp(true)} say=${say} />
     ${!calling && html`<${CallPill} hub=${hub} />`}
     <${TabBar} view=${calling ? "assistant" : settings ? "settings" : screen} onTalk=${openAssistant} waits=${(live || []).filter(waiting).length} />
     </div>
     ${creating && html`<${NewSession} onClose=${() => setCreating(false)} say=${say} hosts=${me.hosts || [me.host]} down=${down} home=${me.host} live=${all}
       start=${creating === true ? null : creating} context=${creating === true ? here(sel, live) : null} />`}
     ${shelling && html`<${NewShell} onClose=${() => setShelling(false)} hosts=${me.hosts || [me.host]} down=${down} home=${me.host} live=${all} start=${shelling === true ? null : shelling} />`}
-    ${palette && html`<${Palette} live=${reach || []} bayLive=${live} sel=${sel} say=${say} home=${me.host} hosts=${(me.hosts || [me.host]).filter((h) => !down.some((p) => p.name === h))} onClose=${() => setPalette(false)}
+    ${palette && html`<${Palette} live=${reachAll || []} bayLive=${live} sel=${sel} say=${say} home=${me.host} hosts=${(me.hosts || [me.host]).filter((h) => !down.some((p) => p.name === h))} onClose=${() => setPalette(false)}
       actions=${{ create: (start) => setCreating(start || true), usage: openUsage, help: () => setHelp(true), talk: openAssistant, ask: openAssistant,
         pane: togglePane, next: () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true })) }} />`}
     ${sharing && html`<${Share} key=${sharing} live=${live} say=${say} hosts=${(me.hosts || [me.host]).filter((h) => !down.some((p) => p.name === h))} home=${me.host} />`}
@@ -759,15 +771,54 @@ const BAY = {
     dispatchEvent(new Event("atc-bay"));
   },
 };
-function useBay() {
+function useEventTick(ev) {
   const [, tick] = useState(0);
   useEffect(() => {
     const f = () => tick((n) => n + 1);
-    addEventListener("atc-bay", f);
-    return () => removeEventListener("atc-bay", f);
-  }, []);
+    addEventListener(ev, f);
+    return () => removeEventListener(ev, f);
+  }, [ev]);
+}
+function useBay() {
+  useEventTick("atc-bay");
   return BAY.only;
 }
+
+const HIDE = {
+  now: { names: (() => { try { return JSON.parse(localStorage.getItem("atc.hidden")) || []; } catch { return []; } })(), dirs: [] },
+  async put(names) {
+    const dirs = names.length ? (await loadProfiles()).filter((p) => names.includes(p.name)).flatMap((p) => p.paths || []) : [];
+    HIDE.now = { names, dirs };
+    dispatchEvent(new Event("atc-hide"));
+  },
+  set(names) {
+    store("atc.hidden", names);
+    if (names.length) store("atc.hiddenLast", names);
+    return HIDE.put(names);
+  },
+  async toggle(say) {
+    if (HIDE.now.names.length) return HIDE.set([]);
+    const others = (await loadProfiles()).filter((p) => !p.default && !p.private).map((p) => p.name);
+    if (!others.length) return say("Every session runs on one Claude account, so there is none to hide.");
+    const last = stored("atc.hiddenLast", []).filter((n) => others.includes(n));
+    HIDE.set(last.length ? last : others);
+  },
+};
+const under = (dir, root) => !!dir && (dir === root || dir.startsWith(root + "/"));
+const hiddenAcct = (s) => !!s && (s.profile ? HIDE.now.names.includes(s.profile) : HIDE.now.dirs.some((d) => under(s.cwd, d)));
+function useHidden() {
+  useEventTick("atc-hide");
+  return HIDE.now;
+}
+const hiddenTally = (runs, { names }) => {
+  if (!names.length) return null;
+  const l = (runs || []).filter((s) => hiddenAcct(s) && listed(s) && !away(s)), c = (st) => l.filter((s) => s.state === st).length;
+  return { names, needs: c("needs-you"), turn: c("your-turn"), work: c("working") };
+};
+const hiddenWords = (h) => [`${h.names.join(", ")} hidden on this device`, h.needs + h.turn && `${h.needs + h.turn} waiting on you`, h.work && `${h.work} working`].filter(Boolean).join(", ");
+const HiddenChip = ({ hid }) => hid && html`<span class="hidm"><span class="bay-sep" aria-hidden="true"></span><button class="bay hidacct ${hid.needs + hid.turn ? "nd" : ""}"
+  aria-keyshortcuts=${ariaKeys("hide")} aria-label=${`${hiddenWords(hid)}. Show them`} title=${tip("hide", `${hiddenWords(hid)}: show them`)} onClick=${() => HIDE.set([])}>
+  ${ICON.hide}<span class="n">${hid.names.join(", ")}</span>${bayCounts(hid)}</button></span>`;
 const PAGE_ID = Math.random().toString(36).slice(2, 10);
 let BAYDATA = { order: [], memory: {}, local: true };
 const loadBays = () => api("/api/bays").then((d) => {
@@ -860,7 +911,7 @@ function MemMeter() {
 
 const parkedFold = (bays, only) => bays.map((b, i) => ({ b, i })).filter(({ b }) => b.parked && b.name !== only);
 
-function BayBar({ bays, only, view, off, down, live, peek, onPeek }) {
+function BayBar({ bays, hid, only, view, off, down, live, peek, onPeek }) {
   const scroller = useRef();
   const [hidden, setHidden] = useState(0);
   const [fold, setFold] = useState(false);
@@ -912,6 +963,7 @@ function BayBar({ bays, only, view, off, down, live, peek, onPeek }) {
           label=${html`${folded.length} parked${ICON.down}`}
           render=${(close) => html`<div class="pmenu" role="menu">${folded.map(({ b, i }) => html`<button role="menuitem" aria-label=${bayWords(b, i)} onClick=${() => { close(); goBay(b.name, live); }}>
             <span class="k">${i + 1}</span><span class="n">${b.name}</span>${bayCounts(b)}</button>`)}</div>`} /></div>`}
+      <${HiddenChip} hid=${hid} />
       ${hidden > 0 && html`<button class="offneeds" onClick=${() => onPeek(peek === "*" ? null : "*")} aria-label=${`${hidden} more need you in other bays`}><i class="cn n">+${hidden}</i>need you</button>`}
       <div class="views">
         <span class="seg" role="group" aria-label="View">
@@ -1003,9 +1055,9 @@ const hubLine = (hub) => {
 
 function ConsoleAgents({ agents, runs }) {
   const last = (a) => Math.max(Date.parse(a.last || 0) || 0, ...(runs || []).filter((x) => x.agent === a.name).map((x) => Date.parse(x.updated || 0) || 0));
-  const list = (agents || []).filter((a) => !a.error && a.name !== "assistant").sort((a, b) => last(b) - last(a));
-  if (!list.length) return null;
   const runOf = (a) => agentRun(runs || [], a.name);
+  const list = (agents || []).filter((a) => !a.error && a.name !== "assistant" && !hiddenAcct(runOf(a))).sort((a, b) => last(b) - last(a));
+  if (!list.length) return null;
   const needs = list.filter((a) => { const r = runOf(a); return r && waiting(r); }).length;
   const row = (a, close) => {
     const r = runOf(a), keeps = agentKeeps(a) || oneLine(r?.summary?.status || r?.lastReply) || "Keeps nothing";
@@ -1097,7 +1149,7 @@ function TabBar({ view, onTalk, waits }) {
     ]} /><//>`}`;
 }
 
-function PhoneHome({ live, hist, more, only, bays, cursor, limits, say }) {
+function PhoneHome({ live, hid, hist, more, only, bays, cursor, limits, say }) {
   const strip = useRef();
   useLayoutEffect(() => strip.current?.querySelector(".bay.on")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [only]);
   const waits = (live || []).filter(waiting).length;
@@ -1105,6 +1157,7 @@ function PhoneHome({ live, hist, more, only, bays, cursor, limits, say }) {
     <button class="bn" aria-current=${on ? "true" : null} onClick=${() => BAY.set(b ? b.name : null)}><span class="k" aria-hidden="true">${k}</span><span class="n">${name}</span>${b && bayCounts(b)}</button></span>`;
   return html`<div class="shell phomev">
     <div class="phead"><h1>Sessions</h1>${waits > 0 && html`<span class="bc n">${waits} waiting</span>`}
+      <${HiddenChip} hid=${hid} />
       <${UsageChip} limits=${limits} />
       <button class="btn icon pib" aria-label="Settings" title=${tip("settings", "Settings")} onClick=${() => (location.hash = SETTINGS)}>${ICON.gear}</button></div>
     <nav class="ptabs" aria-label="Bays" ref=${strip}>
@@ -5375,7 +5428,7 @@ function usePageList(live, say) {
   return [[...by.values()], load];
 }
 
-function PagesView({ at, live, bays, say, index }) {
+function PagesView({ at, live, hide, bays, say, index }) {
   useSeenTick();
   useNow(30000);
   const phone = usePhone();
@@ -5387,7 +5440,7 @@ function PagesView({ at, live, bays, say, index }) {
   const rows = (list || []).map((p) => {
     const s = ownerOf(p, live);
     return { p, s, bay: s ? bayOf(s) : p.cwd ? project(p.cwd).name : null };
-  }).sort((a, b) => pageAt(b.p) - pageAt(a.p));
+  }).filter((x) => !hide.names.length || !hiddenAcct(x.s || { cwd: x.p.cwd })).sort((a, b) => pageAt(b.p) - pageAt(a.p));
   const regular = rows.filter((x) => !pinOf(x.p)), pins = rows.filter((x) => isPin(x.p) && !x.p.unpinned), unpinned = rows.filter((x) => isPin(x.p) && x.p.unpinned);
   const scoped = at.bay ? regular.filter((x) => x.bay === at.bay) : regular;
   const names = bays.map((b) => b.name);
@@ -6471,6 +6524,18 @@ function ThemePreview({ colors, on }) {
   })}</span>`;
 }
 
+function HiddenAccounts() {
+  const { names } = useHidden();
+  const [profs, setProfs] = useState([]);
+  useEffect(() => { loadProfiles().then(setProfs); }, []);
+  return profs.filter((p) => !p.default && !p.private).map((p) => html`<div class="set" key=${p.name}>
+    <b>The ${p.name} account</b>
+    <p>Hidden takes its sessions out of the list, the Board, the bays and Pages here; the bay bar says it is hidden and how many of them wait on you. The palette still finds them. <kbd>h</kbd> switches.</p>
+    <div class="ctl"><${Seg} label=${`The ${p.name} account`} value=${names.includes(p.name) ? "hide" : "show"}
+      set=${(v) => HIDE.set(v === "hide" ? [...names, p.name] : names.filter((n) => n !== p.name))} options=${[["show", "Shown"], ["hide", "Hidden"]]} /></div>
+  </div>`);
+}
+
 function Seg({ label, value, options, set }) {
   return html`<span class="seg" role="group" aria-label=${label}>${options.map(([v, name, style]) =>
     html`<button aria-pressed=${value === v} style=${style || ""} onClick=${() => set(v)}>${name}</button>`)}</span>`;
@@ -6572,6 +6637,7 @@ function SettingsPage({ me, say, onClose }) {
         </section>
         <section id="cards">
           <h2>Session list <span class="n">on this device</span></h2>
+          <${HiddenAccounts} />
           <div class="set">
             <b>Summaries</b>
             <p>What a session waiting on you shows under its status. Longer adds the bullets from its <a href=${`${SETTINGS}#summary`}>summary</a>.</p>
@@ -8685,7 +8751,7 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
     act("Put on the backlog", () => putAside(s, say), "later aside backlog");
   }
   for (const s of live) add("Sessions", s.title || "Untitled", { key: `s:${s.sessionId}`, s, extra: bayOf(s) || projectOf(s), boost: STATE_BOOST[s.state] || 0,
-    sub: s.state === "working" && s.activity ? doing(s) : headline(s, true), bay: bayOf(s) || projectOf(s), ago: ago(s),
+    sub: (hiddenAcct(s) ? "hidden here · " : "") + (s.state === "working" && s.activity ? doing(s) : headline(s, true)), bay: bayOf(s) || projectOf(s), ago: ago(s),
     to: `#/s/${keyOf(s)}`, run: run(`s:${s.sessionId}`, () => go(keyOf(s))) });
   const liveIDs = new Set(live.map((s) => s.sessionId));
   for (const s of past.filter((s) => !liveIDs.has(s.sessionId))) add("Earlier", s.title || "Untitled", { s, extra: project(s.cwd).name, bay: project(s.cwd).name, ago: ago(s), sub: (s.lastFrom ? `${s.lastFrom}: ` : "") + oneLine(s.lastPrompt), to: `#/s/${s.sessionId}`, run: run(null, () => go(s.sessionId)) });
@@ -8716,6 +8782,7 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
   action("Call the assistant", "", "a voice call", callOrSetup, "phone voice");
   action("All bays", keyFor("all"), "the board across every bay", () => { BAY.set(null); go(null); });
   action("Next session that needs you", keyFor("next"), "any bay, in bay order", actions.next);
+  action(HIDE.now.names.length ? `Show ${HIDE.now.names.join(", ")}` : "Hide an account", keyFor("hide"), HIDE.now.names.length ? "its sessions back in the lists" : "its sessions out of the lists on this device", () => HIDE.toggle(say), "hide work account profile focus personal");
   action("Usage", "", "limits, pace, cost per bay and session", actions.usage, "tokens cost week limits");
   action("Time", "", "the time you spent per session, bay and day", () => { if (!inUsage()) USAGE_FROM = location.hash; location.hash = TIME; }, "usage hours spent attention focus");
   action("Resources", "", "memory, CPU and disk per session, and what outlived its session", openResources, "ram cpu disk processes top memory load");
