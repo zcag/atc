@@ -508,7 +508,7 @@ function App() {
     if (!live || !agents) return;
     const x = route && live.find((v) => v.id === route || v.sessionId === route);
     const b = bayOf(x);
-    if (b && bayFor.current !== x.sessionId) { bayFor.current = x.sessionId; BAY.set(b); rememberBay(b, { sid: x.sessionId, view: "session" }); }
+    if (b && bayFor.current !== x.sessionId) { bayFor.current = x.sessionId; if (BAY.only === null) rememberBay(null, { sid: x.sessionId, view: "session" }); else BAY.set(b); rememberBay(b, { sid: x.sessionId, view: "session" }); }
     if (!route) bayFor.current = null;
   }, [live, route, agents]);
 
@@ -831,10 +831,12 @@ const loadBays = () => api("/api/bays").then((d) => {
   dispatchEvent(new Event("atc-bay"));
 }, () => {});
 const adoptBays = (d) => { if (d.from === PAGE_ID) return; BAYDATA = { order: d.order || [], memory: d.memory || {} }; dispatchEvent(new Event("atc-bay")); };
-const bayMem = (b) => BAYDATA.memory[b] || {};
-const rememberBay = (b, m) => {
-  if (!b || Object.entries(m).every(([k, v]) => bayMem(b)[k] === v)) return;
-  BAYDATA.memory = { ...BAYDATA.memory, [b]: { ...bayMem(b), ...m } };
+const ALL_MEM = "*";
+const bayMem = (b) => BAYDATA.memory[b || ALL_MEM] || {};
+const rememberBay = (bay, m) => {
+  const b = bay || ALL_MEM;
+  if (Object.entries(m).every(([k, v]) => bayMem(bay)[k] === v)) return;
+  BAYDATA.memory = { ...BAYDATA.memory, [b]: { ...bayMem(bay), ...m } };
   api(`/api/bays/${encodeURIComponent(b)}`, { method: "PATCH", body: { ...m, from: PAGE_ID } }).catch(() => {});
 };
 const AGENT_BAY = "agents";
@@ -863,8 +865,9 @@ function baysOf(live, keep) {
 
 function goBay(name, live, session) {
   BAY.set(name);
-  const m = bayMem(name), mine = (live || []).filter((s) => bayOf(s) === name && !away(s));
-  const known = m.sid && (live || []).find((s) => s.sessionId === m.sid && bayOf(s) === name);
+  const inBay = (s) => !name || bayOf(s) === name;
+  const m = bayMem(name), mine = (live || []).filter((s) => inBay(s) && !away(s));
+  const known = m.sid && (live || []).find((s) => s.sessionId === m.sid && inBay(s));
   if (!session && (pagesRoute() || m.view === "pages")) return (location.hash = pagesHash(name));
   if (!session && (m.view === "board" || !name)) return go(null);
   const pick = known || mine.find((s) => s.state === "needs-you") || mine.find((s) => s.state === "your-turn") || mine[0];
