@@ -2766,7 +2766,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
         ${renaming ? renameBox : html`<h1 onDblClick=${() => setRenaming(true)} title=${s.title} lang=${langOf(s.title)}>${s.title || "Untitled"}</h1>`}
         ${where && html`<span class="where">${where}</span>`}
         <span class="r">
-          ${bigContext(s) && html`<button class="btn quiet cmpct" title=${`${Math.round(s.context / 1000)}k context: compact it so the next messages read a small one`} onClick=${() => compactSession(s, say)}>${ICON.compact}${!phoneNow && "Compact"}</button>`}
+          ${bigContext(s) && html`<button class="btn quiet cmpct" aria-label="Compact" title=${`${Math.round(s.context / 1000)}k context: compact it so the next messages read a small one`} onClick=${() => compactSession(s, say)}>${ICON.compact}${!phoneNow && "Compact"}</button>`}
           ${(use?.total > 0 || s.context > 0) && html`<button class="usechip sescost" onClick=${() => setShowUse(true)}
             title=${[s.model && `Model ${s.model}`, s.context > 0 && `${Math.round(s.context / 1000)}k context in use`, use?.total > 0 && `${withWk(use.cost, usd)} at API prices`].filter(Boolean).join(", ") + ". Click for the breakdown"}>
             ${!phoneNow && s.model && html`<span class="pc">${modelName(s.model)}</span>`}
