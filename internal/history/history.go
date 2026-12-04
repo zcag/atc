@@ -58,7 +58,10 @@ type entry struct {
 	PromptID       string    `json:"promptId"`
 	UUID           string    `json:"uuid"`
 	IsSidechain    bool      `json:"isSidechain"`
-	Message        struct {
+	Compact        struct {
+		PostTokens int `json:"postTokens"`
+	} `json:"compactMetadata"`
+	Message struct {
 		Content json.RawMessage `json:"content"`
 		Model   string          `json:"model"`
 		Usage   struct {
@@ -211,6 +214,9 @@ func apply(t *Transcript, e *entry, custom *string) {
 	case "permission-mode":
 		t.PermissionMode = e.PermissionMode
 	case "system":
+		if e.Subtype == "compact_boundary" && !e.IsSidechain && e.Compact.PostTokens > 0 {
+			t.Context = e.Compact.PostTokens
+		}
 		if e.Subtype == "turn_duration" && !e.IsSidechain {
 			t.Ended = true
 		}

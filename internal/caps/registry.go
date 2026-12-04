@@ -200,6 +200,14 @@ func All() []Cap {
 			Cost:  "One short turn per agent every 50 minutes while idle, each about a fortieth of a rebuild, until keepWarm runs out.",
 		},
 		{
+			ID: "compact", Title: "Suggesting a compact", Group: Core, Optional: true, Why: "Every message a session sends reads its whole conversation again, so a big one makes each message cost more. Past this size a session waiting on you shows its context on its row and a Compact button, which types /compact into it: Claude Code sums the conversation up into a small context, in the same session, with what you want it to keep in focus.",
+			Needs:  []string{"claude"},
+			Fields: []Field{{Key: settings.CompactAtKey, Label: "Suggest it past this many tokens; off never does", Hint: "200k"}},
+			Check:  checkCompact,
+			Fix:    Fix{Text: "On by default at 200k. Change the size or turn it off here.", Guide: "usage#compacting-a-big-conversation"},
+			Cost:   "Nothing until you press Compact; then one turn that reads the conversation and writes a summary.",
+		},
+		{
 			ID: "keep-warm-sessions", Title: "Keeping sessions' cache warm", Group: Core, Optional: true, Why: "A session you come back to more than an hour after its last turn writes its whole conversation into the cache again, at 40 times the price of reading it. With \"keepWarm\" on a Claude account, atc types a one-line turn into that account's idle sessions every 50 minutes, a few times, so a resume within a few hours reads the cache instead. Usage shows what the turns cost against what they saved.",
 			Needs: []string{"claude"}, Check: checkKeepWarm,
 			Fix:  Fix{Text: "Give the account's entry in profiles.json \"keepWarm\": {\"pings\": 3, \"max\": 6}: at most 3 turns per idle stretch, keeping it warm until about 3.5 hours idle, and at most 6 sessions warm at once, the biggest first. Then restart atc.", Guide: "usage#keeping-sessions-warm"},

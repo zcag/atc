@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -152,6 +153,26 @@ func (s *Settings) Pending(f File) []string {
 		}
 	}
 	return slices.Sorted(maps.Keys(keys))
+}
+
+// CompactAtKey is the context, in tokens, past which a session waiting on you suggests compacting it.
+const CompactAtKey = "ATC_COMPACT_AT"
+
+// CompactAt reads CompactAtKey: a number of tokens, k for thousands; off or 0 never suggests it; empty or anything
+// else is 200k.
+func CompactAt(v string) int {
+	v = strings.ToLower(strings.TrimSpace(v))
+	if v == "off" || v == "0" {
+		return 0
+	}
+	mult := 1
+	if k, ok := strings.CutSuffix(v, "k"); ok {
+		v, mult = k, 1000
+	}
+	if n, err := strconv.Atoi(v); err == nil && n > 0 {
+		return n * mult
+	}
+	return 200_000
 }
 
 // IdentityChanged says whether the names or language differ from what this process started with.

@@ -104,3 +104,18 @@ func TestKeptWarmSavesTheRewriteAtResume(t *testing.T) {
 		t.Fatalf("a resume after the cache expired should count the ping as lost: %+v", turns[1].Warmed)
 	}
 }
+
+func TestCompactSetsTheContextAtOnce(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "-home-u-p")
+	os.MkdirAll(dir, 0o755)
+	lines := []string{
+		`{"type":"user","cwd":"/home/u/p","promptId":"p1","uuid":"u1","timestamp":"2026-10-01T10:00:00Z","message":{"content":"go"}}`,
+		`{"type":"assistant","uuid":"a1","timestamp":"2026-10-01T10:00:10Z","message":{"id":"a1","model":"m","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"cache_read_input_tokens":400000,"cache_creation_input_tokens":10}}}`,
+		`{"type":"system","subtype":"compact_boundary","timestamp":"2026-10-01T10:05:00Z","compactMetadata":{"trigger":"manual","preTokens":400011,"postTokens":31000}}`,
+	}
+	os.WriteFile(filepath.Join(dir, "s.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	if got := New(root).Scan()[0].Context; got != 31000 {
+		t.Fatalf("context %d after compacting, want 31000", got)
+	}
+}

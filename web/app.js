@@ -135,7 +135,7 @@ const tilde = (p) => {
   const m = p.match(/^\/(home|Users)\/[^/]+(\/.*)?$/);
   return m ? "~" + (m[2] || "") : p;
 };
-let MULTI = false, HERE = "", LIVE = [], LIVE_NAMES = "", HEARD = 0;
+let COMPACT_AT = 0, MULTI = false, HERE = "", LIVE = [], LIVE_NAMES = "", HEARD = 0;
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 let PALETTE_OPEN = () => {}, NEW_SESSION = () => {}, PAL_TOGGLE = null;
 const FRAMED = window.self !== window.top;
@@ -674,6 +674,7 @@ function App() {
   CLAUDE_THEME = me.claudeTheme || CLAUDE_THEME;
   LOOK.adopt(me.look);
   MULTI = (me.hosts || []).length > 1;
+  COMPACT_AT = me.compactAt || 0;
   HERE = me.host || "";
   CAN_CALL = !!me.call && (!!APP?.call || (!APP && Call.supported()));
   const down = (me.peers || []).filter((p) => p.error);
@@ -1281,13 +1282,22 @@ function RailRow({ s, sel, cursor, say, qk, when, peek }) {
       <span class="r1"><span class="t" lang=${langOf(s.title)}>${s.title || "Untitled"}</span>
         <span class="ago" title=${stamp(rowAt(s))}>${peek?.every && html`<span class="bayn">${bayOf(s)}</span>`}${fresh && html`<i class="dot" aria-hidden="true"></i>`}${when || ago(s)}</span></span>
       <span class="r2"><span class="s" lang=${typeof line === "string" ? langOf(line) : null}>${line}</span>
-        <span class="e2">${s.profile && html`<span class="prof" title=${`Runs on the ${s.profile} Claude account`}>${s.profile}</span>`}<${LoadTag} s=${s} short />${s.shown?.length > 0 && html`<span class="pg" title=${plural(s.shown.length, "page")}>${ICON.page}${s.shown.length > 1 && s.shown.length}</span>`}${qk && html`<kbd class="qk" aria-hidden="true">${qk}</kbd>`}</span></span>
+        <span class="e2">${bigContext(s) && html`<span class="bigctx" title=${`${Math.round(s.context / 1000)}k context: compacting it makes the next messages cheaper (Compact, in its menu or header)`}><${CtxMeter} n=${s.context} />${Math.round(s.context / 1000)}k</span>`}${s.profile && html`<span class="prof" title=${`Runs on the ${s.profile} Claude account`}>${s.profile}</span>`}<${LoadTag} s=${s} short />${s.shown?.length > 0 && html`<span class="pg" title=${plural(s.shown.length, "page")}>${ICON.page}${s.shown.length > 1 && s.shown.length}</span>`}${qk && html`<kbd class="qk" aria-hidden="true">${qk}</kbd>`}</span></span>
     </button>
     ${canResume(s) && html`<${ResumeBtn} s=${s} say=${say} />`}
     <span class="rx"><${PinX} s=${s} say=${say} /><${DelX} s=${s} say=${say} /></span>
     ${ask && html`<div class="rask"><${Ask} compact s=${s} a=${s.asks[0]} say=${say} keyRef=${keyRef} /></div>`}
   </div>`;
 }
+
+const compactable = (s) => s.attachable && s.state === "your-turn" && !s.agent && !s.harness && s.kind !== "hub" && !!s.id;
+const bigContext = (s) => COMPACT_AT > 0 && s.context >= COMPACT_AT && compactable(s);
+const compactSession = (s, say) => ask({
+  title: "Compact this conversation?",
+  body: `Claude Code sums up its ${Math.round(s.context / 1000)}k context into a fresh one, usually 20 to 40k, in this same session. What came before stays readable in the transcript.`,
+  input: { value: "", placeholder: "What to focus on (optional)", optional: true }, ok: "Compact", busy: "Compacting…",
+  run: (focus) => api(`/api/sessions/${s.id}/compact`, { method: "POST", body: { focus } }),
+}).then((r) => r != null && say?.("Compacting. On a big conversation it takes a minute or two."));
 
 function madeLine(s) {
   const pages = s.shown?.length || 0, files = s.files || 0, run = runningOf(s);
@@ -2541,6 +2551,7 @@ function sessionActions(s, say, { rename, open, after, leave, delKey = "delete" 
   if (!s.attachable && s.kind !== "interactive")
     items.push({ label: "Resume", icon: "play", run: run(() => resumeSession(s), (r) => go(r.id)) });
   if (!s.private) items.push({ label: "Put on the backlog", icon: "inbox", title: "Stop it and take it off the list; its backlog item resumes the same conversation. A working session stops when its turn ends", run: () => putAside(s, say).then(() => after && after()) });
+  if (compactable(s)) items.push({ label: "Compact…", icon: "compact", sub: s.context > 0 ? `${Math.round(s.context / 1000)}k context` : "", title: "Claude Code sums up the conversation into a small context of its own, in this same session", run: () => compactSession(s, say) });
   if (s.agent && s.state !== "past") items.push({ label: "Start over", icon: "refresh", title: "It writes a handover note and a new conversation starts from it", run: run(() => agentApi(s.agent, "reset"), () => say(`${s.title} is starting over.`)) });
   items.push("-");
   if (s.attachable) items.push({ label: "Stop", icon: "stop", run: run(() => api(`/api/sessions/${s.id}/stop?device=${encodeURIComponent(DEVICE)}`, { method: "POST" }), () => say("Stopped. Resume it any time.")) });
@@ -2755,6 +2766,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
         ${renaming ? renameBox : html`<h1 onDblClick=${() => setRenaming(true)} title=${s.title} lang=${langOf(s.title)}>${s.title || "Untitled"}</h1>`}
         ${where && html`<span class="where">${where}</span>`}
         <span class="r">
+          ${bigContext(s) && html`<button class="btn quiet cmpct" title=${`${Math.round(s.context / 1000)}k context: compact it so the next messages read a small one`} onClick=${() => compactSession(s, say)}>${ICON.compact}${!phoneNow && "Compact"}</button>`}
           ${(use?.total > 0 || s.context > 0) && html`<button class="usechip sescost" onClick=${() => setShowUse(true)}
             title=${[s.model && `Model ${s.model}`, s.context > 0 && `${Math.round(s.context / 1000)}k context in use`, use?.total > 0 && `${withWk(use.cost, usd)} at API prices`].filter(Boolean).join(", ") + ". Click for the breakdown"}>
             ${!phoneNow && s.model && html`<span class="pc">${modelName(s.model)}</span>`}
@@ -3695,7 +3707,7 @@ function Dialog({ d, onGone }) {
     e.preventDefault();
     if (busy) return;
     const v = input ? val.trim() : true;
-    if (input && !v) return;
+    if (input && !v && !input.optional) return;
     if (!run) return end(v);
     setBusy(true);
     setErr("");
@@ -3718,7 +3730,7 @@ function Dialog({ d, onGone }) {
         ${err && html`<p class="err" role="alert">${err}</p>`}
         <div class="actions">
           <button type="button" class="btn" onClick=${cancel} disabled=${busy}>Cancel</button>
-          <button class="btn ${danger ? "danger primary" : "primary"}" ref=${input ? undefined : first} disabled=${busy || (input && !val.trim())}>
+          <button class="btn ${danger ? "danger primary" : "primary"}" ref=${input ? undefined : first} disabled=${busy || (input && !input.optional && !val.trim())}>
             ${busy ? html`<span class="spin" aria-hidden="true"></span>${busyLabel || ok}` : ok}</button>
         </div>
       </form>

@@ -124,6 +124,14 @@ func checkProfiles(ctx context.Context, env Env) Result {
 	return Result{OK, "Signed in: " + strings.Join(ok, "; ") + "."}
 }
 
+func checkCompact(_ context.Context, env Env) Result {
+	n := settings.CompactAt(env.Get(settings.CompactAtKey))
+	if n == 0 {
+		return Result{Missing, "Off: no session suggests compacting."}
+	}
+	return Result{OK, fmt.Sprintf("Sessions past %dk suggest compacting.", n/1000)}
+}
+
 func checkKeepWarm(context.Context, Env) Result {
 	var on []string
 	for _, p := range claude.Profiles() {

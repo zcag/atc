@@ -228,6 +228,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sessions/{sid}/upload", s.upload)
 	mux.HandleFunc("POST /api/uploads", s.upload)
 	mux.HandleFunc("POST /api/sessions/{id}/send", s.send)
+	mux.HandleFunc("POST /api/sessions/{id}/compact", s.compact)
 	mux.HandleFunc("POST /api/sessions/{id}/keys", s.keys)
 	mux.HandleFunc("POST /api/sessions/{sid}/asks/{ask}", s.answer)
 	mux.HandleFunc("GET /api/widget", s.widget)
@@ -445,7 +446,7 @@ func (s *Server) me() map[string]any {
 		hosts = append(hosts, p.Name)
 	}
 	me := map[string]any{"host": s.Host, "home": home, "claudeTheme": theme, "hosts": hosts, "peers": s.fleet.statuses(), "callNumber": s.CallNumber,
-		"web": s.web, "call": s.CallLine != "", "look": s.look()}
+		"web": s.web, "call": s.CallLine != "", "look": s.look(), "compactAt": compactAt()}
 	if s.Pal != "" {
 		me["pal"] = map[string]any{"server": s.Pal, "token": s.PalToken}
 	}

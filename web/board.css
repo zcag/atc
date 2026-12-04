@@ -137,6 +137,8 @@
 .rail .brow .e2:empty { display: none; }
 .rail .brow .pg { display: inline-flex; align-items: center; gap: 1px; color: var(--faint); font-family: var(--mono); font-size: var(--fs-micro); }
 .rail .brow .prof { font-size: var(--fs-micro); color: var(--faint); max-width: 6em; overflow: hidden; text-overflow: ellipsis; }
+.rail .brow .bigctx { display: inline-flex; align-items: center; gap: 4px; font: var(--fs-micro) var(--mono); color: var(--faint); }
+.rail .brow .bigctx .meter { width: 18px; }
 .rail .brow .load { color: var(--faint); }
 .rail .brow .load.hot { color: var(--fail); }
 .rail .brow .pg svg { width: 14px; height: 14px; }

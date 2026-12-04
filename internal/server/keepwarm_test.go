@@ -72,3 +72,18 @@ func TestPickWarmCapKeepsTheBiggest(t *testing.T) {
 		t.Fatalf("small got a place while two were warm: %v", got)
 	}
 }
+
+func TestCompactOnlyWhenItIsYourTurn(t *testing.T) {
+	turn := sessions.Session{State: sessions.YourTurn}
+	if why := compactBlocked(turn, false); why != "" {
+		t.Fatalf("blocked on your turn: %s", why)
+	}
+	for _, c := range []struct {
+		s     sessions.Session
+		typed bool
+	}{{sessions.Session{State: sessions.Working}, false}, {sessions.Session{State: sessions.NeedsYou}, false}, {turn, true}} {
+		if compactBlocked(c.s, c.typed) == "" {
+			t.Errorf("%s typed=%v: compacting should wait", c.s.State, c.typed)
+		}
+	}
+}

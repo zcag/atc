@@ -78,6 +78,17 @@ or that they saved nothing because the cache had expired by then. **Usage** has 
 the turns, their cost, what they saved and the difference. On an account with plan limits these are in `% wk`;
 how much a cache read counts toward a plan's limits is not published, so treat that share as an estimate.
 
+## Compacting a big conversation
+
+Every message a session sends reads its whole conversation again, so the bigger it grows, the more each message
+costs, and the more a cold resume costs to write back. Past 200k tokens a session waiting on you shows its context
+on its row in the list and a **Compact** button in its header; **Compact…** is in every session's menu too. It asks
+what to keep in focus, if anything, and types `/compact <that>` into the session: Claude Code sums the conversation
+up into a fresh context, usually 20 to 40k, in the same session, title and terminal. Everything before stays in the
+transcript. It waits while the session works or waits on you, and while something is typed into its input box.
+
+Change the size, or turn the suggestion off, in **Settings** (`ATC_COMPACT_AT`: `250k`, or `off`).
+
 ## More than one Claude account
 
 Sessions in some folders can run on another Claude account, such as a company one for work:
