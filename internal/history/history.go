@@ -126,7 +126,7 @@ func read(path string, st os.FileInfo) *Transcript {
 	t.StartCwd, t.Origin = head(path)
 	for _, n := range []int64{64 << 10, 1 << 20, 4 << 20} {
 		parseTail(path, n, t)
-		if t.Title != "" && !t.PromptAt.IsZero() || n >= st.Size() {
+		if t.Title != "" && !t.PromptAt.IsZero() && t.Context > 0 || n >= st.Size() {
 			break
 		}
 	}
