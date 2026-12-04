@@ -155,9 +155,10 @@ let FROM_HOME = false;
 addEventListener("hashchange", (e) => { FROM_HOME = isHome(new URL(e.oldURL).hash) && location.hash.startsWith("#/s/"); });
 const backHome = () => (FROM_HOME ? history.back() : go(null));
 const USAGE = "#/usage", TIME = "#/time", RESOURCES = "#/resources", PAGES = "#/pages", SETTINGS = "#/settings";
+const pathRoute = (path, hash) => { const m = path.match(/^\/(?:pages|p)(?:\/([^/]+))?\/?$/); return m && (m[1] ? `#/p/+pinned/${m[1]}` : hash || PAGES); };
 {
-  const m = location.pathname.match(/^\/(?:pages|p)(?:\/([^/]+))?\/?$/);
-  if (m) history.replaceState(null, "", m[1] ? `/#/p/+pinned/${m[1]}` : `/${location.hash || PAGES}`);
+  const h = pathRoute(location.pathname, location.hash);
+  if (h) history.replaceState(null, "", `/${h}`);
 }
 if (FRAMED) {
   let posted = "";
@@ -4805,6 +4806,8 @@ const serverURL = (s, port) => `http://${s.host || location.hostname}:${port}/`;
 function openOut(url) {
   const abs = new URL(url, location.href).href;
   if (!/^https?:/.test(abs)) return;
+  const own = APP && atcRoute(abs);
+  if (own) return void (location.hash = own);
   if (APP?.openExternal) return APP.openExternal(abs);
   if (APP && new URL(abs).host !== location.host) return void (location.href = abs);
   window.open(abs, "_blank", "noopener");
@@ -5026,7 +5029,7 @@ const splitRef = (r) => { const i = (r || "").indexOf("#"); return i < 0 ? [r, n
 const pageRef = (p) => (p.at ? `${p.name}#${p.at}` : p.name);
 let AT_SEQ = 0;
 const atOf = (ref) => { const [name, id] = splitRef(ref); return id ? { name, id, seq: ++AT_SEQ } : null; };
-const atcRoute = (href) => { const u = new URL(href, location.href); return u.origin === location.origin && u.pathname === "/" && u.hash ? u.hash : null; };
+const atcRoute = (href) => { const u = new URL(href, location.href); return u.host !== location.host ? null : u.pathname === "/" ? u.hash || null : pathRoute(u.pathname, u.hash); };
 const routePage = () => { const m = location.hash.match(/^#\/(?:s|agents)\/[^/]+\/p\/(.+)$/); return m ? decodeURIComponent(m[1]) : null; };
 let LAST_KEY = 0;
 addEventListener("keydown", () => { LAST_KEY = Date.now(); }, true);
