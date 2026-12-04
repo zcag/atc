@@ -539,6 +539,7 @@ func (s *Server) watchAgents() {
 			}
 			s.keepWarm(a, *cur)
 		}
+		s.keepSessionsWarm(live)
 	}
 }
 

@@ -51,6 +51,33 @@ week and 5-hour tiles count only what the session spent since that window opened
 tokens would cost at Claude API list prices, an estimate for comparison, since a subscription is
 not billed per token.
 
+## Keeping sessions warm
+
+Claude Code's prompt cache lasts an hour after its last use. A session you come back to later writes its whole
+conversation into the cache again, which costs about 40 times what reading it does: on a 400k conversation, a few
+dollars at API prices for one message. atc can keep the cache of idle sessions alive by typing a one-line
+`[atc: keep-warm]` turn into them, the same one [agents get](presets-and-agents.md#keeping-its-cache-warm), turned on
+per Claude account in `profiles.json`:
+
+```json
+[{"name": "personal", "keepWarm": {"pings": 3, "max": 6}}]
+```
+
+A session gets its first turn after 50 minutes on your turn and one every 50 minutes after, `pings` in all, which
+keeps it warm until about 3.5 hours idle with 3. Not while you have typed into it, while it waits on a question or
+permission, or once its cache has already expired. At most `max` sessions are warm at once; when they are all taken, a
+session with a bigger conversation takes the place of the smallest. Agents keep their own `keepWarm`.
+
+Whether a turn pays does not depend on the conversation's size, since reading and writing it both grow with it: it
+pays when the session is resumed before the next turn about one time in 40. That is likely in the first hours after
+you leave a session and rare after that, so a few turns catch most of what can be caught; more mostly add turns.
+
+The turns show in the transcript as one **Kept warm** line, with what they cost and, once the session is resumed,
+what they saved: what writing the cache again would have cost over reading it, from the resume's own token counts,
+or that they saved nothing because the cache had expired by then. **Usage** has a **Kept warm** tile for the range:
+the turns, their cost, what they saved and the difference. On an account with plan limits these are in `% wk`;
+how much a cache read counts toward a plan's limits is not published, so treat that share as an estimate.
+
 ## More than one Claude account
 
 Sessions in some folders can run on another Claude account, such as a company one for work:

@@ -1,0 +1,74 @@
+package server
+
+import (
+	"testing"
+	"time"
+
+	"github.com/zcag/atc/internal/claude"
+	"github.com/zcag/atc/internal/sessions"
+)
+
+func idleFor(id string, ctx int, idle time.Duration, now time.Time) warmCand {
+	last := now.Add(-idle)
+	return warmCand{sessions.Session{SessionID: id, Context: ctx, Updated: last}, &warmth{since: last}}
+}
+
+func picked(cs []warmCand) []string {
+	var ids []string
+	for _, c := range cs {
+		ids = append(ids, c.x.SessionID)
+	}
+	return ids
+}
+
+func TestPickWarmWaitsThenStopsAtPings(t *testing.T) {
+	now := time.Now()
+	cfg := claude.Warmth{Pings: 2, Max: 5}
+	c := idleFor("a", 100_000, 40*time.Minute, now)
+	if got := pickWarm([]warmCand{c}, cfg, now); len(got) != 0 {
+		t.Fatalf("pinged after 40 minutes: %v", picked(got))
+	}
+	now = now.Add(10 * time.Minute)
+	if got := pickWarm([]warmCand{c}, cfg, now); len(got) != 1 || c.w.pings != 1 {
+		t.Fatalf("no ping at 50 minutes idle: %v", picked(got))
+	}
+	if got := pickWarm([]warmCand{c}, cfg, now.Add(10*time.Minute)); len(got) != 0 {
+		t.Fatalf("pinged 10 minutes after a ping: %v", picked(got))
+	}
+	now = now.Add(warmEvery)
+	if got := pickWarm([]warmCand{c}, cfg, now); len(got) != 1 || c.w.pings != 2 {
+		t.Fatal("no second ping")
+	}
+	if got := pickWarm([]warmCand{c}, cfg, now.Add(warmEvery)); len(got) != 0 {
+		t.Fatalf("a third ping past Pings=2: %v", picked(got))
+	}
+}
+
+func TestPickWarmLeavesAnExpiredCache(t *testing.T) {
+	now := time.Now()
+	c := idleFor("a", 100_000, 3*time.Hour, now)
+	if got := pickWarm([]warmCand{c}, claude.Warmth{Pings: 3, Max: 5}, now); len(got) != 0 || !c.w.done {
+		t.Fatalf("pinged a session whose cache already expired: %v", picked(got))
+	}
+}
+
+func TestPickWarmCapKeepsTheBiggest(t *testing.T) {
+	now := time.Now()
+	cfg := claude.Warmth{Pings: 3, Max: 2}
+	small := idleFor("small", 80_000, 55*time.Minute, now)
+	mid := idleFor("mid", 200_000, 55*time.Minute, now)
+	big := idleFor("big", 400_000, 55*time.Minute, now)
+	got := picked(pickWarm([]warmCand{small, mid, big}, cfg, now))
+	if len(got) != 2 || got[0] != "big" || got[1] != "mid" {
+		t.Fatalf("picked %v, want big and mid", got)
+	}
+	later := now.Add(5 * time.Minute)
+	huge := idleFor("huge", 600_000, 55*time.Minute, later)
+	got = picked(pickWarm([]warmCand{small, mid, big, huge}, cfg, later))
+	if len(got) != 1 || got[0] != "huge" || !mid.w.done {
+		t.Fatalf("picked %v and mid done=%v: huge should take mid's place", got, mid.w.done)
+	}
+	if got := picked(pickWarm([]warmCand{small, mid, big, huge}, cfg, later.Add(time.Minute))); len(got) != 0 {
+		t.Fatalf("small got a place while two were warm: %v", got)
+	}
+}

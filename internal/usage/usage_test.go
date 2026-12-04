@@ -5,9 +5,12 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zcag/atc/internal/history"
 )
 
 func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
@@ -159,6 +162,38 @@ func TestReport(t *testing.T) {
 	sp := s.Spend(root, time.Now().Add(-time.Hour))
 	if !near(sp.Cost, last.Cost) || len(sp.Sessions) != 2 || !near(sp.Sessions["s1"].Cost, 3*sp.Sessions["s2"].Cost) || sp.Sessions["s1"].Messages != 3 || len(sp.Models) != 1 {
 		t.Fatalf("spend %+v", sp)
+	}
+}
+
+func TestReportCountsKeptWarm(t *testing.T) {
+	root := t.TempDir()
+	proj := filepath.Join(root, "-p")
+	os.MkdirAll(proj, 0o755)
+	at := func(ago time.Duration) string { return time.Now().Add(-ago).UTC().Format(time.RFC3339) }
+	call := func(id string, ago time.Duration, read int) string {
+		return `{"type":"assistant","timestamp":"` + at(ago) + `","message":{"id":"` + id + `","model":"claude-opus-5-5","content":[],"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":` + strconv.Itoa(read) + `,"cache_creation_input_tokens":10}}}`
+	}
+	prompt := func(pid, text string, ago time.Duration) string {
+		return `{"type":"user","promptId":"` + pid + `","timestamp":"` + at(ago) + `","message":{"content":"` + text + `"}}`
+	}
+	lines := []string{
+		prompt("p1", "go", 200*time.Minute), call("a", 200*time.Minute, 27000), call("b", 199*time.Minute, 300000),
+		prompt("w1", "[atc: keep-warm] ok", 149*time.Minute), call("w1", 149*time.Minute, 300000),
+		prompt("w2", "[atc: keep-warm] ok", 99*time.Minute), call("w2", 99*time.Minute, 300000),
+		prompt("p2", "next", 60*time.Minute), call("c", 60*time.Minute, 300100),
+	}
+	os.WriteFile(filepath.Join(proj, "s.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	var s Scanner
+	var w Warm
+	for _, d := range s.Report(root, time.Now().AddDate(0, 0, -1), false).Days {
+		if d.Warm != nil {
+			w.add(*d.Warm)
+		}
+	}
+	ping, _ := Cost("claude-opus-5-5", Tokens{1, 1, 300000, 10}, 0, false)
+	saved := history.SavedBy(Priced, "claude-opus-5-5", 300100-27000)
+	if w.Pings != 2 || !near(w.Cost, 2*ping) || !near(w.Saved, saved) {
+		t.Fatalf("warm %+v, want 2 pings at %.4f and %.4f saved", w, ping, saved)
 	}
 }
 

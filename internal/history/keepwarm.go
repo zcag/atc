@@ -38,6 +38,24 @@ func promptText(raw json.RawMessage) string {
 	return ""
 }
 
+// CacheTTL is how long Claude Code's prompt cache lasts after its last use.
+const CacheTTL = time.Hour
+
+// WarmSaved is how many tokens a call at resume read from a cache that only keep-warm turns kept alive: more than
+// CacheTTL after the last real use, within it of the last ping. prefix is what a cold start reads anyway, the system
+// prompt every conversation shares.
+func WarmSaved(lastReal, lastPing, resume time.Time, cacheRead, prefix int64) int64 {
+	if lastPing.IsZero() || resume.Sub(lastReal) <= CacheTTL || resume.Sub(lastPing) > CacheTTL {
+		return 0
+	}
+	return max(cacheRead-prefix, 0)
+}
+
+// SavedBy is what reading n cached tokens saved over writing them again for an hour.
+func SavedBy(price func(string, Usage) float64, model string, n int64) float64 {
+	return price(model, Usage{CacheWrite: n, Write1h: n}) - price(model, Usage{CacheRead: n})
+}
+
 // Ping is one keep-warm turn: when it was typed in, what came back, how long it took and what it cost.
 type Ping struct {
 	At    time.Time `json:"at"`

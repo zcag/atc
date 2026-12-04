@@ -77,9 +77,23 @@ type Stats struct {
 type Day struct {
 	Day string `json:"day"`
 	Part
+	Warm     *Warm              `json:"warm,omitempty"`
 	Sessions int                `json:"sessions"`
 	Models   map[string]float64 `json:"models,omitempty"`
 	Hours    []float64          `json:"hours,omitempty"`
+}
+
+// Warm is what keep-warm turns cost and what the resumes they kept warm saved, both priced from the transcripts.
+type Warm struct {
+	Pings int     `json:"pings"`
+	Cost  float64 `json:"cost"`
+	Saved float64 `json:"saved"`
+}
+
+func (w *Warm) add(o Warm) {
+	w.Pings += o.Pings
+	w.Cost += o.Cost
+	w.Saved += o.Saved
 }
 
 type SessionSpend struct {
@@ -140,6 +154,8 @@ type msg struct {
 	priced    bool
 	local     bool
 	sidechain bool
+	warm      bool
+	saved     float64
 }
 
 type file struct {
@@ -155,6 +171,20 @@ type file struct {
 	active   time.Duration
 	inTurn   bool
 	lastAt   time.Time
+	warmth
+}
+
+// warmth follows keep-warm turns through a transcript: warming while one runs, and at the first call after the real
+// prompt that ends them, what that call read from the cache they kept alive.
+type warmth struct {
+	warming, resumed   bool
+	warmID             string
+	lastReal, lastPing time.Time
+	prefix             int64
+}
+
+func newFile() *file {
+	return &file{msgs: map[string]msg{}, agents: map[string]bool{}, warmth: warmth{prefix: -1}}
 }
 
 type Scanner struct {
@@ -168,6 +198,7 @@ type line struct {
 	Type        string    `json:"type"`
 	IsSidechain bool      `json:"isSidechain"`
 	IsMeta      bool      `json:"isMeta"`
+	PromptID    string    `json:"promptId"`
 	AgentID     string    `json:"agentId"`
 	Timestamp   time.Time `json:"timestamp"`
 	Origin      *struct {
@@ -205,6 +236,9 @@ func (f *file) add(raw []byte) {
 	}
 	switch l.Type {
 	case "user":
+		if !l.IsSidechain && !l.IsMeta {
+			f.prompted(&l)
+		}
 		if !l.IsSidechain && !l.IsMeta && isPrompt(&l) {
 			f.turns++
 			f.inTurn, f.lastAt = true, l.Timestamp
@@ -236,11 +270,13 @@ func (f *file) add(raw []byte) {
 			break
 		}
 		m := msg{model: l.Message.Model, day: l.Timestamp.Local().Format(time.DateOnly), at: l.Timestamp, t: t, sidechain: l.IsSidechain}
-		if old, ok := f.msgs[l.Message.ID]; ok {
-			m.day, m.at = old.day, old.at
-		}
 		m.costs, m.priced = Costs(m.model, t, u.CacheCreation.OneHour, u.Speed == "fast")
 		m.cost = m.costs.Sum()
+		if old, ok := f.msgs[l.Message.ID]; ok {
+			m.day, m.at, m.warm, m.saved = old.day, old.at, old.warm, old.saved
+		} else if !l.IsSidechain {
+			f.called(&m)
+		}
 		m.local = Local(m.model)
 		f.msgs[l.Message.ID] = m
 	default:
@@ -252,6 +288,54 @@ func (f *file) add(raw []byte) {
 	if l.Timestamp.After(f.end) {
 		f.end = l.Timestamp
 	}
+}
+
+func (f *file) prompted(l *line) {
+	if history.IsKeepWarm(promptText(l)) {
+		f.warming, f.warmID = true, l.PromptID
+		return
+	}
+	if f.warming && (l.PromptID == "" || l.PromptID != f.warmID) {
+		f.warming, f.resumed = false, true
+	}
+}
+
+func (f *file) called(m *msg) {
+	if f.prefix < 0 {
+		f.prefix = m.t.CacheRead
+	}
+	if f.warming {
+		m.warm, f.lastPing = true, m.at
+		return
+	}
+	if f.resumed {
+		f.resumed = false
+		if n := history.WarmSaved(f.lastReal, f.lastPing, m.at, m.t.CacheRead, f.prefix); n > 0 {
+			m.saved = history.SavedBy(Priced, m.model, n)
+		}
+	}
+	f.lastReal = m.at
+}
+
+// Priced is what usage u of model costs.
+func Priced(model string, u history.Usage) float64 {
+	c, _ := Cost(model, Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}, u.Write1h, false)
+	return c
+}
+
+func promptText(l *line) string {
+	var s string
+	if json.Unmarshal(l.Message.Content, &s) == nil {
+		return s
+	}
+	var blocks []struct{ Type, Text string }
+	json.Unmarshal(l.Message.Content, &blocks)
+	for _, b := range blocks {
+		if b.Type == "text" {
+			return b.Text
+		}
+	}
+	return ""
 }
 
 func isPrompt(l *line) bool {
@@ -284,7 +368,7 @@ func (s *Scanner) get(path string) *file {
 	}
 	f := s.files[path]
 	if f == nil {
-		f = &file{msgs: map[string]msg{}, agents: map[string]bool{}}
+		f = newFile()
 		s.files[path] = f
 	}
 	s.mu.Unlock()
@@ -296,7 +380,7 @@ func (s *Scanner) get(path string) *file {
 	}
 	defer fh.Close()
 	if st, _ := fh.Stat(); st != nil && st.Size() < f.off {
-		*f = file{msgs: map[string]msg{}, agents: map[string]bool{}}
+		*f = *newFile()
 	}
 	fh.Seek(f.off, io.SeekStart)
 	r := bufio.NewReaderSize(fh, 1<<20)
@@ -497,6 +581,16 @@ func (s *Scanner) Report(root string, from time.Time, hourly bool) Report {
 			days[key] = d
 		}
 		d.add(m)
+		if m.warm || m.saved > 0 {
+			if d.Warm == nil {
+				d.Warm = &Warm{}
+			}
+			w := Warm{Saved: m.saved}
+			if m.warm {
+				w.Pings, w.Cost = 1, m.cost
+			}
+			d.Warm.add(w)
+		}
 		d.Models[m.model] += m.cost
 		if !hourly {
 			d.Hours[m.at.Local().Hour()] += m.cost
@@ -593,6 +687,12 @@ func MergeDays(lists ...[]Day) []Day {
 			}
 			x.Messages += d.Messages
 			x.Sessions += d.Sessions
+			if d.Warm != nil {
+				if x.Warm == nil {
+					x.Warm = &Warm{}
+				}
+				x.Warm.add(*d.Warm)
+			}
 		}
 	}
 	sort.Strings(keys)

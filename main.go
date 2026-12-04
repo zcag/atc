@@ -235,7 +235,7 @@ func serve(args []string) error {
 	}
 	host, _ := os.Hostname()
 	index := history.New(claude.ProjectRoots()...)
-	index.Forks, index.Price = claude.Forks, server.Priced
+	index.Forks, index.Price = claude.Forks, limits.Priced
 	srv := &server.Server{
 		Term:     &attach.Hub{Bin: bin, Env: func(id string) []string { return claude.ProfileOf(id).Env() }, Asking: server.AskingUser(index), Transcript: server.TranscriptOf(index)},
 		Web:      web.FS,

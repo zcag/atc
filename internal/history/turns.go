@@ -40,6 +40,15 @@ type Turn struct {
 	Cost    float64      `json:"cost,omitempty"`
 	Ms      int64        `json:"ms,omitempty"`
 	Warm    []Ping       `json:"warm,omitempty"`
+	Warmed  *Warmed      `json:"warmed,omitempty"`
+}
+
+// Warmed is what the keep-warm turns after a turn came to, once the next turn showed it: Saved is what writing the
+// cache again would have cost over reading it, and Lost says the pings saved nothing (the cache had expired by then,
+// or would have lasted anyway).
+type Warmed struct {
+	Saved float64 `json:"saved,omitempty"`
+	Lost  bool    `json:"lost,omitempty"`
 }
 
 // Ended is a background task or agent that ended in a turn: which call started it, when, how, and what it said.
@@ -57,14 +66,22 @@ type FileChange struct {
 }
 
 type turnCache struct {
-	size  int64
-	mod   time.Time
-	turns []Turn
+	size   int64
+	mod    time.Time
+	turns  []Turn
+	prefix int64
 }
 
 const maxReply = 600
 
 func BuildTurns(msgs []Message, offs []int64, end int64, price func(string, Usage) float64) []Turn {
+	prefix := int64(-1)
+	return buildTurns(msgs, offs, end, price, &prefix)
+}
+
+// buildTurns takes prefix, the first call's cache read, from an earlier part of the transcript when it starts mid-way;
+// -1 finds it here.
+func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usage) float64, prefix *int64) []Turn {
 	var turns []Turn
 	var cur *Turn
 	open := func(m Message, off int64, partial bool) {
@@ -76,6 +93,7 @@ func BuildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 	}
 	replyFrom, ended := false, false
 	channel := ""
+	warmed := -1
 	for i, m := range msgs {
 		off := offs[i]
 		if m.Role == "warm" {
@@ -85,8 +103,23 @@ func BuildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 					p.Cost = price(m.Model, *m.Usage)
 				}
 				cur.Warm = append(cur.Warm, p)
+				warmed = len(turns) - 1
 			}
 			continue
+		}
+		if m.Usage != nil {
+			if *prefix < 0 {
+				*prefix = m.Usage.CacheRead
+			}
+			if warmed >= 0 && warmed != len(turns)-1 {
+				w := &turns[warmed]
+				n := WarmSaved(w.End, w.Warm[len(w.Warm)-1].At, m.Time, m.Usage.CacheRead, *prefix)
+				w.Warmed = &Warmed{Lost: n == 0}
+				if n > 0 && price != nil {
+					w.Warmed.Saved = SavedBy(price, m.Model, n)
+				}
+				warmed = -1
+			}
 		}
 		if m.Role == "user" || m.Role == "event" && (ended || cur == nil) {
 			open(m, off, false)
@@ -235,10 +268,10 @@ func (x *Index) Turns(path string) ([]Turn, int64, error) {
 		return c.turns, c.size, nil
 	}
 	var keep []Turn
-	from := int64(0)
+	from, prefix := int64(0), int64(-1)
 	if c != nil && st.Size() > c.size && len(c.turns) > 0 {
 		keep = c.turns[:len(c.turns)-1]
-		from = c.turns[len(c.turns)-1].From
+		from, prefix = c.turns[len(c.turns)-1].From, c.prefix
 	}
 	f, err := os.Open(path)
 	if err != nil {
@@ -248,7 +281,7 @@ func (x *Index) Turns(path string) ([]Turn, int64, error) {
 	f.Seek(from, io.SeekStart)
 	rd := newReader(true)
 	end := rd.read(bufio.NewReaderSize(f, 1<<20), from)
-	fresh := BuildTurns(rd.msgs, rd.offs, end, x.Price)
+	fresh := buildTurns(rd.msgs, rd.offs, end, x.Price, &prefix)
 	if len(keep) > 0 && len(fresh) > 0 && fresh[0].Partial {
 		fresh[0].Partial = false
 	}
@@ -257,7 +290,7 @@ func (x *Index) Turns(path string) ([]Turn, int64, error) {
 	if x.turns == nil {
 		x.turns = map[string]*turnCache{}
 	}
-	x.turns[path] = &turnCache{size: end, mod: st.ModTime(), turns: turns}
+	x.turns[path] = &turnCache{size: end, mod: st.ModTime(), turns: turns, prefix: prefix}
 	x.mu.Unlock()
 	return turns, end, nil
 }

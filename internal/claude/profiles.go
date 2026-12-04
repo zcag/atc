@@ -20,6 +20,21 @@ type Profile struct {
 	Dir       string   `json:"dir,omitempty"`
 	Paths     []string `json:"paths,omitempty"`
 	Ephemeral bool     `json:"ephemeral,omitempty"`
+	KeepWarm  *Warmth  `json:"keepWarm,omitempty"`
+}
+
+// Warmth is how atc keeps the prompt cache of the account's idle sessions from expiring: at most Pings keep-warm
+// turns per idle stretch, and at most Max sessions kept warm at once, the biggest contexts first.
+type Warmth struct {
+	Pings int `json:"pings"`
+	Max   int `json:"max"`
+}
+
+func (p Profile) Warmth() (Warmth, bool) {
+	if p.KeepWarm == nil || p.KeepWarm.Pings <= 0 || p.KeepWarm.Max <= 0 {
+		return Warmth{}, false
+	}
+	return *p.KeepWarm, true
 }
 
 const DefaultName = "default"

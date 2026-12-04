@@ -750,6 +750,8 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .tx .kw summary b { font-weight: 500; }
 .tx .kw .n, .tx .kw .c, .tx .kw time { font-family: var(--mono); }
 .tx .kw .c { margin-left: auto; }
+.tx .kw .c + .c { margin-left: 0; }
+.tx .kw .saved { color: var(--add); }
 .tx .kw .odd { display: inline-flex; align-items: center; gap: 3px; color: var(--needs-ink); }
 .tx .kw ol { list-style: none; margin: 2px 0 0; padding: 0 0 0 21px; display: grid; grid-template-columns: auto 1fr auto auto; gap: 2px var(--s3); }
 .tx .kw li { display: contents; }

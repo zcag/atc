@@ -50,30 +50,31 @@ import (
 )
 
 type Server struct {
-	keyMu   map[string]*sync.Mutex
-	leaving map[string]Agent
-	warmed  map[string]time.Time
-	linesMu sync.Mutex
-	lines   map[string]*hubLink
-	wakes   map[string]time.Time
-	told    map[string]string
-	M       *sessions.Manager
-	Res     *resources.Sampler
-	Ends    *ends.Watcher
-	Term    *attach.Hub
-	Shells  *shells.Shells
-	Web     fs.FS
-	Token   string
-	Roots   []string
-	Host    string
-	Push    *push.Pusher
-	Pages   *pages.Store
-	Backlog *backlog.Store
-	Browser *browser.Browser
-	Peers   []Peer
-	Presets []Preset
-	Paired  *pair.Store
-	claims  *pair.Limiter
+	keyMu    map[string]*sync.Mutex
+	leaving  map[string]Agent
+	warmed   map[string]time.Time
+	sessWarm map[string]*warmth
+	linesMu  sync.Mutex
+	lines    map[string]*hubLink
+	wakes    map[string]time.Time
+	told     map[string]string
+	M        *sessions.Manager
+	Res      *resources.Sampler
+	Ends     *ends.Watcher
+	Term     *attach.Hub
+	Shells   *shells.Shells
+	Web      fs.FS
+	Token    string
+	Roots    []string
+	Host     string
+	Push     *push.Pusher
+	Pages    *pages.Store
+	Backlog  *backlog.Store
+	Browser  *browser.Browser
+	Peers    []Peer
+	Presets  []Preset
+	Paired   *pair.Store
+	claims   *pair.Limiter
 	// AgentsDir holds a folder per agent; every machine reads it and runs the ones naming it.
 	AgentsDir string
 	Engines   []Engine
@@ -587,15 +588,10 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, m := range p.Messages {
 		if u := m.Usage; u != nil {
-			p.Messages[i].Cost = Priced(m.Model, *u)
+			p.Messages[i].Cost = usage.Priced(m.Model, *u)
 		}
 	}
 	reply(w, p)
-}
-
-func Priced(model string, u history.Usage) float64 {
-	c, _ := usage.Cost(model, usage.Tokens{Input: u.Input, Output: u.Output, CacheRead: u.CacheRead, CacheWrite: u.CacheWrite}, u.Write1h, false)
-	return c
 }
 
 func (s *Server) findTranscript(w http.ResponseWriter, r *http.Request) (history.Transcript, bool) {
@@ -635,7 +631,7 @@ func (s *Server) turns(w http.ResponseWriter, r *http.Request) {
 		for i := range offs {
 			offs[i] = int64(i)
 		}
-		reply(w, map[string]any{"turns": history.BuildTurns(p.Messages, offs, int64(len(p.Messages)), Priced), "size": len(p.Messages)})
+		reply(w, map[string]any{"turns": history.BuildTurns(p.Messages, offs, int64(len(p.Messages)), usage.Priced), "size": len(p.Messages)})
 		return
 	}
 	t, ok := s.findTranscript(w, r)
@@ -685,7 +681,7 @@ func (s *Server) agent(w http.ResponseWriter, r *http.Request) {
 	}
 	for i, m := range p.Messages {
 		if u := m.Usage; u != nil {
-			p.Messages[i].Cost = Priced(m.Model, *u)
+			p.Messages[i].Cost = usage.Priced(m.Model, *u)
 		}
 	}
 	reply(w, p)

@@ -4643,6 +4643,11 @@ function UsagePage({ limits: mine, live, down, onOpen }) {
     { l: "Replies", why: "Replies Claude wrote in this range, and what each cost on average.", v: data.msgs.toLocaleString("en-US"), s: data.msgs ? `${dollars(data.total / data.msgs)} each` : "" },
     { l: "Tokens", why: "Input, output and cache tokens together, and the cost per million of them.", v: tokens(data.tokens), s: data.tokens ? `${dollars(data.total / (data.tokens / 1e6))} a million` : "" },
   ];
+  const warm = shownDays.reduce((a, d) => (d.warm ? { pings: a.pings + d.warm.pings, cost: a.cost + d.warm.cost, saved: a.saved + d.warm.saved } : a), { pings: 0, cost: 0, saved: 0 });
+  const inUnit = (c) => wk(c) || dollars(c);
+  if (warm.pings) kpis.push({ l: "Kept warm", v: `${warm.saved >= warm.cost ? "" : "−"}${inUnit(Math.abs(warm.saved - warm.cost))}`,
+    s: `${warm.pings} pings cost ${inUnit(warm.cost)}, saved ${inUnit(warm.saved)}`,
+    why: "Keep-warm turns atc typed into idle sessions so their prompt cache would not expire: what they cost, and what the resumes they kept warm did not pay to write the cache again. Both from the transcripts' own token counts; pings still waiting for a resume count as cost only." });
 
   const key = (r, k) => k === "title" ? (r.title || "").toLowerCase() : k === "last" ? -Date.parse(r.last || 0) : k === "share" ? r.cost : k === "bay" || k === "model" ? r[k] || "" : r[k];
   const ql = v.q.trim().toLowerCase();
@@ -6161,12 +6166,24 @@ const TX_MEASURES = [560, 620, 680];
 const TX_SPACINGS = [1, 1.08, 1.2];
 const TX_PAPERS = [["", "Theme"], ["paper", "Paper"], ["sepia", "Sepia"], ["dusk", "Dusk"], ["night", "Night"]];
 
-function KeptWarm({ pings }) {
+// inPlan is c as a share of the account's week when it has plan limits, else in dollars.
+function inPlan(c, profile) {
+  const rate = perPct(winOf(WINS[profile], "weekly_all"));
+  if (!rate) return usd(c);
+  const p = c / rate;
+  return `${p < 0.1 ? `${p.toPrecision(1)}%` : pct(p)} wk`;
+}
+
+function KeptWarm({ pings, warmed, profile = "" }) {
+  const [, redraw] = useState(0);
+  useEffect(() => { if (!WINS[profile]) loadWindows(false, profile).then(() => redraw(1)); }, [profile]);
   const n = pings.length, cost = pings.reduce((a, p) => a + (p.cost || 0), 0);
   const odd = pings.filter((p) => !/^ok\.?$/i.test((p.reply || "").trim())).length;
   const span = n > 1 ? `${whenAt(pings[0].at)} to ${whenAt(pings[n - 1].at)}` : whenAt(pings[0].at);
-  return html`<details class="kw"><summary title=${`Cache kept warm at ${pings.map((p) => hhmm(p.at)).join(", ")}`}>${ICON.pulse}<b>Kept warm</b>${n > 1 && html`<span class="n">×${n}</span>`}<span>${span}</span>${odd > 0 && html`<span class="odd">${ICON.warn}${odd}</span>`}${cost > 0 && html`<span class="c">${usd(cost)}</span>`}</summary>
-    <ol>${pings.map((p) => html`<li class=${/^ok\.?$/i.test((p.reply || "").trim()) ? "" : "odd"}><time>${whenAt(p.at)}</time><span class="r">${p.reply || "no reply"}</span><span>${p.ms ? duration(p.ms / 1000) : ""}</span><span>${p.cost ? usd(p.cost) : ""}</span></li>`)}</ol></details>`;
+  const outcome = warmed?.saved > 0 ? html`<span class="c saved" title="What writing the cache again at the resume would have cost over reading it">saved ${inPlan(warmed.saved, profile)}</span>`
+    : warmed?.lost ? html`<span class="c lost" title="The cache expired before the resume, or would have lasted without the pings">saved nothing</span>` : "";
+  return html`<details class="kw"><summary title=${`Cache kept warm at ${pings.map((p) => hhmm(p.at)).join(", ")}`}>${ICON.pulse}<b>Kept warm</b>${n > 1 && html`<span class="n">×${n}</span>`}<span>${span}</span>${odd > 0 && html`<span class="odd">${ICON.warn}${odd}</span>`}${cost > 0 && html`<span class="c">${inPlan(cost, profile)}</span>`}${outcome}</summary>
+    <ol>${pings.map((p) => html`<li class=${/^ok\.?$/i.test((p.reply || "").trim()) ? "" : "odd"}><time>${whenAt(p.at)}</time><span class="r">${p.reply || "no reply"}</span><span>${p.ms ? duration(p.ms / 1000) : ""}</span><span>${p.cost ? inPlan(p.cost, profile) : ""}</span></li>`)}</ol></details>`;
 }
 
 function bodyOf(msgs) {
@@ -8000,7 +8017,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   };
   turns.forEach((t, i) => {
     turnRows(t, i);
-    if (t.warm?.length) rows.push({ k: "warm", key: `kw${t.from}`, at: t.warm[0].at, pings: t.warm });
+    if (t.warm?.length) rows.push({ k: "warm", key: `kw${t.from}`, at: t.warm[0].at, pings: t.warm, warmed: t.warmed });
   });
   foldCalls(rows, calls, bodies);
   for (const r of ANSWERS.values()) {
@@ -8060,7 +8077,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
           <details class="handover"><summary>The handover note${whole ? html`, from <a href=${`#/s/${prev}`} onClick=${(e) => e.stopPropagation()}>the conversation before</a>` : ""}</summary>
           <div class="prose ptxt" dangerouslySetInnerHTML=${{ __html: Marked.parse(cleanPrompt(r.b?.prompt ?? r.t.prompt), { breaks: true }) }}></div></details></div>`;
       }
-      case "warm": return html`<${KeptWarm} pings=${r.pings} />`;
+      case "warm": return html`<${KeptWarm} pings=${r.pings} warmed=${r.warmed} profile=${s.profile || ""} />`;
       case "anchor": return html`<div id=${`tx${r.i}`}></div>`;
       case "bgfail": return html`<div class="bgfail" id=${r.anchor ? `tx${r.i}` : null} role="note"><span class="bx" aria-hidden="true">${ICON.x}</span><span class="bt"><code>${r.bg.cmd.replace(/^cd \S+ && /, "") || "A background command"}</code><span>failed${r.bg.exit != null ? `, exit ${r.bg.exit}` : ""}</span></span>${r.bg.output && html`<button class="vlink" onClick=${() => openFileRef(r.bg.output, { exact: true })}>Output</button>`}</div>`;
       case "gap": return html`<div class="tgap"><span>${r.text}</span></div>`;

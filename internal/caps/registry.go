@@ -200,6 +200,12 @@ func All() []Cap {
 			Cost:  "One short turn per agent every 50 minutes while idle, each about a fortieth of a rebuild, until keepWarm runs out.",
 		},
 		{
+			ID: "keep-warm-sessions", Title: "Keeping sessions' cache warm", Group: Core, Optional: true, Why: "A session you come back to more than an hour after its last turn writes its whole conversation into the cache again, at 40 times the price of reading it. With \"keepWarm\" on a Claude account, atc types a one-line turn into that account's idle sessions every 50 minutes, a few times, so a resume within a few hours reads the cache instead. Usage shows what the turns cost against what they saved.",
+			Needs: []string{"claude"}, Check: checkKeepWarm,
+			Fix:  Fix{Text: "Give the account's entry in profiles.json \"keepWarm\": {\"pings\": 3, \"max\": 6}: at most 3 turns per idle stretch, keeping it warm until about 3.5 hours idle, and at most 6 sessions warm at once, the biggest first. Then restart atc.", Guide: "usage#keeping-sessions-warm"},
+			Cost: "Each turn reads the conversation, about a fortieth of writing it again. Most sessions kept warm are not resumed in time, which is why it stops after a few turns.",
+		},
+		{
 			ID: "private", Title: "Private sessions", Group: Core, Optional: true, Why: "Sessions that keep nothing: what they write stays in memory and is erased when you delete them or the machine restarts. Your agents can't see them, pushes don't say what they said, and they run without your instructions, memory or MCP servers, writing only in their own folder.",
 			Needs: []string{"claude"}, Check: checkPrivate,
 			Fix: Fix{Command: onMac("", "atc profile add private -ephemeral && atc profile login private"),

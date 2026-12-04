@@ -3,6 +3,7 @@ package history
 import (
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -59,5 +60,47 @@ func TestKeepWarmTurnLeavesTheTranscriptAsItWas(t *testing.T) {
 	f.Close()
 	if got := x.Scan()[0]; got.Ended || !got.Updated.Equal(time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)) {
 		t.Fatalf("a real prompt after the keep-warm turn should count again: %+v", got)
+	}
+}
+
+func TestKeptWarmSavesTheRewriteAtResume(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "-home-u-p")
+	os.MkdirAll(dir, 0o755)
+	path := filepath.Join(dir, "s.jsonl")
+	appendLines := func(ls ...string) {
+		f, _ := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+		f.WriteString(strings.Join(ls, "\n") + "\n")
+		f.Close()
+	}
+	call := func(id, at string, read int) string {
+		return `{"type":"assistant","uuid":"` + id + `","timestamp":"` + at + `","message":{"id":"` + id + `","model":"m","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":1,"cache_read_input_tokens":` + strconv.Itoa(read) + `,"cache_creation_input_tokens":10}}}`
+	}
+	ping := func(n, at string) []string {
+		return []string{`{"type":"user","promptId":"w` + n + `","uuid":"wu` + n + `","timestamp":"` + at + `","message":{"content":"` + KeepWarm + ` ok"}}`, call("wa"+n, at, 150000)}
+	}
+	appendLines(`{"type":"user","cwd":"/home/u/p","promptId":"p1","uuid":"u1","timestamp":"2026-10-01T10:00:00Z","message":{"content":"go"}}`,
+		call("a1", "2026-10-01T10:00:10Z", 27000), call("a2", "2026-10-01T10:01:00Z", 140000))
+	appendLines(ping("1", "2026-10-01T10:51:00Z")...)
+	appendLines(ping("2", "2026-10-01T11:41:00Z")...)
+	x := New(root)
+	x.Price = func(_ string, u Usage) float64 { return float64(u.Write1h)*8e-6 + float64(u.CacheRead)*0.2e-6 }
+	x.Scan()
+	if turns, _, _ := x.Turns(path); turns[0].Warmed != nil {
+		t.Fatalf("an outcome before any resume: %+v", turns[0].Warmed)
+	}
+	appendLines(`{"type":"user","promptId":"p2","uuid":"u2","timestamp":"2026-10-01T12:20:00Z","message":{"content":"next"}}`,
+		call("a3", "2026-10-01T12:20:05Z", 150100))
+	turns, _, _ := x.Turns(path)
+	want := float64(150100-27000) * (8e-6 - 0.2e-6)
+	if w := turns[0].Warmed; len(turns) != 2 || w == nil || w.Lost || w.Saved < want-1e-9 || w.Saved > want+1e-9 {
+		t.Fatalf("warmed %+v, want saved %.4f", turns[0].Warmed, want)
+	}
+
+	appendLines(ping("3", "2026-10-01T13:10:00Z")...)
+	appendLines(`{"type":"user","promptId":"p3","uuid":"u3","timestamp":"2026-10-01T15:00:00Z","message":{"content":"later"}}`,
+		call("a4", "2026-10-01T15:00:05Z", 27000))
+	if turns, _, _ = x.Turns(path); turns[1].Warmed == nil || !turns[1].Warmed.Lost {
+		t.Fatalf("a resume after the cache expired should count the ping as lost: %+v", turns[1].Warmed)
 	}
 }

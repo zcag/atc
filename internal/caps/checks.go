@@ -124,6 +124,19 @@ func checkProfiles(ctx context.Context, env Env) Result {
 	return Result{OK, "Signed in: " + strings.Join(ok, "; ") + "."}
 }
 
+func checkKeepWarm(context.Context, Env) Result {
+	var on []string
+	for _, p := range claude.Profiles() {
+		if w, ok := p.Warmth(); ok {
+			on = append(on, fmt.Sprintf("%s (%d turns, %d at once)", p.Name, w.Pings, w.Max))
+		}
+	}
+	if len(on) == 0 {
+		return Result{Missing, "No account keeps its idle sessions warm."}
+	}
+	return Result{OK, "On for " + strings.Join(on, ", ") + "."}
+}
+
 func signedIn(ctx context.Context, bin string, env []string) bool {
 	cmd := exec.CommandContext(ctx, bin, "auth", "status")
 	cmd.Env, cmd.WaitDelay = append(os.Environ(), env...), time.Second
