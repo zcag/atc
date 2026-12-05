@@ -446,7 +446,7 @@ func (s *Server) me() map[string]any {
 		hosts = append(hosts, p.Name)
 	}
 	me := map[string]any{"host": s.Host, "home": home, "claudeTheme": theme, "hosts": hosts, "peers": s.fleet.statuses(), "callNumber": s.CallNumber,
-		"web": s.web, "call": s.CallLine != "", "look": s.look(), "compactAt": compactAt()}
+		"web": s.web, "call": s.CallLine != "", "look": s.look()}
 	if s.Pal != "" {
 		me["pal"] = map[string]any{"server": s.Pal, "token": s.PalToken}
 	}

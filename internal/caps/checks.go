@@ -129,7 +129,7 @@ func checkCompact(_ context.Context, env Env) Result {
 	if n == 0 {
 		return Result{Missing, "Off: no session suggests compacting."}
 	}
-	return Result{OK, fmt.Sprintf("Sessions past %dk suggest compacting.", n/1000)}
+	return Result{OK, fmt.Sprintf("Sessions past %dk after %d prompts suggest compacting.", n/1000, settings.CompactPrompts(env.Get(settings.CompactPromptsKey)))}
 }
 
 func checkKeepWarm(context.Context, Env) Result {

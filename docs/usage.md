@@ -81,13 +81,16 @@ how much a cache read counts toward a plan's limits is not published, so treat t
 ## Compacting a big conversation
 
 Every message a session sends reads its whole conversation again, so the bigger it grows, the more each message
-costs, and the more a cold resume costs to write back. Past 200k tokens a session waiting on you shows its context
-on its row in the list and a **Compact** button in its header; **Compact…** is in every session's menu too. It asks
+costs, and the more a cold resume costs to write back. A session waiting on you that is past 300k tokens and has had
+at least 5 prompts shows its context on its row in the list and a **Compact** button in its header; **Compact…** is in
+every session's menu too. A big session with fewer prompts is left alone: that is usually a fresh investigation, big
+from what it read, and its next questions still need that material. It asks
 what to keep in focus, if anything, and types `/compact <that>` into the session: Claude Code sums the conversation
 up into a fresh context, usually 20 to 40k, in the same session, title and terminal. Everything before stays in the
 transcript. It waits while the session works or waits on you, and while something is typed into its input box.
 
-Change the size, or turn the suggestion off, in **Settings** (`ATC_COMPACT_AT`: `250k`, or `off`).
+Change either number, or turn the suggestion off, in **Settings** (`ATC_COMPACT_AT`: `250k`, or `off`;
+`ATC_COMPACT_PROMPTS`: `5`).
 
 ## More than one Claude account
 

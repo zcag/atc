@@ -5,14 +5,10 @@ import (
 	"encoding/json"
 	"log"
 	"net/http"
-	"os"
 	"strings"
 
 	"github.com/zcag/atc/internal/sessions"
-	"github.com/zcag/atc/internal/settings"
 )
-
-func compactAt() int { return settings.CompactAt(os.Getenv(settings.CompactAtKey)) }
 
 // compact types /compact into a session waiting on you, with what to focus on if given, so Claude Code sums the
 // conversation up into a small context of its own: the same session, title and terminal, the whole transcript kept.

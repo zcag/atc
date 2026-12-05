@@ -135,7 +135,7 @@ const tilde = (p) => {
   const m = p.match(/^\/(home|Users)\/[^/]+(\/.*)?$/);
   return m ? "~" + (m[2] || "") : p;
 };
-let COMPACT_AT = 0, MULTI = false, HERE = "", LIVE = [], LIVE_NAMES = "", HEARD = 0;
+let MULTI = false, HERE = "", LIVE = [], LIVE_NAMES = "", HEARD = 0;
 const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 let PALETTE_OPEN = () => {}, NEW_SESSION = () => {}, PAL_TOGGLE = null;
 const FRAMED = window.self !== window.top;
@@ -674,7 +674,6 @@ function App() {
   CLAUDE_THEME = me.claudeTheme || CLAUDE_THEME;
   LOOK.adopt(me.look);
   MULTI = (me.hosts || []).length > 1;
-  COMPACT_AT = me.compactAt || 0;
   HERE = me.host || "";
   CAN_CALL = !!me.call && (!!APP?.call || (!APP && Call.supported()));
   const down = (me.peers || []).filter((p) => p.error);
@@ -1291,7 +1290,7 @@ function RailRow({ s, sel, cursor, say, qk, when, peek }) {
 }
 
 const compactable = (s) => s.attachable && s.state === "your-turn" && !s.agent && !s.harness && s.kind !== "hub" && !!s.id;
-const bigContext = (s) => COMPACT_AT > 0 && s.context >= COMPACT_AT && compactable(s);
+const bigContext = (s) => !!s.compact && compactable(s);
 const compactSession = (s, say) => ask({
   title: "Compact this conversation?",
   body: `Claude Code sums up its ${Math.round(s.context / 1000)}k context into a fresh one, usually 20 to 40k, in this same session. What came before stays readable in the transcript.`,

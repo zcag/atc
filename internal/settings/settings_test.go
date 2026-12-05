@@ -143,7 +143,7 @@ func TestOldCallLineNameStillWorks(t *testing.T) {
 }
 
 func TestCompactAt(t *testing.T) {
-	for v, want := range map[string]int{"": 200_000, "250k": 250_000, "150000": 150_000, " 300K ": 300_000, "off": 0, "0": 0, "lots": 200_000, "-5k": 200_000} {
+	for v, want := range map[string]int{"": 300_000, "250k": 250_000, "150000": 150_000, " 400K ": 400_000, "off": 0, "0": 0, "lots": 300_000, "-5k": 300_000} {
 		if got := CompactAt(v); got != want {
 			t.Errorf("CompactAt(%q) = %d, want %d", v, got, want)
 		}

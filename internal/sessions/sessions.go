@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -20,6 +21,7 @@ import (
 	"github.com/zcag/atc/internal/outputs"
 	"github.com/zcag/atc/internal/pages"
 	"github.com/zcag/atc/internal/resources"
+	"github.com/zcag/atc/internal/settings"
 	"github.com/zcag/atc/internal/store"
 	"github.com/zcag/atc/internal/summary"
 	"github.com/zcag/atc/internal/when"
@@ -76,6 +78,7 @@ type Session struct {
 	Tabs           []browser.Tab    `json:"tabs,omitempty"`
 	Pinned         bool             `json:"pinned,omitempty"`
 	Parked         bool             `json:"parked,omitempty"`
+	Compact        bool             `json:"compact,omitempty"`
 	Agent          string           `json:"agent,omitempty"`
 	Root           string           `json:"root,omitempty"`
 	ReportsTo      string           `json:"reportsTo,omitempty"`
@@ -176,6 +179,9 @@ func (m *Manager) Live(ctx context.Context) ([]Session, error) {
 				s.Steps, s.Failed, s.Files = last.Steps, last.Failed, len(last.Files)
 			}
 		}
+		if s.State == YourTurn && t.Path != "" {
+			s.Compact = m.worthCompacting(t)
+		}
 		if s.State == YourTurn && s.Summary == nil && !s.Private {
 			s.Summarizing = m.Summary.Want(byID[a.SessionID])
 		}
@@ -195,6 +201,26 @@ func (m *Manager) Live(ctx context.Context) ([]Session, error) {
 	out = append(out, m.openCode(ctx)...)
 	Sort(out)
 	return out, nil
+}
+
+// worthCompacting says a conversation is both big and long, as Settings has it: a big one that has had few prompts is
+// usually a fresh investigation whose material its next questions still need.
+func (m *Manager) worthCompacting(t history.Transcript) bool {
+	at, prompts := settings.CompactAt(os.Getenv(settings.CompactAtKey)), settings.CompactPrompts(os.Getenv(settings.CompactPromptsKey))
+	if at == 0 || t.Context < at {
+		return false
+	}
+	turns, _, err := m.Index.Turns(t.Path)
+	if err != nil {
+		return false
+	}
+	n := 0
+	for _, x := range turns {
+		if !x.Notice && !x.Partial {
+			n++
+		}
+	}
+	return n >= prompts
 }
 
 func copied(s Session, all []Session, origin map[string]string) bool {

@@ -155,11 +155,23 @@ func (s *Settings) Pending(f File) []string {
 	return slices.Sorted(maps.Keys(keys))
 }
 
-// CompactAtKey is the context, in tokens, past which a session waiting on you suggests compacting it.
-const CompactAtKey = "ATC_COMPACT_AT"
+// A session waiting on you suggests compacting it once its context is past CompactAtKey tokens and it has had at least
+// CompactPromptsKey prompts.
+const (
+	CompactAtKey      = "ATC_COMPACT_AT"
+	CompactPromptsKey = "ATC_COMPACT_PROMPTS"
+)
+
+// CompactPrompts reads CompactPromptsKey; empty or anything but a positive number is 5.
+func CompactPrompts(v string) int {
+	if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+		return n
+	}
+	return 5
+}
 
 // CompactAt reads CompactAtKey: a number of tokens, k for thousands; off or 0 never suggests it; empty or anything
-// else is 200k.
+// else is 300k.
 func CompactAt(v string) int {
 	v = strings.ToLower(strings.TrimSpace(v))
 	if v == "off" || v == "0" {
@@ -172,7 +184,7 @@ func CompactAt(v string) int {
 	if n, err := strconv.Atoi(v); err == nil && n > 0 {
 		return n * mult
 	}
-	return 200_000
+	return 300_000
 }
 
 // IdentityChanged says whether the names or language differ from what this process started with.
