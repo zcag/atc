@@ -53,6 +53,7 @@ type Session struct {
 	Harness        string           `json:"harness,omitempty"`
 	Profile        string           `json:"profile,omitempty"`
 	Private        bool             `json:"private,omitempty"`
+	Hidden         bool             `json:"hidden,omitempty"`
 	Asks           []opencode.Ask   `json:"asks,omitempty"`
 	Background     []claude.Task    `json:"background,omitempty"`
 	TurnDone       bool             `json:"turnDone,omitempty"`

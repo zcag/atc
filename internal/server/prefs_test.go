@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/zcag/atc/internal/sessions"
 )
 
 func listen(s *Server) chan []byte {
@@ -110,5 +112,27 @@ func TestBaysOrderAndMemory(t *testing.T) {
 	do(t, "PATCH", ts.URL+"/api/bays/atc", "tok", `{"parked":[]}`)
 	if m := s.bays().Memory["atc"]; len(m.Parked) != 0 || m.Sid != "s1" {
 		t.Errorf("clearing parked: %+v", m)
+	}
+}
+
+func TestHiddenAccounts(t *testing.T) {
+	s, ts, _, _ := agentServer(t)
+	ch := listen(s)
+	do(t, "PUT", ts.URL+"/api/hidden", "tok", `{"names":["work"]}`)
+	if ev := next(t, ch, "hidden"); ev != `{"names":["work"],"last":["work"]}` {
+		t.Errorf("hide event: %s", ev)
+	}
+	list := []sessions.Session{{Profile: "work"}, {Profile: "other"}, {}}
+	s.markHidden(list)
+	if !list[0].Hidden || list[1].Hidden || list[2].Hidden {
+		t.Errorf("marked: %+v", list)
+	}
+	do(t, "PUT", ts.URL+"/api/hidden", "tok", `{"names":[]}`)
+	if h := s.hiddenAccts(); len(h.Names) != 0 || len(h.Last) != 1 {
+		t.Errorf("showing keeps the last: %+v", h)
+	}
+	s.markHidden(list)
+	if list[0].Hidden {
+		t.Error("still hidden once shown")
 	}
 }

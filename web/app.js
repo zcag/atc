@@ -409,8 +409,10 @@ function App() {
     es.addEventListener("seen", (e) => syncEvent("seen", JSON.parse(e.data)));
     es.addEventListener("drafts", (e) => syncEvent("drafts", JSON.parse(e.data)));
     es.addEventListener("bays", (e) => adoptBays(JSON.parse(e.data)));
+    es.addEventListener("hidden", (e) => HIDE.adopt(JSON.parse(e.data)));
     es.addEventListener("ring", (e) => ringHere(JSON.parse(e.data)));
     loadBays();
+    HIDE.load();
     es.onerror = () => {
       drop();
       api("/api/me").catch((e) => e.auth && setMe(null));
@@ -426,7 +428,6 @@ function App() {
 
   useEffect(() => {
     if (!me) return;
-    if (hide.names.length) HIDE.put(hide.names);
     SHELLS.load();
     const t = setInterval(() => document.visibilityState === "visible" && SHELLS.load(), 20000);
     return () => clearInterval(t);
@@ -787,21 +788,28 @@ function useBay() {
 
 const HIDE = {
   now: { names: (() => { try { return JSON.parse(localStorage.getItem("atc.hidden")) || []; } catch { return []; } })(), dirs: [] },
+  last: [],
   async put(names) {
+    store("atc.hidden", names);
     const dirs = names.length ? (await loadProfiles()).filter((p) => names.includes(p.name)).flatMap((p) => p.paths || []) : [];
     HIDE.now = { names, dirs };
     dispatchEvent(new Event("atc-hide"));
   },
+  adopt(h) {
+    HIDE.last = h.last || [];
+    return HIDE.put(h.names || []);
+  },
+  load: () => api("/api/hidden").then(HIDE.adopt, () => HIDE.now.names.length && HIDE.put(HIDE.now.names)),
   set(names) {
-    store("atc.hidden", names);
-    if (names.length) store("atc.hiddenLast", names);
-    return HIDE.put(names);
+    if (names.length) HIDE.last = names;
+    HIDE.put(names);
+    return api("/api/hidden", { method: "PUT", body: { names } }).catch(HIDE.load);
   },
   async toggle(say) {
     if (HIDE.now.names.length) return HIDE.set([]);
     const others = (await loadProfiles()).filter((p) => !p.default && !p.private).map((p) => p.name);
     if (!others.length) return say("Every session runs on one Claude account, so there is none to hide.");
-    const last = stored("atc.hiddenLast", []).filter((n) => others.includes(n));
+    const last = HIDE.last.filter((n) => others.includes(n));
     HIDE.set(last.length ? last : others);
   },
 };
@@ -816,7 +824,7 @@ const hiddenTally = (runs, { names }) => {
   const l = (runs || []).filter((s) => hiddenAcct(s) && listed(s) && !away(s)), c = (st) => l.filter((s) => s.state === st).length;
   return { names, needs: c("needs-you"), turn: c("your-turn"), work: c("working") };
 };
-const hiddenWords = (h) => [`${h.names.join(", ")} hidden on this device`, h.needs + h.turn && `${h.needs + h.turn} waiting on you`, h.work && `${h.work} working`].filter(Boolean).join(", ");
+const hiddenWords = (h) => [`${h.names.join(", ")} hidden`, h.needs + h.turn && `${h.needs + h.turn} waiting on you`, h.work && `${h.work} working`].filter(Boolean).join(", ");
 const HiddenChip = ({ hid }) => hid && html`<span class="hidm"><span class="bay-sep" aria-hidden="true"></span><button class="bay hidacct ${hid.needs + hid.turn ? "nd" : ""}"
   aria-keyshortcuts=${ariaKeys("hide")} aria-label=${`${hiddenWords(hid)}. Show them`} title=${tip("hide", `${hiddenWords(hid)}: show them`)} onClick=${() => HIDE.set([])}>
   ${ICON.hide}<span class="n">${hid.names.join(", ")}</span>${bayCounts(hid)}</button></span>`;
@@ -6564,7 +6572,7 @@ function HiddenAccounts() {
   useEffect(() => { loadProfiles().then(setProfs); }, []);
   return profs.filter((p) => !p.default && !p.private).map((p) => html`<div class="set" key=${p.name}>
     <b>The ${p.name} account</b>
-    <p>Hidden takes its sessions out of the list, the Board, the bays and Pages here; the bay bar says it is hidden and how many of them wait on you. The palette still finds them. <kbd>h</kbd> switches.</p>
+    <p>Hidden takes its sessions out of the list, the Board, the bays and Pages on every device, and off pal's bar; the bay bar says it is hidden and how many of them wait on you. The palette still finds them. <kbd>h</kbd> switches.</p>
     <div class="ctl"><${Seg} label=${`The ${p.name} account`} value=${names.includes(p.name) ? "hide" : "show"}
       set=${(v) => HIDE.set(v === "hide" ? [...names, p.name] : names.filter((n) => n !== p.name))} options=${[["show", "Shown"], ["hide", "Hidden"]]} /></div>
   </div>`);
@@ -8816,7 +8824,7 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
   action("Call the assistant", "", "a voice call", callOrSetup, "phone voice");
   action("All bays", keyFor("all"), "the board across every bay", () => { BAY.set(null); go(null); });
   action("Next session that needs you", keyFor("next"), "any bay, in bay order", actions.next);
-  action(HIDE.now.names.length ? `Show ${HIDE.now.names.join(", ")}` : "Hide an account", keyFor("hide"), HIDE.now.names.length ? "its sessions back in the lists" : "its sessions out of the lists on this device", () => HIDE.toggle(say), "hide work account profile focus personal");
+  action(HIDE.now.names.length ? `Show ${HIDE.now.names.join(", ")}` : "Hide an account", keyFor("hide"), HIDE.now.names.length ? "its sessions back in the lists" : "its sessions out of the lists on every device", () => HIDE.toggle(say), "hide work account profile focus personal");
   action("Usage", "", "limits, pace, cost per bay and session", actions.usage, "tokens cost week limits");
   action("Time", "", "the time you spent per session, bay and day", () => { if (!inUsage()) USAGE_FROM = location.hash; location.hash = TIME; }, "usage hours spent attention focus");
   action("Resources", "", "memory, CPU and disk per session, and what outlived its session", openResources, "ram cpu disk processes top memory load");

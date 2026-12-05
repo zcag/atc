@@ -319,6 +319,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/bays", s.getBays)
 	mux.HandleFunc("PUT /api/bays", s.putBays)
 	mux.HandleFunc("PATCH /api/bays/{bay}", s.patchBay)
+	mux.HandleFunc("GET /api/hidden", s.getHidden)
+	mux.HandleFunc("PUT /api/hidden", s.putHidden)
 	mux.HandleFunc("GET /api/caps", s.capsList)
 	mux.HandleFunc("POST /api/caps/{id}/test", s.capsTest)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
@@ -774,11 +776,11 @@ func (s *Server) liveAll(ctx context.Context, localOnly bool) ([]sessions.Sessio
 	s.answers.attach(list)
 	s.attachTabs(list)
 	s.fleet.remember(s.Host, list)
-	if localOnly || len(s.Peers) == 0 {
-		return list, nil
+	if !localOnly && len(s.Peers) > 0 {
+		list = append(list, s.fleet.gather(ctx, sessionsPath)...)
+		sessions.Sort(list)
 	}
-	list = append(list, s.fleet.gather(ctx, sessionsPath)...)
-	sessions.Sort(list)
+	s.markHidden(list)
 	return list, nil
 }
 
