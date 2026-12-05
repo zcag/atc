@@ -27,8 +27,8 @@ func TestWorthCompactingWantsBigAndLong(t *testing.T) {
 	}
 	cases := map[string]bool{
 		conversation("fresh-investigation", 1, 400_000): false,
-		conversation("long-and-big", 6, 400_000):       true,
-		conversation("long-and-small", 6, 100_000):     false,
+		conversation("long-and-big", 6, 400_000):        true,
+		conversation("long-and-small", 6, 100_000):      false,
 	}
 	m := &Manager{Index: history.New(root)}
 	t.Setenv("ATC_COMPACT_AT", "")
