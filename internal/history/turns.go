@@ -51,9 +51,11 @@ type Warmed struct {
 	Lost  bool    `json:"lost,omitempty"`
 }
 
-// Ended is a background task or agent that ended in a turn: which call started it, when, how, and what it said.
+// Ended is a background task or agent that ended in a turn: which call started it (or, when the session stopped it
+// itself, which task), when, how, and what it said.
 type Ended struct {
 	Call   string    `json:"call"`
+	Task   string    `json:"task,omitempty"`
 	At     time.Time `json:"at,omitzero"`
 	Status string    `json:"status,omitempty"`
 	Result string    `json:"result,omitempty"`
@@ -195,6 +197,14 @@ func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 			}
 			if fc, ok := fileChange(m); ok {
 				cur.Files = mergeFile(cur.Files, fc)
+			}
+			if m.Tool == "TaskStop" && m.Out != nil && !m.Out.Error {
+				var in struct {
+					TaskID string `json:"task_id"`
+				}
+				if json.Unmarshal(m.Input, &in) == nil && in.TaskID != "" {
+					cur.Ended = append(cur.Ended, Ended{Task: in.TaskID, At: m.Time, Status: "stopped"})
+				}
 			}
 		}
 	}
@@ -447,6 +457,6 @@ func utf8Start(b byte) bool { return b&0xC0 != 0x80 }
 
 func (t *Turn) ended(m Message) {
 	if m.Task != nil && m.Task.Call != "" {
-		t.Ended = append(t.Ended, Ended{m.Task.Call, m.Time, m.Task.Status, clip(m.Task.Result, 600)})
+		t.Ended = append(t.Ended, Ended{Call: m.Task.Call, At: m.Time, Status: m.Task.Status, Result: clip(m.Task.Result, 600)})
 	}
 }

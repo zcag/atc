@@ -198,15 +198,19 @@ func ReadRange(path string, from, to int64) (Page, error) {
 	return Page{Messages: rd.msgs, Start: from, Size: st.Size(), End: end}, nil
 }
 
-func ReadAgent(transcript, toolUseID string) (Page, error) {
+// ReadAgent reads one agent's transcript, named by the tool call that started it or, for a workflow's agent, its own id.
+func ReadAgent(transcript, id string) (Page, error) {
 	for _, a := range subagents(transcript) {
-		if a.meta.ToolUseID != toolUseID {
+		if a.meta.ToolUseID != id && a.id() != id {
 			continue
+		}
+		if a.workflow != "" {
+			_, a.meta.Finished = workflowEnds(transcript, a.workflow)[a.id()]
 		}
 		msgs, err := a.messages(false)
 		return Page{Messages: msgs, Done: a.meta.Finished}, err
 	}
-	return Page{}, fmt.Errorf("no subagent transcript for %s", toolUseID)
+	return Page{}, fmt.Errorf("no subagent transcript for %s", id)
 }
 
 type reader struct {
@@ -597,6 +601,8 @@ func IsNoise(t string) bool {
 	return false
 }
 
+var workflowMeta = regexp.MustCompile("\\bdescription:\\s*(?:'((?:\\\\.|[^'\\\\])*)'|\"((?:\\\\.|[^\"\\\\])*)\"|`([^`]*)`)")
+
 func Detail(raw json.RawMessage) string {
 	var in map[string]any
 	if json.Unmarshal(raw, &in) != nil {
@@ -627,7 +633,12 @@ func Detail(raw json.RawMessage) string {
 			}
 		}
 	}
-	for _, k := range []string{"description", "command", "file_path", "filePath", "pattern", "url", "query", "prompt", "skill"} {
+	if script, ok := in["script"].(string); ok {
+		if m := workflowMeta.FindStringSubmatch(script); m != nil {
+			return oneLine(m[1] + m[2] + m[3])
+		}
+	}
+	for _, k := range []string{"description", "command", "file_path", "filePath", "pattern", "url", "query", "prompt", "skill", "scriptPath", "name"} {
 		if v, ok := in[k].(string); ok && v != "" {
 			return oneLine(v)
 		}

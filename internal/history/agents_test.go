@@ -35,3 +35,50 @@ func TestAgentsSayHowFarEachGot(t *testing.T) {
 		t.Fatalf("after it finished: %+v", a)
 	}
 }
+
+func TestAWorkflowsAgentsAreReadWithWhatEachReturned(t *testing.T) {
+	dir := t.TempDir()
+	tr := filepath.Join(dir, "s.jsonl")
+	run := filepath.Join(dir, "s", "subagents", "workflows", "wf_1")
+	os.MkdirAll(run, 0o755)
+	os.WriteFile(tr, nil, 0o644)
+	line := `{"type":"user","isSidechain":true,"timestamp":"2026-11-09T10:00:00Z","message":{"role":"user","content":"go"}}` + "\n"
+	for _, id := range []string{"a1", "a2", "a3"} {
+		os.WriteFile(filepath.Join(run, "agent-"+id+".meta.json"), []byte(`{"agentType":"workflow-subagent","description":"`+id+`","workflowPhase":"Songs"}`), 0o644)
+		os.WriteFile(filepath.Join(run, "agent-"+id+".jsonl"), []byte(line), 0o644)
+	}
+	os.WriteFile(filepath.Join(run, "journal.jsonl"), []byte(`{"type":"launched"}
+{"type":"started","agentId":"a1","label":"a1","phase":"Songs"}
+{"type":"started","agentId":"a2","label":"a2","phase":"Songs"}
+{"type":"started","agentId":"a3","label":"a3","phase":"Songs"}
+{"type":"result","agentId":"a1","result":{"status":"set"}}
+{"type":"failed","agentId":"a2","error":"timed out"}
+`), 0o644)
+
+	by := map[string]AgentRun{}
+	for _, a := range Agents(tr) {
+		by[a.ID] = a
+	}
+	if a := by["a1"]; a.Workflow != "wf_1" || a.Phase != "Songs" || !a.Done || a.Failed || string(a.Result) != `{"status":"set"}` {
+		t.Fatalf("a1: %+v", a)
+	}
+	if a := by["a2"]; !a.Done || !a.Failed || string(a.Result) != `"timed out"` {
+		t.Fatalf("a2: %+v", a)
+	}
+	if a := by["a3"]; a.Done || a.Result != nil {
+		t.Fatalf("a3: %+v", a)
+	}
+	if p, err := ReadAgent(tr, "a1"); err != nil || !p.Done || len(p.Messages) != 1 {
+		t.Fatalf("read a1: %+v %v", p, err)
+	}
+}
+
+func TestAWorkflowCallIsDescribedByItsScript(t *testing.T) {
+	in := `{"script":"export const meta = {\n  name: 'backfill',\n  description: 'Give each song \\'synced\\' lyrics',\n}"}`
+	if d := Detail([]byte(in)); d != `Give each song \'synced\' lyrics` {
+		t.Fatalf("%q", d)
+	}
+	if d := Detail([]byte(`{"scriptPath":"/x/backfill.js"}`)); d != "/x/backfill.js" {
+		t.Fatalf("%q", d)
+	}
+}

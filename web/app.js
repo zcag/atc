@@ -6234,6 +6234,7 @@ const txKind = (s) => {
   if (/^(Read|Grep|Glob|LS)$/.test(s.tool)) return "look";
   if (/^Web/.test(s.tool)) return "web";
   if (/^(Agent|Task)$/.test(s.tool)) return "agent";
+  if (s.tool === "Workflow") return "workflow";
   if (s.tool === "AskUserQuestion") return "ask";
   if (LETTER_TOOLS.test(s.tool)) return "letter";
   return "tool";
@@ -6418,7 +6419,7 @@ function useAgentRuns(sid, live = false) {
   return AGENT_RUNS.get(sid)?.runs || null;
 }
 const agentDoing = (a) => a.last && (a.last.tool === "Bash" ? oneLine(a.last.detail || "running a command") : `${VERB[a.last.tool] || toolName(a.last.tool).toLowerCase()} ${oneLine(a.last.detail || "")}`.trim());
-const AGENT_MARK = { done: ICON.check, running: "", failed: ICON.x };
+const AGENT_MARK = { done: ICON.check, running: "", failed: ICON.x, stopped: "–" };
 function AgentRow({ st, s, zoom }) {
   useNow(5000);
   const runs = useAgentRuns(s.sessionId), run = runs?.find((a) => a.tool === st.id);
@@ -6461,6 +6462,90 @@ function AgentThread({ st, s, zoom, brief }) {
     ${b.answer ? html`<div class="prose small" dangerouslySetInnerHTML=${{ __html: md(b.answer) }}></div>`
       : done ? st.out?.text && html`<div class="prose small" dangerouslySetInnerHTML=${{ __html: md(st.out.text) }}></div>`
       : html`<p class="cont">The agent is still working</p>`}
+  </div>`;
+}
+
+const WF_TAG_KEYS = ["status", "state", "verdict", "outcome"];
+const wfTag = (r) => r && typeof r === "object" && WF_TAG_KEYS.map((k) => r[k]).find((v) => typeof v === "string" && v.length <= 32);
+const wfSaid = (r) => {
+  if (r == null) return "";
+  if (typeof r !== "object") return String(r);
+  const texts = Object.values(r).filter((v) => typeof v === "string" && v !== wfTag(r));
+  return texts.sort((a, b) => b.length - a.length)[0] || "";
+};
+const wfField = (v) => (v == null ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+const wfRunOf = (st) => (st.out?.text || "").match(/\bRun ID: (wf_[\w-]+)/)?.[1] || st.input?.resumeFromRunId;
+const wfMeta = (script, key) => (script || "").match(new RegExp(`\\b${key}:\\s*(['"\`])((?:\\\\.|(?!\\1).)*)\\1`))?.[2];
+
+function WorkflowAgent({ a, s, zoom }) {
+  useNow(5000);
+  const [open, setOpen] = useState(false);
+  const state = a.failed ? "failed" : a.done ? "done" : a.stopped ? "stopped" : "running", tag = wfTag(a.result) || (a.stopped && "stopped");
+  const ended = a.done || a.stopped ? a.updated : null, span = a.started ? duration((msOf(ended || new Date().toISOString()) - msOf(a.started)) / 1000) : "";
+  const line = state === "running" ? agentDoing(a) || "starting" : firstSentence(wfSaid(a.result) || a.said || "");
+  const fields = a.result && typeof a.result === "object" ? Object.entries(a.result) : [];
+  return html`<div class="subrun ${state}" id=${`ag-${a.id}`}>
+    <button class="subh" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+      <span class="subm" aria-hidden="true">${state === "running" ? html`<i class="pulse"></i>` : AGENT_MARK[state]}</span>
+      <span class="subn"><b>${a.name || a.id}</b>${tag && html`<span class="subk">${tag}</span>`}</span>
+      <span class="subt">${[a.steps > 0 && plural(a.steps, "step"), span].filter(Boolean).join(" · ")}</span>
+      ${line && html`<span class="subl ${state === "running" ? "mono" : ""}">${state === "running" ? "now: " : ""}${line}</span>`}
+    </button>
+    ${open && html`<div class="tbox">
+      ${fields.length > 0 && html`<dl class="wfres">${fields.map(([k, v]) => html`<dt>${k}</dt><dd>${wfField(v)}</dd>`)}</dl>`}
+      ${a.result != null && !fields.length && html`<p class="wfres">${wfField(a.result)}</p>`}
+      <${AgentThread} st=${{ id: a.id, out: a.done ? { text: "" } : null }} s=${s} zoom=${zoom} />
+    </div>`}
+  </div>`;
+}
+
+const WF_SHOWN = 24;
+function WorkflowRow({ st, s, zoom }) {
+  useNow(5000);
+  const run = wfRunOf(st), runs = useAgentRuns(s.sessionId);
+  const [open, setOpen] = useState(false), [all, setAll] = useState(false), [script, setScript] = useState(false);
+  const task = (st.out?.text || "").match(/\bTask ID: (\w+)/)?.[1];
+  const end = TX_API?.ended(st.id) || (task && TX_API?.ended(`task:${task}`)), bg = /launched in background/.test(st.out?.text || "");
+  const failed = st.out?.error || end?.status === "failed" || end?.status === "killed", stopped = end?.status === "stopped";
+  const done = failed || end || (st.out && !bg), state = failed ? "failed" : stopped ? "stopped" : done ? "done" : "running";
+  const tries = (runs || []).filter((a) => run && a.workflow === run && !(stopped && msOf(a.started) > msOf(end.at)));
+  const rerun = (a) => tries.some((b) => b !== a && b.name === a.name && msOf(b.started) > msOf(a.started));
+  const tried = tries.map((a) => (a.done || !(done || rerun(a)) ? a : { ...a, stopped: true }));
+  const agents = tried.filter((a) => !a.stopped || !tried.some((b) => b !== a && b.name === a.name && !b.stopped));
+  const src = st.input?.script || "", name = wfMeta(src, "name") || st.input?.name || baseName(st.input?.scriptPath || "").replace(/-wf_[\w-]+\.js$|\.js$/, "") || "Workflow";
+  const about = (st.out?.text || "").match(/^Summary: (.+)$/m)?.[1] || wfMeta(src, "description") || st.detail;
+  const finished = agents.filter((a) => a.done || a.stopped), bad = agents.filter((a) => a.failed).length, busy = agents.filter((a) => !a.done && !a.stopped);
+  const started = agents.reduce((m, a) => (a.started && (!m || a.started < m) ? a.started : m), null) || st.time;
+  const span = started ? duration((msOf(done ? end?.at || agents.reduce((m, a) => (a.updated > m ? a.updated : m), "") || st.out?.time : new Date().toISOString()) - msOf(started)) / 1000) : "";
+  const tags = Object.entries(finished.reduce((m, a) => { const t = wfTag(a.result); return t ? { ...m, [t]: (m[t] || 0) + 1 } : m; }, {})).sort((p, q) => q[1] - p[1]);
+  const phases = [...new Set(agents.map((a) => a.phase).filter(Boolean))];
+  const busiest = busy.slice().sort((p, q) => msOf(q.updated) - msOf(p.updated))[0];
+  const line = state === "running"
+    ? busiest ? `${busiest.name}: ${agentDoing(busiest) || "starting"}` : "starting"
+    : stopped ? `Stopped at ${hhmm(end.at)}${busy.length || tried.some((a) => a.stopped) ? ", unfinished agents stopped with it" : ""}`
+    : firstSentence(end?.result || (!bg && st.out?.text) || "");
+  const order = [...busy, ...finished.slice().sort((p, q) => msOf(q.updated) - msOf(p.updated))], shown = all ? order : order.slice(0, WF_SHOWN);
+  return html`<div class="subrun wf ${state}" id=${`ag-${st.id}`}>
+    <button class="subh" aria-expanded=${open} onClick=${() => setOpen(!open)}>
+      <span class="subm" aria-hidden="true">${state === "running" ? html`<i class="pulse"></i>` : AGENT_MARK[state]}</span>
+      <span class="subn"><b>${name}</b><span class="subk">workflow</span></span>
+      <span class="subt">${[agents.length > 0 && `${finished.length}/${agents.length} agents`, bad > 0 && `${bad} failed`, span].filter(Boolean).join(" · ")}</span>
+      ${about && html`<span class="subl">${about}</span>`}
+      ${line && html`<span class="subl ${state === "running" ? "mono" : ""}">${state === "running" ? "now: " : ""}${line}</span>`}
+    </button>
+    ${open && html`<div class="tbox">
+      ${(tags.length > 0 || phases.length > 1) && html`<p class="wftally">
+        ${phases.length > 1 && phases.map((p) => { const of = agents.filter((a) => a.phase === p); return html`<span class="wfph">${p} <b>${of.filter((a) => a.done).length}/${of.length}</b></span>`; })}
+        ${tags.map(([t, n]) => html`<span class="subk">${t} ${n}</span>`)}
+      </p>`}
+      ${end?.result && html`<div class="prose small" dangerouslySetInnerHTML=${{ __html: md(end.result) }}></div>`}
+      ${!run && html`<p class="cont">${st.out ? "This workflow left no run to read." : "Starting…"}</p>`}
+      ${run && runs && !agents.length && html`<p class="cont">No agents have started yet.</p>`}
+      ${shown.map((a) => html`<${WorkflowAgent} key=${a.id} a=${a} s=${s} zoom=${zoom} />`)}
+      ${order.length > shown.length && html`<button class="more-lines" onClick=${() => setAll(true)}>Show ${order.length - shown.length} more agents</button>`}
+      ${src && html`<button class="more-lines" aria-expanded=${script} onClick=${() => setScript(!script)}>${script ? "Hide the script" : "Show the script"}</button>`}
+      ${script && html`<pre class="tpre"><button class="copy" data-copy data-src=${src}>Copy</button>${src}</pre>`}
+    </div>`}
   </div>`;
 }
 
@@ -6538,6 +6623,7 @@ function Step({ st, s, zoom, pin }) {
     ${open && html`<div class="tbox">${i.prompt && html`<p class="tbhd">${i.prompt}</p>`}<div class="prose small" dangerouslySetInnerHTML=${{ __html: md(st.out?.text) }}></div></div>`}
   </div>`;
   if (k === "agent") return html`<${AgentRow} st=${st} s=${s} zoom=${zoom} />`;
+  if (k === "workflow") return html`<${WorkflowRow} st=${st} s=${s} zoom=${zoom} />`;
   if (TX_NOISE.test(st.tool)) return null;
   const input = Object.keys(i).length ? JSON.stringify(i, null, 1) : st.detail;
   return html`<div class=${cls}>
@@ -6778,7 +6864,8 @@ function useBgOutputs(sid, live, id = "", n = 2) {
   }, [sid, live, id, n]);
   return out;
 }
-const BG_KIND = { agent: "agent", shell: "command", monitor: "watch" };
+const BG_KIND = { agent: "agent", workflow: "workflow agent", shell: "command", monitor: "watch" };
+const agentish = (t) => t.kind === "agent" || t.kind === "workflow";
 const bgProgress = (line) => {
   const pct = /(\d{1,3}(?:\.\d+)?)\s?%/.exec(line || ""), of = /\b(\d+)\s*(?:\/|of)\s*(\d+)\b/.exec(line || "");
   if (pct && +pct[1] <= 100) return +pct[1];
@@ -6796,19 +6883,19 @@ const quietFor = (at) => (at && Date.now() - msOf(at) > 120e3 ? duration((Date.n
 
 function BgItem({ t, s, run, out, open, toggle }) {
   const [src, setSrc] = useState(null);
-  useEffect(() => { if (t.kind !== "agent" && !src) api(`/api/sessions/${s.sessionId}/tasks/${encodeURIComponent(t.id)}`).then(setSrc, () => setSrc({})); }, [t.id]);
-  const long = useBgOutputs(s.sessionId, open && t.kind !== "agent", t.id, 40)[t.id] || (open ? out : null);
+  useEffect(() => { if (!agentish(t) && !src) api(`/api/sessions/${s.sessionId}/tasks/${encodeURIComponent(t.id)}`).then(setSrc, () => setSrc({})); }, [t.id]);
+  const long = useBgOutputs(s.sessionId, open && !agentish(t), t.id, 40)[t.id] || (open ? out : null);
   const now = Date.now(), last = out?.lines?.[out.lines.length - 1] || "", exit = out?.exit;
   const failed = exit != null && exit !== 0, ended = t.done || (exit != null && msOf(out.updated));
   const state = !ended ? "run" : failed ? "bad" : "ok";
-  const name = t.kind === "agent" ? run?.name || t.label : src?.description || t.label.replace(/^cd \S+ && /, "");
-  const live = t.kind === "agent"
+  const name = agentish(t) ? run?.name || t.label : src?.description || t.label.replace(/^cd \S+ && /, "");
+  const live = agentish(t)
     ? (ended ? firstSentence(run?.said || "") : agentDoing(run || {}) || "starting")
     : t.kind === "monitor" ? last && `${out?.updated ? `${duration((now - msOf(out.updated)) / 1000)} ago` : "last"}: ${eventLine(last)}` : last;
-  const quiet = !ended && t.kind !== "monitor" && quietFor(t.kind === "agent" ? run?.updated : out?.updated);
+  const quiet = !ended && t.kind !== "monitor" && quietFor(agentish(t) ? run?.updated : out?.updated);
   const pct = !ended && t.kind === "shell" ? bgProgress(last) : null;
   const span = t.startedAt ? duration(((ended || now) - t.startedAt) / 1000) : "";
-  const inTx = t.kind === "agent" && run && document.getElementById(`ag-${run.tool}`);
+  const inTx = agentish(t) && run && document.getElementById(`ag-${run.tool || run.id}`);
   const show = () => { if (inTx.querySelector(".subh")?.getAttribute("aria-expanded") === "false") inTx.querySelector(".subh").click(); TX_API?.reveal(`#${CSS.escape(inTx.id)}`); };
   const more = useRef(null), atEnd = useRef(true);
   useLayoutEffect(() => { const el = more.current?.querySelector(".thread"); if (el && atEnd.current) el.scrollTop = el.scrollHeight; });
@@ -6818,13 +6905,13 @@ function BgItem({ t, s, run, out, open, toggle }) {
       <span class="bgi-m" aria-hidden="true">${state === "run" ? html`<i class="pulse"></i>` : state === "bad" ? ICON.x : ICON.check}</span>
       <span class="bgi-k">${BG_KIND[t.kind] || t.kind}</span>
       <span class="bgi-n">${name}</span>
-      <span class="bgi-t">${[t.kind === "agent" && run?.steps > 0 && plural(run.steps, "step"), exit != null && exit !== 0 && `exit ${exit}`, ended ? `done ${span}` : span].filter(Boolean).join(" · ")}</span>
+      <span class="bgi-t">${[agentish(t) && run?.steps > 0 && plural(run.steps, "step"), exit != null && exit !== 0 && `exit ${exit}`, ended ? `done ${span}` : span].filter(Boolean).join(" · ")}</span>
       ${(live || quiet) && html`<span class="bgi-l ${ended ? "" : "mono"}">${live}${quiet && html`<span class="bgi-q">${live ? " · " : ""}quiet for ${quiet}</span>`}</span>`}
       ${pct != null && html`<span class="bgi-bar" aria-label=${`${Math.round(pct)}%`}><i style=${`width:${pct}%`}></i></span>`}
     </button>
     ${open && html`<div class="bgi-more" ref=${more} onScrollCapture=${scrolled}>
-      ${t.kind === "agent"
-        ? run ? html`<${AgentThread} st=${{ id: run.tool, out: run.done ? { text: "" } : null }} s=${s} brief />${inTx && html`<button class="vlink bgi-go" onClick=${show}>show in conversation</button>`}` : html`<p class="cont">Its transcript isn't there yet.</p>`
+      ${agentish(t)
+        ? run ? html`<${AgentThread} st=${{ id: run.tool || run.id, out: run.done ? { text: "" } : null }} s=${s} brief />${inTx && html`<button class="vlink bgi-go" onClick=${show}>show in conversation</button>`}` : html`<p class="cont">Its transcript isn't there yet.</p>`
         : html`${src?.detail && html`<pre class="bgi-cmd">${src.detail}</pre>`}${long?.lines?.length ? html`<pre class="bgi-out">${long.lines.join("\n")}</pre>` : html`<p class="cont">No output yet.</p>`}`}
     </div>`}
   </li>`;
@@ -6841,18 +6928,18 @@ function BgStrip({ s }) {
   for (const [id, t] of seen.current) if (!ids.has(id) && !t.done) t.done = now;
   const all = [...seen.current.values()].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
   const running = all.filter((t) => !t.done);
-  const runs = useAgentRuns(s.sessionId, running.some((t) => t.kind === "agent"));
-  const outs = useBgOutputs(s.sessionId, all.some((t) => t.kind !== "agent" && (!t.done || now - t.done < 60e3)));
+  const runs = useAgentRuns(s.sessionId, running.some((t) => agentish(t)));
+  const outs = useBgOutputs(s.sessionId, all.some((t) => !agentish(t) && (!t.done || now - t.done < 60e3)));
   if (!all.length) return null;
   if (!running.length && now - Math.max(...all.map((t) => t.done)) > 60e3) { seen.current.clear(); return null; }
   const runOf = (t) => runs?.find((a) => a.id === t.id);
   const toggle = () => { setOpen(!open); setPref("atc.bgopen", open ? "off" : "on"); };
   const toggleDone = () => { setShowDone(!showDone); setPref("atc.bgdone", showDone ? "off" : "on"); };
-  const exited = (t) => t.kind !== "agent" && outs[t.id]?.exit != null;
+  const exited = (t) => !agentish(t) && outs[t.id]?.exit != null;
   const busy = running.filter((t) => !exited(t)), finished = all.length - busy.length;
   const counts = Object.entries(busy.reduce((m, t) => ({ ...m, [t.kind]: (m[t.kind] || 0) + 1 }), {})).map(([k, n]) => plural(n, BG_KIND[k] || k)).join(", ");
-  const busiest = busy.map((t) => ({ t, at: msOf(t.kind === "agent" ? runOf(t)?.updated : outs[t.id]?.updated) })).sort((a, b) => b.at - a.at)[0]?.t;
-  const nowLine = busiest && (busiest.kind === "agent" ? agentDoing(runOf(busiest) || {}) : eventLine(outs[busiest.id]?.lines?.slice(-1)[0]));
+  const busiest = busy.map((t) => ({ t, at: msOf(agentish(t) ? runOf(t)?.updated : outs[t.id]?.updated) })).sort((a, b) => b.at - a.at)[0]?.t;
+  const nowLine = busiest && (agentish(busiest) ? agentDoing(runOf(busiest) || {}) : eventLine(outs[busiest.id]?.lines?.slice(-1)[0]));
   const bad = all.filter((t) => outs[t.id]?.exit != null && outs[t.id].exit !== 0).length;
   return html`<div class="bgstrip ${busy.length ? "" : "finished"}">
     <button class="bg-head" onClick=${toggle} aria-expanded=${open}>
@@ -7946,7 +8033,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     find();
   };
   useEffect(() => { goSpot(); addEventListener("hashchange", goSpot); return () => removeEventListener("hashchange", goSpot); });
-  const ends = new Map(turns.flatMap((t) => (t.ended || []).map((e) => [e.call, e])));
+  const ends = new Map(turns.flatMap((t) => (t.ended || []).map((e) => [e.call || `task:${e.task}`, e])));
   const bgEnds = new Map([...turns, ...Object.values(bodies).flatMap((b) => b.items.filter((x) => x.t === "event").map((x) => ({ prompt: x.text, task: x.task })))]
     .filter((t) => bgCmd(t) && t.task.call).map((t) => [t.task.call, bgEnd(t)]));
   const reveal = (sel) => requestAnimationFrame(() => { if (!box.current?.querySelector(sel)) return; hold.current = sel; atEnd.current = false; settle(); });

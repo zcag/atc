@@ -826,6 +826,13 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .tx .subl.mono { font-family: var(--mono); color: var(--work); }
 .tx .subrun.running .subh { border-color: color-mix(in srgb, var(--work) 30%, var(--hair)); }
 .tx .subrun > .tbox { margin: 4px 0 var(--s3) 26px; }
+.tx .subrun.wf > .tbox { margin-left: 12px; }
+.tx .wftally { display: flex; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 var(--s2); font-size: var(--fs-small); color: var(--dim); }
+.tx .wftally .subk { margin: 0; }
+.tx .wfph b { color: var(--ink); font-family: var(--mono); font-weight: 500; }
+.tx .wfres { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 2px 10px; margin: 0 0 var(--s2); font-size: var(--fs-small); color: var(--ink); }
+.tx .wfres dt { color: var(--faint); font-family: var(--mono); }
+.tx .wfres dd { margin: 0; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) { .tx .subm .pulse { animation: none; } }
 
 /* an agent's end: how long it ran, and what it found, folded */

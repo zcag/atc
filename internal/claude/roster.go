@@ -88,7 +88,7 @@ func Background(id string) []Task {
 	json.Unmarshal(b, &st)
 	var out []Task
 	for _, t := range st.Fan {
-		if t.Kind == "agent" || t.Kind == "shell" || t.Kind == "monitor" {
+		if t.Kind == "agent" || t.Kind == "workflow" || t.Kind == "shell" || t.Kind == "monitor" {
 			out = append(out, t)
 		}
 	}

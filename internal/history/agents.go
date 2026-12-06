@@ -24,30 +24,82 @@ type AgentRun struct {
 	Steps   int       `json:"steps"`
 	Last    *Message  `json:"last,omitempty"`
 	Said    string    `json:"said,omitempty"`
+
+	Workflow string          `json:"workflow,omitempty"`
+	Phase    string          `json:"phase,omitempty"`
+	Failed   bool            `json:"failed,omitempty"`
+	Result   json.RawMessage `json:"result,omitempty"`
 }
 
 type subagent struct {
-	path string
-	meta struct {
+	path     string
+	workflow string
+	meta     struct {
 		ToolUseID   string `json:"toolUseId"`
 		Finished    bool   `json:"finished"`
 		Description string `json:"description"`
 		AgentType   string `json:"agentType"`
 		Model       string `json:"pickedEffortModel"`
+		Phase       string `json:"workflowPhase"`
 	}
 }
 
+func (a subagent) id() string {
+	return strings.TrimPrefix(strings.TrimSuffix(filepath.Base(a.path), ".jsonl"), "agent-")
+}
+
+// subagents is every agent the session started: those of its own Agent calls, and every agent of each workflow it
+// ran, which Claude keeps one folder further down, a folder per run.
 func subagents(transcript string) []subagent {
-	metas, _ := filepath.Glob(filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents", "*.meta.json"))
+	dir := filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents")
+	direct, _ := filepath.Glob(filepath.Join(dir, "*.meta.json"))
+	flows, _ := filepath.Glob(filepath.Join(dir, "workflows", "*", "*.meta.json"))
 	var out []subagent
-	for _, mp := range metas {
+	for _, mp := range append(direct, flows...) {
 		var a subagent
-		if b, err := os.ReadFile(mp); err != nil || json.Unmarshal(b, &a.meta) != nil || a.meta.ToolUseID == "" {
+		if b, err := os.ReadFile(mp); err != nil || json.Unmarshal(b, &a.meta) != nil {
+			continue
+		}
+		if filepath.Base(filepath.Dir(filepath.Dir(mp))) == "workflows" {
+			a.workflow = filepath.Base(filepath.Dir(mp))
+		} else if a.meta.ToolUseID == "" {
 			continue
 		}
 		a.path = strings.TrimSuffix(mp, ".meta.json") + ".jsonl"
 		out = append(out, a)
 	}
+	return out
+}
+
+type flowEnd struct {
+	failed bool
+	result json.RawMessage
+}
+
+// workflowEnds reads a workflow run's journal: which of its agents have ended, and what each returned.
+func workflowEnds(transcript, run string) map[string]flowEnd {
+	out := map[string]flowEnd{}
+	scan(filepath.Join(strings.TrimSuffix(transcript, ".jsonl"), "subagents", "workflows", run, "journal.jsonl"), func(line []byte) bool {
+		var e struct {
+			Type    string          `json:"type"`
+			AgentID string          `json:"agentId"`
+			Result  json.RawMessage `json:"result"`
+			Error   json.RawMessage `json:"error"`
+		}
+		if json.Unmarshal(line, &e) != nil || e.AgentID == "" || e.Type == "started" {
+			return true
+		}
+		if e.Type == "result" {
+			out[e.AgentID] = flowEnd{result: e.Result}
+		} else {
+			why := e.Error
+			if why == nil {
+				why = e.Result
+			}
+			out[e.AgentID] = flowEnd{failed: true, result: why}
+		}
+		return true
+	})
 	return out
 }
 
@@ -77,10 +129,18 @@ type agentRunAt struct {
 // Agents is every agent the session in transcript started, each read again only when its transcript grew.
 func Agents(transcript string) []AgentRun {
 	var out []AgentRun
+	ends := map[string]map[string]flowEnd{}
 	for _, a := range subagents(transcript) {
 		st, err := os.Stat(a.path)
 		if err != nil {
 			continue
+		}
+		var end flowEnd
+		if a.workflow != "" {
+			if ends[a.workflow] == nil {
+				ends[a.workflow] = workflowEnds(transcript, a.workflow)
+			}
+			end, a.meta.Finished = ends[a.workflow][a.id()]
 		}
 		agentRuns.Lock()
 		got, ok := agentRuns.by[a.path]
@@ -97,13 +157,14 @@ func Agents(transcript string) []AgentRun {
 		}
 		run := got.run
 		run.Updated = st.ModTime()
+		run.Failed, run.Result = end.failed, end.result
 		out = append(out, run)
 	}
 	return out
 }
 
 func summarize(a subagent, msgs []Message) AgentRun {
-	run := AgentRun{Tool: a.meta.ToolUseID, ID: strings.TrimPrefix(strings.TrimSuffix(filepath.Base(a.path), ".jsonl"), "agent-"), Name: a.meta.Description, Type: a.meta.AgentType, Model: a.meta.Model, Done: a.meta.Finished}
+	run := AgentRun{Tool: a.meta.ToolUseID, ID: a.id(), Name: a.meta.Description, Type: a.meta.AgentType, Model: a.meta.Model, Done: a.meta.Finished, Workflow: a.workflow, Phase: a.meta.Phase}
 	for i, m := range msgs {
 		if run.Started.IsZero() && !m.Time.IsZero() {
 			run.Started = m.Time
