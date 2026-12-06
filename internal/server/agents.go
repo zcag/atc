@@ -568,8 +568,19 @@ func (s *Server) keepWarm(a Agent, cur sessions.Session) {
 		return
 	}
 	s.mu.Lock()
-	cache := s.warmed[cur.SessionID]
+	cache, known := s.warmed[cur.SessionID]
 	s.mu.Unlock()
+	if !known {
+		if ps := s.pingsSince(cur); len(ps) > 0 {
+			cache = ps[len(ps)-1].At
+		}
+		s.mu.Lock()
+		if s.warmed == nil {
+			s.warmed = map[string]time.Time{}
+		}
+		s.warmed[cur.SessionID] = cache
+		s.mu.Unlock()
+	}
 	if cache.Before(cur.Last()) {
 		cache = cur.Last()
 	}

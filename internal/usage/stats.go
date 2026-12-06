@@ -204,6 +204,9 @@ type line struct {
 	Origin      *struct {
 		Kind string `json:"kind"`
 	} `json:"origin"`
+	Attachment *struct {
+		Type string `json:"type"`
+	} `json:"attachment"`
 	Message struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
@@ -235,8 +238,13 @@ func (f *file) add(raw []byte) {
 		return
 	}
 	switch l.Type {
+	case "attachment":
+		if f.warming && l.Attachment != nil && l.Attachment.Type == "queued_command" {
+			f.warming, f.resumed, f.warmID = false, true, ""
+		}
+		return
 	case "user":
-		if !l.IsSidechain && !l.IsMeta {
+		if !l.IsSidechain {
 			f.prompted(&l)
 		}
 		if !l.IsSidechain && !l.IsMeta && isPrompt(&l) {
@@ -291,11 +299,12 @@ func (f *file) add(raw []byte) {
 }
 
 func (f *file) prompted(l *line) {
-	if history.IsKeepWarm(promptText(l)) {
-		f.warming, f.warmID = true, l.PromptID
-		return
-	}
-	if f.warming && (l.PromptID == "" || l.PromptID != f.warmID) {
+	next, starts := history.WarmStep(f.warmID, l.PromptID, l.Message.Content)
+	f.warmID = next
+	switch {
+	case starts:
+		f.warming = true
+	case f.warming && next == "":
 		f.warming, f.resumed = false, true
 	}
 }

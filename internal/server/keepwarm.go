@@ -124,21 +124,30 @@ func pickWarm(cs []warmCand, cfg claude.Warmth, now time.Time) []warmCand {
 // real turn, so a restart neither forgets them nor sends more than the account allows.
 func (s *Server) warmthFrom(x sessions.Session) *warmth {
 	w := &warmth{since: x.Last()}
+	if ps := s.pingsSince(x); len(ps) > 0 {
+		w.pings, w.last = len(ps), ps[len(ps)-1].At
+	}
+	return w
+}
+
+// pingsSince is the keep-warm turns x's transcript has had since its last real turn: what a restart reads back so it
+// doesn't send them again.
+func (s *Server) pingsSince(x sessions.Session) []history.Ping {
 	t, ok := s.M.Index.Find(x.SessionID)
 	if !ok {
-		return w
+		return nil
 	}
 	turns, _, err := s.M.Index.Turns(t.Path)
 	if err != nil || len(turns) == 0 {
-		return w
+		return nil
 	}
+	var ps []history.Ping
 	for _, p := range turns[len(turns)-1].Warm {
 		if p.At.After(x.Last()) {
-			w.pings++
-			w.last = p.At
+			ps = append(ps, p)
 		}
 	}
-	return w
+	return ps
 }
 
 func (s *Server) sendKeepWarm(x sessions.Session, n, of int) {

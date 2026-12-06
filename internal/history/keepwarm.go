@@ -1,6 +1,7 @@
 package history
 
 import (
+	"cmp"
 	"encoding/json"
 	"strings"
 	"time"
@@ -14,13 +15,19 @@ const KeepWarm = "[atc: keep-warm]"
 
 func IsKeepWarm(prompt string) bool { return strings.HasPrefix(strings.TrimSpace(prompt), KeepWarm) }
 
-// warmID is the prompt id of the keep-warm turn a user line belongs to, or "". Every line of a turn,
-// tool results too, carries its prompt's id.
-func warmID(id string, content json.RawMessage, cur string) string {
-	if id == cur || IsKeepWarm(promptText(content)) {
-		return id
+// WarmStep follows keep-warm turns through a transcript's user lines: cur is the prompt id of the keep-warm turn
+// under way, or "", and next is the same after this line. A keep-warm prompt starts a turn. Any other prompt ends
+// it, told by its text and not its id, since a background session can give every prompt the same id; so does a
+// line of another prompt. The turn's own tool results carry no text and keep it going.
+func WarmStep(cur, id string, content json.RawMessage) (next string, starts bool) {
+	text := promptText(content)
+	switch {
+	case IsKeepWarm(text):
+		return cmp.Or(id, KeepWarm), true
+	case text != "" || id != "" && id != cur:
+		return "", false
 	}
-	return ""
+	return cur, false
 }
 
 func promptText(raw json.RawMessage) string {

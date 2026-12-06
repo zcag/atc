@@ -241,7 +241,15 @@ func (rd *reader) read(r *bufio.Reader, off int64) int64 {
 
 func (rd *reader) line(line []byte, off int64) {
 	var m rawMsg
-	if len(line) < 2 || json.Unmarshal(line, &m) != nil || m.IsMeta || m.IsSidechain != rd.sidechain {
+	if len(line) < 2 || json.Unmarshal(line, &m) != nil || m.IsSidechain != rd.sidechain {
+		return
+	}
+	if m.IsMeta {
+		if m.Type == "user" && rd.warm >= 0 {
+			if rd.warmID, _ = WarmStep(rd.warmID, m.PromptID, m.Message.Content); rd.warmID == "" {
+				rd.warm = -1
+			}
+		}
 		return
 	}
 	add := func(x Message) {
@@ -257,11 +265,15 @@ func (rd *reader) line(line []byte, off int64) {
 		}
 		rd.msgs, rd.offs = append(rd.msgs, x), append(rd.offs, off)
 	}
-	if m.Type == "user" && m.PromptID != "" && m.PromptID != rd.warmID {
-		if rd.warmID, rd.warm = warmID(m.PromptID, m.Message.Content, ""), -1; rd.warmID != "" {
+	if m.Type == "user" {
+		next, starts := WarmStep(rd.warmID, m.PromptID, m.Message.Content)
+		if rd.warmID = next; starts {
 			rd.warm = len(rd.msgs)
 			add(Message{Role: "warm", Time: m.Timestamp})
 			return
+		}
+		if next == "" {
+			rd.warm = -1
 		}
 	}
 	if rd.warm >= 0 && rd.warming(m) {

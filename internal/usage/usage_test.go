@@ -166,6 +166,11 @@ func TestReport(t *testing.T) {
 }
 
 func TestReportCountsKeptWarm(t *testing.T) {
+	t.Run("own ids", func(t *testing.T) { keptWarm(t, func(id string) string { return id }) })
+	t.Run("one id for every prompt", func(t *testing.T) { keptWarm(t, func(string) string { return "p" }) })
+}
+
+func keptWarm(t *testing.T, pid func(string) string) {
 	root := t.TempDir()
 	proj := filepath.Join(root, "-p")
 	os.MkdirAll(proj, 0o755)
@@ -173,8 +178,8 @@ func TestReportCountsKeptWarm(t *testing.T) {
 	call := func(id string, ago time.Duration, read int) string {
 		return `{"type":"assistant","timestamp":"` + at(ago) + `","message":{"id":"` + id + `","model":"claude-opus-5-5","content":[],"usage":{"input_tokens":1,"output_tokens":1,"cache_read_input_tokens":` + strconv.Itoa(read) + `,"cache_creation_input_tokens":10}}}`
 	}
-	prompt := func(pid, text string, ago time.Duration) string {
-		return `{"type":"user","promptId":"` + pid + `","timestamp":"` + at(ago) + `","message":{"content":"` + text + `"}}`
+	prompt := func(id, text string, ago time.Duration) string {
+		return `{"type":"user","promptId":"` + pid(id) + `","timestamp":"` + at(ago) + `","message":{"content":"` + text + `"}}`
 	}
 	lines := []string{
 		prompt("p1", "go", 200*time.Minute), call("a", 200*time.Minute, 27000), call("b", 199*time.Minute, 300000),

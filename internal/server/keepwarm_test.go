@@ -1,10 +1,15 @@
 package server
 
 import (
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/zcag/atc/internal/attach"
 	"github.com/zcag/atc/internal/claude"
+	"github.com/zcag/atc/internal/history"
 	"github.com/zcag/atc/internal/sessions"
 )
 
@@ -85,5 +90,29 @@ func TestCompactOnlyWhenItIsYourTurn(t *testing.T) {
 		if compactBlocked(c.s, c.typed) == "" {
 			t.Errorf("%s typed=%v: compacting should wait", c.s.State, c.typed)
 		}
+	}
+}
+
+func TestAgentKeepWarmRemembersItsPingAcrossARestart(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "-home-u-agent")
+	os.MkdirAll(dir, 0o755)
+	now := time.Now().UTC()
+	at := func(ago time.Duration) string { return now.Add(-ago).Format(time.RFC3339) }
+	lines := []string{
+		`{"type":"user","cwd":"/home/u/agent","promptId":"p1","timestamp":"` + at(70*time.Minute) + `","message":{"content":"sweep"}}`,
+		`{"type":"assistant","timestamp":"` + at(70*time.Minute) + `","message":{"id":"a1","model":"m","content":[{"type":"text","text":"done"}]}}`,
+		`{"type":"user","promptId":"w1","timestamp":"` + at(20*time.Minute) + `","message":{"content":"` + history.KeepWarm + ` ok"}}`,
+		`{"type":"assistant","timestamp":"` + at(20*time.Minute) + `","message":{"id":"w1","model":"m","content":[{"type":"text","text":"ok"}]}}`,
+	}
+	os.WriteFile(filepath.Join(dir, "s1.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	s := &Server{M: &sessions.Manager{Index: history.New(root)}, Term: &attach.Hub{}}
+	cur := sessions.Session{SessionID: "s1", ID: "s1", Attachable: true, Updated: now.Add(-70 * time.Minute)}
+	s.keepWarm(Agent{Name: "a", KeepWarm: "6h"}, cur)
+	s.mu.Lock()
+	got := s.warmed["s1"]
+	s.mu.Unlock()
+	if want := now.Add(-20 * time.Minute).Truncate(time.Second); !got.Equal(want) {
+		t.Fatalf("last ping %v, want the transcript's %v: a restart would ping again at once", got, want)
 	}
 }

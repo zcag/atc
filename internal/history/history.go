@@ -189,8 +189,8 @@ func head(path string) (cwd, origin string) {
 }
 
 func apply(t *Transcript, e *entry, custom *string) {
-	if e.Type == "user" && e.PromptID != "" && !e.IsSidechain {
-		t.warmID = warmID(e.PromptID, e.Message.Content, t.warmID)
+	if e.Type == "user" && !e.IsSidechain {
+		t.warmID, _ = WarmStep(t.warmID, e.PromptID, e.Message.Content)
 	}
 	if t.warmID != "" || e.Type == "last-prompt" && IsKeepWarm(e.LastPrompt) {
 		return

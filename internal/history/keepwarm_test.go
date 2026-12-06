@@ -105,6 +105,44 @@ func TestKeptWarmSavesTheRewriteAtResume(t *testing.T) {
 	}
 }
 
+func TestKeepWarmWhenEveryPromptHasOneID(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "-home-u-agent")
+	os.MkdirAll(dir, 0o755)
+	user := func(at, text string, meta bool) string {
+		return `{"type":"user","cwd":"/home/u/agent","promptId":"p","isMeta":` + strconv.FormatBool(meta) + `,"timestamp":"2026-10-01T` + at + `Z","message":{"content":"` + text + `"}}`
+	}
+	reply := func(id, at, text string) string {
+		return `{"type":"assistant","timestamp":"2026-10-01T` + at + `Z","message":{"id":"` + id + `","model":"m","content":[{"type":"text","text":"` + text + `"}],"usage":{"input_tokens":1,"cache_read_input_tokens":90000,"cache_creation_input_tokens":10}}}`
+	}
+	lines := []string{
+		user("10:00:00", "sweep", false), reply("a1", "10:00:10", "Nothing new."),
+		user("10:50:00", KeepWarm+" ok", false), reply("w1", "10:50:02", "ok"),
+		user("11:40:00", KeepWarm+" ok", false), reply("w2", "11:40:02", "ok"),
+		user("12:00:00", "[wake-up from your schedule] check", false), reply("a2", "12:00:10", "Checked."),
+		user("12:50:00", KeepWarm+" ok", false), reply("w3", "12:50:02", "ok"),
+		user("13:10:00", "Another Claude session sent a message: done", true), reply("a3", "13:10:10", "Noted."),
+	}
+	path := filepath.Join(dir, "s.jsonl")
+	os.WriteFile(path, []byte(strings.Join(lines, "\n")+"\n"), 0o644)
+	x := New(root)
+	if got := x.Scan()[0]; got.LastReply != "Noted." {
+		t.Fatalf("last reply %q: a turn after a keep-warm turn should count", got.LastReply)
+	}
+	turns, _, _ := x.Turns(path)
+	if len(turns) != 2 || len(turns[0].Warm) != 2 || turns[1].Prompt == "" || len(turns[1].Warm) != 1 {
+		t.Fatalf("turns %+v: want the scheduled turn on its own after two pings", turns)
+	}
+	p, _ := ReadRange(path, 0, 0)
+	var roles []string
+	for _, m := range p.Messages {
+		roles = append(roles, m.Role)
+	}
+	if got := strings.Join(roles, " "); got != "user assistant warm warm user assistant warm assistant" {
+		t.Fatalf("messages %q", got)
+	}
+}
+
 func TestCompactSetsTheContextAtOnce(t *testing.T) {
 	root := t.TempDir()
 	dir := filepath.Join(root, "-home-u-p")
