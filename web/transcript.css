@@ -565,8 +565,8 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .bgstrip .bg-head { display: flex; align-items: center; gap: var(--s2); width: 100%; min-height: 24px; text-align: left; min-width: 0; }
 .bgstrip .bg-head:hover { color: var(--ink); }
 .bgstrip.finished .bg-head { color: var(--faint); }
-.bgstrip .bgdots { display: inline-flex; gap: 3px; flex: none; }
-.bgstrip .bgdots i { width: 6px; height: 6px; background: var(--add); }
+.bgstrip .bgdots { display: inline-flex; gap: 3px; flex: 0 1 auto; min-width: 0; overflow: hidden; }
+.bgstrip .bgdots i { flex: none; width: 6px; height: 6px; background: var(--add); }
 .bgstrip .bgdots i.run { background: var(--work); animation: tx-pulse 2s ease-in-out infinite alternate; }
 .bgstrip .bgdots i.bad { background: var(--fail); }
 .bgstrip .bg-c { flex: none; }

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"time"
@@ -602,6 +603,7 @@ func IsNoise(t string) bool {
 }
 
 var workflowMeta = regexp.MustCompile("\\bdescription:\\s*(?:'((?:\\\\.|[^'\\\\])*)'|\"((?:\\\\.|[^\"\\\\])*)\"|`([^`]*)`)")
+var workflowRun = regexp.MustCompile(`-wf_[\w-]+$`)
 
 func Detail(raw json.RawMessage) string {
 	var in map[string]any
@@ -638,7 +640,10 @@ func Detail(raw json.RawMessage) string {
 			return oneLine(m[1] + m[2] + m[3])
 		}
 	}
-	for _, k := range []string{"description", "command", "file_path", "filePath", "pattern", "url", "query", "prompt", "skill", "scriptPath", "name"} {
+	if p, ok := in["scriptPath"].(string); ok && p != "" {
+		return workflowRun.ReplaceAllString(strings.TrimSuffix(filepath.Base(p), ".js"), "")
+	}
+	for _, k := range []string{"description", "command", "file_path", "filePath", "pattern", "url", "query", "prompt", "skill", "name"} {
 		if v, ok := in[k].(string); ok && v != "" {
 			return oneLine(v)
 		}

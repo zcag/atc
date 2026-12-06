@@ -6866,6 +6866,7 @@ function useBgOutputs(sid, live, id = "", n = 2) {
 }
 const BG_KIND = { agent: "agent", workflow: "workflow agent", shell: "command", monitor: "watch" };
 const agentish = (t) => t.kind === "agent" || t.kind === "workflow";
+const BG_DOTS = 24;
 const bgProgress = (line) => {
   const pct = /(\d{1,3}(?:\.\d+)?)\s?%/.exec(line || ""), of = /\b(\d+)\s*(?:\/|of)\s*(\d+)\b/.exec(line || "");
   if (pct && +pct[1] <= 100) return +pct[1];
@@ -6943,7 +6944,7 @@ function BgStrip({ s }) {
   const bad = all.filter((t) => outs[t.id]?.exit != null && outs[t.id].exit !== 0).length;
   return html`<div class="bgstrip ${busy.length ? "" : "finished"}">
     <button class="bg-head" onClick=${toggle} aria-expanded=${open}>
-      <span class="bgdots" aria-hidden="true">${all.map((t) => html`<i class=${!t.done && !exited(t) ? "run" : outs[t.id]?.exit ? "bad" : "ok"}></i>`)}</span>
+      <span class="bgdots" aria-hidden="true">${all.slice(-BG_DOTS).map((t) => html`<i class=${!t.done && !exited(t) ? "run" : outs[t.id]?.exit ? "bad" : "ok"}></i>`)}</span>
       <span class="bg-c">${busy.length ? `${counts} running` : `${plural(all.length, "background job")} finished`}${finished > 0 && busy.length > 0 ? html`<span class="bg-sub"> · ${finished} done${bad ? `, ${bad} failed` : ""}</span>` : ""}</span>
       ${!open && nowLine && html`<span class="bg-now mono">${nowLine}</span>`}
       <span class="chev" aria-hidden="true"></span>

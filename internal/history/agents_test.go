@@ -78,7 +78,7 @@ func TestAWorkflowCallIsDescribedByItsScript(t *testing.T) {
 	if d := Detail([]byte(in)); d != `Give each song \'synced\' lyrics` {
 		t.Fatalf("%q", d)
 	}
-	if d := Detail([]byte(`{"scriptPath":"/x/backfill.js"}`)); d != "/x/backfill.js" {
+	if d := Detail([]byte(`{"scriptPath":"/x/backfill-wf_08-2f3.js"}`)); d != "backfill" {
 		t.Fatalf("%q", d)
 	}
 }
