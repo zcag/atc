@@ -6882,31 +6882,32 @@ const eventLine = (l) => {
 };
 const quietFor = (at) => (at && Date.now() - msOf(at) > 120e3 ? duration((Date.now() - msOf(at)) / 1000) : "");
 
-function BgItem({ t, s, run, out, open, toggle }) {
+function BgItem({ t, s, run, out, open, toggle, nested }) {
   const [src, setSrc] = useState(null);
   useEffect(() => { if (!agentish(t) && !src) api(`/api/sessions/${s.sessionId}/tasks/${encodeURIComponent(t.id)}`).then(setSrc, () => setSrc({})); }, [t.id]);
   const long = useBgOutputs(s.sessionId, open && !agentish(t), t.id, 40)[t.id] || (open ? out : null);
   const now = Date.now(), last = out?.lines?.[out.lines.length - 1] || "", exit = out?.exit;
-  const failed = exit != null && exit !== 0, ended = t.done || (exit != null && msOf(out.updated));
+  const failed = t.failed || run?.failed || (exit != null && exit !== 0), ended = bgEndAt(t, run, out);
   const state = !ended ? "run" : failed ? "bad" : "ok";
-  const name = agentish(t) ? run?.name || t.label : src?.description || t.label.replace(/^cd \S+ && /, "");
+  const name = agentish(t) ? run?.name || t.label : src?.description || t.label.replace(/^cd \S+ *(?:&&|;) */, "");
   const live = agentish(t)
     ? (ended ? firstSentence(run?.said || "") : agentDoing(run || {}) || "starting")
     : t.kind === "monitor" ? last && `${out?.updated ? `${duration((now - msOf(out.updated)) / 1000)} ago` : "last"}: ${eventLine(last)}` : last;
   const quiet = !ended && t.kind !== "monitor" && quietFor(agentish(t) ? run?.updated : out?.updated);
   const pct = !ended && t.kind === "shell" ? bgProgress(last) : null;
-  const span = t.startedAt ? duration(((ended || now) - t.startedAt) / 1000) : "";
+  const from = msOf(run?.started) || t.startedAt, took = from && (ended || now) - from;
+  const span = took >= 1000 ? duration(took / 1000) : "";
   const inTx = agentish(t) && run && document.getElementById(`ag-${run.tool || run.id}`);
   const show = () => { if (inTx.querySelector(".subh")?.getAttribute("aria-expanded") === "false") inTx.querySelector(".subh").click(); TX_API?.reveal(`#${CSS.escape(inTx.id)}`); };
   const more = useRef(null), atEnd = useRef(true);
   useLayoutEffect(() => { const el = more.current?.querySelector(".thread"); if (el && atEnd.current) el.scrollTop = el.scrollHeight; });
   const scrolled = (e) => { const el = e.target; if (el.classList?.contains("thread")) atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; };
-  return html`<li class="bgi ${state} ${open ? "more" : ""}">
+  return html`<li class="bgi ${state} ${open ? "more" : ""} ${nested ? "nested" : ""}">
     <button class="bgi-h" onClick=${toggle} aria-expanded=${open}>
       <span class="bgi-m" aria-hidden="true">${state === "run" ? html`<i class="pulse"></i>` : state === "bad" ? ICON.x : ICON.check}</span>
-      <span class="bgi-k">${BG_KIND[t.kind] || t.kind}</span>
+      <span class="bgi-k">${nested ? "" : BG_KIND[t.kind] || t.kind}</span>
       <span class="bgi-n">${name}</span>
-      <span class="bgi-t">${[agentish(t) && run?.steps > 0 && plural(run.steps, "step"), exit != null && exit !== 0 && `exit ${exit}`, ended ? `done ${span}` : span].filter(Boolean).join(" · ")}</span>
+      <span class="bgi-t">${[agentish(t) && run?.steps > 0 && plural(run.steps, "step"), exit != null && exit !== 0 && `exit ${exit}`, ended ? span && `done ${span}` : span].filter(Boolean).join(" · ")}</span>
       ${(live || quiet) && html`<span class="bgi-l ${ended ? "" : "mono"}">${live}${quiet && html`<span class="bgi-q">${live ? " · " : ""}quiet for ${quiet}</span>`}</span>`}
       ${pct != null && html`<span class="bgi-bar" aria-label=${`${Math.round(pct)}%`}><i style=${`width:${pct}%`}></i></span>`}
     </button>
@@ -6918,40 +6919,90 @@ function BgItem({ t, s, run, out, open, toggle }) {
   </li>`;
 }
 
+const bgEndAt = (t, run, out) => agentish(t) ? (t.done && (run?.done ? msOf(run.updated) || t.done : t.done)) : t.done || (out?.exit != null && msOf(out.updated));
+const BG_DONE = 20;
+
+function BgFlow({ g, s, runOf, item }) {
+  const [showDone, setShowDone] = useState(false);
+  const busy = g.items.filter((t) => !t.end), done = g.items.filter((t) => t.end).sort((a, b) => b.end - a.end);
+  const bad = done.filter((t) => t.bad).length, pct = (100 * done.length) / g.items.length;
+  const doing = busy.map((t) => runOf(t)).filter(Boolean).sort((a, b) => msOf(b.updated) - msOf(a.updated))[0];
+  const state = busy.length ? "run" : bad ? "bad" : "ok";
+  return html`<li class="bgi bgflow ${state}">
+    <button class="bgi-h" onClick=${() => setShowDone(!showDone)} aria-expanded=${showDone}>
+      <span class="bgi-m" aria-hidden="true">${state === "run" ? html`<i class="pulse"></i>` : state === "bad" ? ICON.x : ICON.check}</span>
+      <span class="bgi-k">workflow</span>
+      <span class="bgi-n">${g.name}</span>
+      <span class="bgi-t">${[`${done.length}/${g.items.length} done`, bad && `${bad} failed`].filter(Boolean).join(" · ")}</span>
+      ${busy.length > 0 && html`<span class="bgi-bar" aria-label=${`${Math.round(pct)}%`}><i style=${`width:${pct}%`}></i></span>`}
+      ${busy.length > 0 && html`<span class="bgi-l mono">${plural(busy.length, "agent")} running${doing ? ` · ${agentDoing(doing)}` : ""}</span>`}
+    </button>
+    <ul class="bg-sub-list">
+      ${busy.map((t) => item(t, true))}
+      ${done.length > 0 && html`<li class="bg-fold"><button aria-expanded=${showDone} onClick=${() => setShowDone(!showDone)}>${plural(done.length, "finished agent")}<span class="chev" aria-hidden="true"></span></button></li>`}
+      ${showDone && done.map((t) => item(t, true))}
+    </ul>
+  </li>`;
+}
+
 function BgStrip({ s }) {
   const seen = useRef(new Map());
   const [open, setOpen] = useState(() => pref("atc.bgopen", "off") === "on");
   const [showDone, setShowDone] = useState(() => pref("atc.bgdone", "off") === "on");
+  const [doneAll, setDoneAll] = useState(false);
   const [more, setMore] = useState(null);
   useNow(1000);
   const now = Date.now(), cur = s.background || [], ids = new Set(cur.map((t) => t.id));
   for (const t of cur) seen.current.set(t.id, { ...t, done: t.doneAt || 0 });
   for (const [id, t] of seen.current) if (!ids.has(id) && !t.done) t.done = now;
-  const all = [...seen.current.values()].sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
-  const running = all.filter((t) => !t.done);
-  const runs = useAgentRuns(s.sessionId, running.some((t) => agentish(t)));
-  const outs = useBgOutputs(s.sessionId, all.some((t) => !agentish(t) && (!t.done || now - t.done < 60e3)));
-  if (!all.length) return null;
-  if (!running.length && now - Math.max(...all.map((t) => t.done)) > 60e3) { seen.current.clear(); return null; }
+  const known = [...seen.current.values()];
+  const runs = useAgentRuns(s.sessionId, known.some((t) => !t.done && agentish(t)));
+  const outs = useBgOutputs(s.sessionId, known.some((t) => !agentish(t) && (!t.done || now - t.done < 60e3)));
+  if (!known.length) return null;
+  if (known.every((t) => t.done) && now - Math.max(...known.map((t) => t.done)) > 60e3) { seen.current.clear(); return null; }
   const runOf = (t) => runs?.find((a) => a.id === t.id);
+  const all = known.map((t) => {
+    const run = runOf(t), out = outs[t.id];
+    return { ...t, end: bgEndAt(t, run, out), bad: !!(t.failed || run?.failed || (out?.exit != null && out.exit !== 0)) };
+  }).sort((a, b) => (a.startedAt || 0) - (b.startedAt || 0));
   const toggle = () => { setOpen(!open); setPref("atc.bgopen", open ? "off" : "on"); };
   const toggleDone = () => { setShowDone(!showDone); setPref("atc.bgdone", showDone ? "off" : "on"); };
-  const exited = (t) => !agentish(t) && outs[t.id]?.exit != null;
-  const busy = running.filter((t) => !exited(t)), finished = all.length - busy.length;
+  const flows = [...all.filter((t) => t.kind === "workflow").reduce((m, t) => {
+    const k = t.group || "workflow";
+    if (!m.has(k)) m.set(k, { name: k, items: [] });
+    m.get(k).items.push(t);
+    return m;
+  }, new Map()).values()].map((g) => ({ ...g, end: g.items.every((t) => t.end) ? Math.max(...g.items.map((t) => t.end)) : 0, bad: g.items.some((t) => t.bad) }));
+  const ids2 = new Set(all.map((t) => t.id)), owner = new Map((runs || []).flatMap((r) => (r.tasks || []).filter(() => ids2.has(r.id)).map((id) => [id, r.id])));
+  const loose = all.filter((t) => t.kind !== "workflow" && !owner.has(t.id));
+  const busyFlows = flows.filter((g) => !g.end), busy = loose.filter((t) => !t.end);
+  const finished = [...flows.filter((g) => g.end).map((g) => ({ flow: g, end: g.end })), ...loose.filter((t) => t.end).map((t) => ({ t, end: t.end }))].sort((a, b) => b.end - a.end);
+  const anyBusy = busyFlows.length + busy.length > 0;
   const counts = Object.entries(busy.reduce((m, t) => ({ ...m, [t.kind]: (m[t.kind] || 0) + 1 }), {})).map(([k, n]) => plural(n, BG_KIND[k] || k)).join(", ");
-  const busiest = busy.map((t) => ({ t, at: msOf(agentish(t) ? runOf(t)?.updated : outs[t.id]?.updated) })).sort((a, b) => b.at - a.at)[0]?.t;
+  const head = [...busyFlows.map((g) => `${g.name} ${g.items.filter((t) => t.end).length}/${g.items.length}`), counts && `${counts} running`].filter(Boolean).join(" · ");
+  const busiest = all.filter((t) => !t.end).map((t) => ({ t, at: msOf(agentish(t) ? runOf(t)?.updated : outs[t.id]?.updated) })).sort((a, b) => b.at - a.at)[0]?.t;
   const nowLine = busiest && (agentish(busiest) ? agentDoing(runOf(busiest) || {}) : eventLine(outs[busiest.id]?.lines?.slice(-1)[0]));
-  const bad = all.filter((t) => outs[t.id]?.exit != null && outs[t.id].exit !== 0).length;
-  return html`<div class="bgstrip ${busy.length ? "" : "finished"}">
+  const bad = finished.filter((f) => (f.t || f.flow).bad).length;
+  const dots = [...all.filter((t) => t.end).sort((a, b) => b.end - a.end).slice(0, Math.max(0, BG_DOTS - all.filter((t) => !t.end).length)).reverse(), ...all.filter((t) => !t.end)].slice(-BG_DOTS);
+  const item = (t, nested) => {
+    const kids = t.end ? [] : all.filter((k) => !k.end && owner.get(k.id) === t.id);
+    return html`<${BgItem} key=${t.id} t=${t} s=${s} run=${runOf(t)} out=${outs[t.id]} nested=${nested} open=${more === t.id} toggle=${() => setMore(more === t.id ? null : t.id)} />${kids.length > 0 && html`<li key=${`${t.id}-kids`}><ul class="bg-sub-list">${kids.map((k) => item(k, true))}</ul></li>`}`;
+  };
+  const flow = (g) => html`<${BgFlow} key=${`flow-${g.name}`} g=${g} s=${s} runOf=${runOf} item=${item} />`;
+  const doneShown = anyBusy && !showDone ? [] : doneAll ? finished : finished.slice(0, BG_DONE);
+  return html`<div class="bgstrip ${anyBusy ? "" : "finished"}">
     <button class="bg-head" onClick=${toggle} aria-expanded=${open}>
-      <span class="bgdots" aria-hidden="true">${all.slice(-BG_DOTS).map((t) => html`<i class=${!t.done && !exited(t) ? "run" : outs[t.id]?.exit ? "bad" : "ok"}></i>`)}</span>
-      <span class="bg-c">${busy.length ? `${counts} running` : `${plural(all.length, "background job")} finished`}${finished > 0 && busy.length > 0 ? html`<span class="bg-sub"> · ${finished} done${bad ? `, ${bad} failed` : ""}</span>` : ""}</span>
+      <span class="bgdots" aria-hidden="true">${dots.map((t) => html`<i class=${!t.end ? "run" : t.bad ? "bad" : "ok"}></i>`)}</span>
+      <span class="bg-c">${anyBusy ? head : `${plural(all.length, "background job")} finished`}${anyBusy && finished.length > 0 ? html`<span class="bg-sub"> · ${finished.length} finished${bad ? `, ${bad} failed` : ""}</span>` : ""}</span>
       ${!open && nowLine && html`<span class="bg-now mono">${nowLine}</span>`}
       <span class="chev" aria-hidden="true"></span>
     </button>
     ${open && html`<ul>
-      ${finished > 0 && busy.length > 0 && html`<li class="bg-fold"><button aria-expanded=${showDone} onClick=${toggleDone}>${finished} done<span class="chev" aria-hidden="true"></span></button></li>`}
-      ${all.filter((t) => showDone || (!t.done && !exited(t)) || !busy.length).map((t) => html`<${BgItem} key=${t.id} t=${t} s=${s} run=${runOf(t)} out=${outs[t.id]} open=${more === t.id} toggle=${() => setMore(more === t.id ? null : t.id)} />`)}
+      ${busyFlows.map(flow)}
+      ${busy.map((t) => item(t))}
+      ${anyBusy && finished.length > 0 && html`<li class="bg-fold"><button aria-expanded=${showDone} onClick=${toggleDone}>${finished.length} finished${bad ? `, ${bad} failed` : ""}<span class="chev" aria-hidden="true"></span></button></li>`}
+      ${doneShown.map((f) => f.flow ? flow(f.flow) : item(f.t))}
+      ${doneShown.length < finished.length && (!anyBusy || showDone) && html`<li class="bg-fold"><button onClick=${() => setDoneAll(true)}>${finished.length - doneShown.length} older</button></li>`}
     </ul>`}
   </div>`;
 }

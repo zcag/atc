@@ -574,6 +574,8 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .bgstrip .bg-now { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--work); }
 .bgstrip .chev { margin-left: auto; flex: none; }
 .bgstrip ul { list-style: none; margin: 2px 0 4px; padding: 0; display: flex; flex-direction: column; gap: 2px; max-height: 34vh; overflow-x: hidden; overflow-y: auto; }
+.bgstrip ul.bg-sub-list { max-height: none; overflow: visible; margin: 0 0 2px 14px; }
+.bgstrip .bgflow > .bgi-h .bgi-n { font-weight: 600; }
 .bgstrip li.bg-fold { display: block; padding-left: 14px; }
 .bgstrip .bg-fold button { display: inline-flex; align-items: center; gap: var(--s1); color: var(--faint); min-height: 20px; }
 .bgstrip .bg-fold button:hover { color: var(--ink); }

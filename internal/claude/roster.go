@@ -73,6 +73,8 @@ type Task struct {
 	ID        string `json:"id"`
 	Kind      string `json:"kind"`
 	Label     string `json:"label"`
+	Group     string `json:"group,omitempty"`
+	Failed    bool   `json:"failed,omitempty"`
 	StartedAt int64  `json:"startedAt,omitempty"`
 	DoneAt    int64  `json:"doneAt,omitempty"`
 }

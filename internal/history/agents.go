@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -24,6 +25,7 @@ type AgentRun struct {
 	Steps   int       `json:"steps"`
 	Last    *Message  `json:"last,omitempty"`
 	Said    string    `json:"said,omitempty"`
+	Tasks   []string  `json:"tasks,omitempty"`
 
 	Workflow string          `json:"workflow,omitempty"`
 	Phase    string          `json:"phase,omitempty"`
@@ -163,6 +165,8 @@ func Agents(transcript string) []AgentRun {
 	return out
 }
 
+var startedTask = regexp.MustCompile(`(?:running in background with ID: |moved to the background \(ID: )(\w+)`)
+
 func summarize(a subagent, msgs []Message) AgentRun {
 	run := AgentRun{Tool: a.meta.ToolUseID, ID: a.id(), Name: a.meta.Description, Type: a.meta.AgentType, Model: a.meta.Model, Done: a.meta.Finished, Workflow: a.workflow, Phase: a.meta.Phase}
 	for i, m := range msgs {
@@ -175,6 +179,11 @@ func summarize(a subagent, msgs []Message) AgentRun {
 			last := msgs[i]
 			last.Input, last.Out = nil, nil
 			run.Last = &last
+			if m.Out != nil {
+				if id := startedTask.FindStringSubmatch(m.Out.Text); id != nil {
+					run.Tasks = append(run.Tasks, id[1])
+				}
+			}
 		case "assistant":
 			if t := strings.TrimSpace(m.Text); t != "" {
 				run.Said = clip(t, 600)

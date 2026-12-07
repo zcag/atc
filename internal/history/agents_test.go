@@ -36,6 +36,26 @@ func TestAgentsSayHowFarEachGot(t *testing.T) {
 	}
 }
 
+func TestAnAgentNamesTheCommandsItLeftRunning(t *testing.T) {
+	dir := t.TempDir()
+	tr := filepath.Join(dir, "s.jsonl")
+	sub := filepath.Join(dir, "s", "subagents")
+	os.MkdirAll(sub, 0o755)
+	os.WriteFile(tr, nil, 0o644)
+	os.WriteFile(filepath.Join(sub, "agent-a1.meta.json"), []byte(`{"description":"Fetch","toolUseId":"toolu_1"}`), 0o644)
+	os.WriteFile(filepath.Join(sub, "agent-a1.jsonl"), []byte(`{"type":"assistant","isSidechain":true,"timestamp":"2026-11-09T10:00:05Z","message":{"id":"m1","role":"assistant","content":[{"type":"tool_use","id":"t1","name":"Bash","input":{"command":"sleep 60","run_in_background":true}}]}}
+{"type":"user","isSidechain":true,"timestamp":"2026-11-09T10:00:06Z","message":{"role":"user","content":[{"tool_use_id":"t1","type":"tool_result","content":"Command running in background with ID: b3t567hgy. Output is being written to: x.output"}]}}
+`), 0o644)
+	f, _ := os.OpenFile(filepath.Join(sub, "agent-a1.jsonl"), os.O_APPEND|os.O_WRONLY, 0)
+	f.WriteString(`{"type":"assistant","isSidechain":true,"timestamp":"2026-11-09T10:00:07Z","message":{"id":"m2","role":"assistant","content":[{"type":"tool_use","id":"t2","name":"Bash","input":{"command":"wc -l x"}}]}}
+{"type":"user","isSidechain":true,"timestamp":"2026-11-09T10:10:06Z","message":{"role":"user","content":[{"tool_use_id":"t2","type":"tool_result","content":"45 lines\nCommand did not complete within its 600s timeout and was moved to the background (ID: bekvazd5s). Output is being written to: x.output"}]}}
+`)
+	f.Close()
+	if a := Agents(tr)[0]; len(a.Tasks) != 2 || a.Tasks[0] != "b3t567hgy" || a.Tasks[1] != "bekvazd5s" {
+		t.Fatalf("%+v", a)
+	}
+}
+
 func TestAWorkflowsAgentsAreReadWithWhatEachReturned(t *testing.T) {
 	dir := t.TempDir()
 	tr := filepath.Join(dir, "s.jsonl")
