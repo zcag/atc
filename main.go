@@ -301,6 +301,11 @@ func serve(args []string) error {
 	if srv.Push, err = push.Open(filepath.Join(client.ConfigDir(), "devices.json")); err != nil {
 		return err
 	}
+	if key := os.Getenv("ATC_APNS_KEY"); key != "" {
+		if srv.Push.Apple, err = push.NewApple(expandHome(key), os.Getenv("ATC_APNS_KEY_ID"), os.Getenv("ATC_APNS_TEAM_ID"), cmp.Or(os.Getenv("ATC_APNS_TOPIC"), "io.github.zcag.atc")); err != nil {
+			return err
+		}
+	}
 	if srv.Pages, err = pages.Open(filepath.Join(client.ConfigDir(), "pages.json")); err != nil {
 		return err
 	}

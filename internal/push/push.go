@@ -49,6 +49,8 @@ type Device struct {
 }
 
 type Pusher struct {
+	// Apple sends to iOS apps; without it their registrations are kept but not reached.
+	Apple   *Apple
 	path    string
 	client  *http.Client
 	mu      sync.Mutex
@@ -156,21 +158,29 @@ func (p *Pusher) SendWidget(v any) {
 
 func (p *Pusher) post(v any, what string, to func(Device) bool) {
 	body, _ := json.Marshal(v)
+	apple, collapse, forApple := applePayload(v)
 	for _, d := range p.Devices() {
 		if !to(d) {
 			continue
 		}
-		res, err := p.client.Post(d.Endpoint, "application/json", bytes.NewReader(body))
-		if err != nil {
-			log.Printf("push: %v", err)
+		var status int
+		var gone bool
+		var err error
+		switch {
+		case !IsApple(d.Endpoint):
+			status, gone, err = p.unifiedPush(d.Endpoint, body)
+		case p.Apple != nil && forApple:
+			status, gone, err = p.Apple.send(d.Endpoint, apple, collapse)
+		default:
 			continue
 		}
-		res.Body.Close()
 		switch {
-		case res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone:
+		case gone:
 			p.Remove(d.Endpoint)
-		case res.StatusCode >= 300:
-			log.Printf("push: %s answered %s", d.Name, res.Status)
+		case err != nil:
+			log.Printf("push: %s: %v", d.Name, err)
+		case status >= 300:
+			log.Printf("push: %s answered %d", d.Name, status)
 		default:
 			p.sent(d.Endpoint)
 			if what != "" {
@@ -178,6 +188,15 @@ func (p *Pusher) post(v any, what string, to func(Device) bool) {
 			}
 		}
 	}
+}
+
+func (p *Pusher) unifiedPush(endpoint string, body []byte) (status int, gone bool, err error) {
+	res, err := p.client.Post(endpoint, "application/json", bytes.NewReader(body))
+	if err != nil {
+		return 0, false, err
+	}
+	res.Body.Close()
+	return res.StatusCode, res.StatusCode == http.StatusNotFound || res.StatusCode == http.StatusGone, nil
 }
 
 func (p *Pusher) drop(endpoint string) {

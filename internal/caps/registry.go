@@ -168,8 +168,9 @@ func All() []Cap {
 		},
 		{
 			ID: "push", Title: "Phone notifications", Group: Phone, Optional: true, Why: "A push when a session waits on you or finishes its turn.",
-			Check: checkPush,
-			Fix:   Fix{Text: "Install the app and a UnifiedPush distributor such as ntfy on the phone, then open the app once so it registers.", Guide: "android"},
+			Check:  checkPush,
+			Fields: []Field{{Key: "ATC_APNS_KEY", Label: "APNs key file (.p8), for the iOS app", Hint: "~/.config/atc/apns.p8"}, {Key: "ATC_APNS_KEY_ID", Label: "APNs key ID"}, {Key: "ATC_APNS_TEAM_ID", Label: "Apple team ID"}},
+			Fix:    Fix{Text: "Install the app and a UnifiedPush distributor such as ntfy on the phone, then open the app once so it registers. The iOS app needs an APNs key from the Apple developer account.", Guide: "android"},
 		},
 		{
 			ID: "app", Title: "Android app", Group: Phone, Optional: true, Why: "The folder atc serves the app and its updates from.",

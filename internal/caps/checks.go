@@ -525,7 +525,13 @@ func checkPush(ctx context.Context, env Env) Result {
 	}
 	hosts := map[string]bool{}
 	for _, d := range env.Devices {
-		hosts[site(d)] = true
+		if !strings.HasPrefix(d, "apns:") && !strings.HasPrefix(d, "apns-sandbox:") {
+			hosts[site(d)] = true
+		} else if env.Get("ATC_APNS_KEY") == "" {
+			return Result{Broken, "An iPhone or iPad is registered, but atc has no APNs key to reach it: set ATC_APNS_KEY, ATC_APNS_KEY_ID and ATC_APNS_TEAM_ID."}
+		} else {
+			hosts["https://api.push.apple.com"] = true
+		}
 	}
 	var bad []string
 	for h := range hosts {
