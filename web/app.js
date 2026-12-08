@@ -997,6 +997,7 @@ function BayBar({ bays, hid, only, view, off, down, live, peek, onPeek }) {
       <${HiddenChip} hid=${hid} />
       ${hidden > 0 && html`<button class="offneeds" onClick=${() => onPeek(peek === "*" ? null : "*")} aria-label=${`${hidden} more need you in other bays`}><i class="cn n">+${hidden}</i>need you</button>`}
       <div class="views">
+        <button class="btn quiet icon" onClick=${() => PALETTE_OPEN()} aria-label="Search and commands" aria-keyshortcuts=${ariaKeys("palette")} title=${tip("palette", "Search and commands")}>${ICON.search}</button>
         <span class="seg" role="group" aria-label="View">
           ${view_("session", "Session", () => goBay(only, live, true))}
           ${view_("board", "Board", () => { rememberBay(only, { view: "board" }); go(null); })}
