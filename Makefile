@@ -63,6 +63,21 @@ android-publish:
 	rsync -t android/dist/atc.apk $(APP_HOST):$(APP_DIR)/
 	rsync -t android/dist/version.json $(APP_HOST):$(APP_DIR)/
 
+# The iOS app (docs/ios.md), on a Mac with Xcode and xcodegen. ios archives it; ios-testflight archives and uploads
+# it to TestFlight. Signing is automatic with an App Store Connect API key: $(IOS_SECRETS)/asc.env sets TEAM_ID,
+# ASC_KEY_ID, ASC_ISSUER and ASC_KEY (the .p8 file).
+IOS_SECRETS ?= $(HOME)/.config/atc/ios
+IOS_AUTH = -allowProvisioningUpdates -authenticationKeyPath "$$ASC_KEY" -authenticationKeyID "$$ASC_KEY_ID" -authenticationKeyIssuerID "$$ASC_ISSUER"
+
+ios:
+	. $(IOS_SECRETS)/asc.env && cd ios && xcodegen -q && xcodebuild -quiet -project Atc.xcodeproj -scheme Atc $(IOS_AUTH) \
+		-configuration Release -destination generic/platform=iOS -archivePath build/Atc.xcarchive \
+		ATC_TEAM="$$TEAM_ID" ATC_BUILD=$$(git rev-list --count HEAD) archive
+
+ios-testflight: ios
+	. $(IOS_SECRETS)/asc.env && cd ios && xcodebuild -quiet -exportArchive $(IOS_AUTH) -archivePath build/Atc.xcarchive \
+		-exportOptionsPlist ExportOptions.plist -exportPath build/export
+
 CEL ?= ../cel
 PIT ?= ../pit
 cel:
@@ -78,4 +93,4 @@ pit:
 personas:
 	python3 tools/persona/pack.py $${ATC_APP_DIR:-$$HOME/.local/share/atc/app}/personas android/dist
 
-.PHONY: build check install install-hub install-voice install-opencode install-mac android android-publish personas cel pit
+.PHONY: build check install install-hub install-voice install-opencode install-mac android android-publish ios ios-testflight personas cel pit

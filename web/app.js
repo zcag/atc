@@ -695,7 +695,7 @@ function App() {
   LOOK.adopt(me.look);
   MULTI = (me.hosts || []).length > 1;
   HERE = me.host || "";
-  CAN_CALL = !!me.call && (!!APP?.call || (!APP && Call.supported()));
+  CAN_CALL = !!me.call && (!!APP?.call || Call.supported());
   const down = (me.peers || []).filter((p) => p.error);
   STALE = { off, hosts: staleHosts(down) };
   if (setup.machine) return html`<${SetupScreen} machine=${setup.machine} check=${setup.check} skip=${setup.skip} ui=${{ ...capsUI(say), home: me.host, shell: () => { setup.skip(); setShelling(true); } }} />`;

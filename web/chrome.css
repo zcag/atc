@@ -1,4 +1,4 @@
-.app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: var(--bar-h) auto minmax(0, 1fr) var(--console-h); }
+.app { height: 100vh; height: 100dvh; display: grid; grid-template-rows: var(--bar-h) auto minmax(0, 1fr) var(--console-h); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
 .app > .shell { height: auto; min-height: 0; }
 .shell.norail { grid-template-columns: minmax(0, 1fr); }
 .shell.norail .side { display: none; }
@@ -148,7 +148,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .tabbar { display: none; }
 
 @media (max-width: 739px) {
-  .app { grid-template-rows: auto minmax(0, 1fr) calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding-top: env(safe-area-inset-top); }
+  .app { grid-template-rows: auto minmax(0, 1fr) calc(var(--tabbar-h) + env(safe-area-inset-bottom)); padding: env(safe-area-inset-top) 0 0; }
   .app > .bays { display: none; }
   .staleline { padding: var(--s2) var(--s3) var(--s2) var(--s4); align-items: flex-start; }
   .staleline > svg { margin-top: 3px; }

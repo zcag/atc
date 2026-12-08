@@ -1,0 +1,6 @@
+// Overridden from the command line by `make ios`: the team id and the build number.
+ATC_TEAM =
+ATC_BUILD = 1
+ATC_PUSH_ENV[config=Debug] = sandbox
+ATC_PUSH_ENV[config=Release] = production
+#include? "Local.xcconfig"
