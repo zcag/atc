@@ -2,7 +2,8 @@
 body:is(.zen, .pagezen) :is(.app > .bays, .app > .console, .app > .tabbar, .side, .hd, .ahd, .aleft, .agl, .statep, .pgsplit > .grip, .composer, .endbar) { display: none; }
 body.zen .pgsplit > :not(.pgchat), body.pagezen :is(.pgsplit > :not(.ppane), .pbar, .pnote) { display: none; }
 body:is(.zen, .pagezen) :is(.app, .app.assisting, .app:has(> .callpill)) { grid-template-rows: auto minmax(0, 1fr) auto; padding-top: env(safe-area-inset-top); }
-body:is(.zen, .pagezen) :is(.shell.open, .shell.assistv, .sbody, .pgsplit, .scrpane.agentsv) { grid-template-columns: minmax(0, 1fr); }
+body:is(.zen, .pagezen) :is(.shell.open, .shell.assistv, .sbody, .pgsplit, .pgv, .scrpane.agentsv) { grid-template-columns: minmax(0, 1fr); }
+body.pagezen .pgv > .pgidx { display: none; }
 body.zen .pgchat { border-right: 0; }
 .ppane:focus { outline: 0; }
 .pzenout { position: fixed; z-index: 7; right: var(--s4); bottom: calc(var(--s3) + env(safe-area-inset-bottom)); background: var(--strip); box-shadow: inset 0 0 0 1px var(--line-strong); opacity: 0.6; }

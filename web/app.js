@@ -140,6 +140,7 @@ const MAC = /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 let PALETTE_OPEN = () => {}, NEW_SESSION = () => {}, PAL_TOGGLE = null;
 const FRAMED = window.self !== window.top;
 let SESSION_API = null;
+let PAGES_ZEN = null;
 let ASK = null, ASKED = 0;
 const ask = (d) => new Promise((done) => (ASK ? ASK({ ...d, id: ++ASKED, done }) : done(null)));
 const focusOnMount = (el) => { if (el && !el.dataset.focused) { el.dataset.focused = "1"; requestAnimationFrame(() => el.focus({ preventScroll: true })); } };
@@ -310,6 +311,24 @@ function useZenBack(on, leave) {
     addEventListener("popstate", back);
     return () => removeEventListener("popstate", back);
   }, [on]);
+}
+function usePageZen(onPage, frame) {
+  const [wanted, setRaw] = useState(false);
+  const zen = wanted && onPage;
+  const set = (on) => { setRaw(on); zenHistory(on); };
+  useZenBack(wanted, () => setRaw(false));
+  useEffect(() => { if (wanted && !onPage) set(false); }, [wanted, onPage]);
+  useLayoutEffect(() => {
+    document.body.classList.toggle("pagezen", zen);
+    if (zen) document.querySelector(frame)?.focus();
+    return () => document.body.classList.remove("pagezen");
+  }, [zen]);
+  useKeyLayer((e) => {
+    if (typingIn(e.target)) return false;
+    if (e.key === "z" || e.key === "Escape") return set(false), true;
+    return e.key.length === 1 && e.key !== " ";
+  }, zen);
+  return [zen, set];
 }
 const typingIn = (t) => t.closest?.(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
 let appSent = "";
@@ -637,7 +656,7 @@ function App() {
         },
         "[": () => (k.route ? k.togglePane("rail") : k.pages && k.togglePane("pgindex")),
         "]": () => !k.route && k.list && k.togglePane("index"),
-        z: () => (k.toast?.undo ? k.undo() : !document.querySelector(".pghome, .palone, .sheet") && (SESSION_API?.zen || TX_API?.zen)?.()),
+        z: () => (k.toast?.undo ? k.undo() : !document.querySelector(".pghome, .palone, .sheet") && (SESSION_API?.zen || PAGES_ZEN || TX_API?.zen)?.()),
         ",": () => (inSettings() ? closeSettings() : (location.hash = SETTINGS)),
         "/": () => setPalette(true),
         "?": () => setHelp((h) => !h),
@@ -2630,22 +2649,8 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
   const wideNow = useWide();
   const sideBySide = mode === "page" && split && wideNow && shown.length > 0;
   const onPage = mode === "page" && shown.length > 0;
-  const [pageZenWanted, setPageZenRaw] = useState(false);
-  const pageZen = pageZenWanted && onPage;
-  const setPageZen = (on) => { setPageZenRaw(on); zenHistory(on); };
+  const [pageZen, setPageZen] = usePageZen(onPage, ".ppane iframe:not(.next)");
   const zen = onPage ? () => (!sideBySide || document.activeElement?.closest?.(".ppane") ? setPageZen(true) : TX_API?.zen()) : null;
-  useZenBack(pageZenWanted, () => setPageZenRaw(false));
-  useEffect(() => { if (pageZenWanted && !onPage) setPageZen(false); }, [pageZenWanted, onPage]);
-  useLayoutEffect(() => {
-    document.body.classList.toggle("pagezen", pageZen);
-    if (pageZen) document.querySelector(".ppane iframe:not(.next)")?.focus();
-    return () => document.body.classList.remove("pagezen");
-  }, [pageZen]);
-  useKeyLayer((e) => {
-    if (typingIn(e.target)) return false;
-    if (e.key === "z" || e.key === "Escape") return setPageZen(false), true;
-    return e.key.length === 1 && e.key !== " ";
-  }, pageZen);
   const base = () => location.hash.replace(/\/p\/.*$/, "");
   const keep = (name) => {
     const m = stored(SESSION_PAGE, {});
@@ -5521,6 +5526,12 @@ function PagesView({ at, live, hide, bays, say, index }) {
       phone || !next ? back() : pick(next);
     }),
   };
+  const [pageZen, setPageZen] = usePageZen(!!cur, ".pgread iframe:not(.next)");
+  useEffect(() => {
+    if (!cur) return;
+    PAGES_ZEN = () => setPageZen(true);
+    return () => { PAGES_ZEN = null; };
+  }, [!!cur]);
   const keys = useRef();
   keys.current = { order, cur, pick, act, back, phone, op };
   useEffect(() => {
@@ -5584,6 +5595,7 @@ function PagesView({ at, live, hide, bays, say, index }) {
             : p.unpinned ? html`${kb("Pin", null, () => act.pin("pin"), { title: "Back on the Pinned list" })}${kb("Delete", null, act.del, { cls: "danger", title: "Delete its folder for good" })}`
             : kb("Unpin", null, () => act.pin("unpin"), { title: "Off the Pinned list; its folder is kept under Unpinned" })}
           <div class="more"><${Menu} cls="kb" aria="Page actions" label="Actions" items=${[
+            { label: "Zen", icon: "zen", key: "zen", run: () => setPageZen(true) },
             upd && { label: op.changes ? "Hide what changed" : "Show what changed", run: act.changes },
             s && { label: "Note to its session", run: act.note },
             s && { label: "Open its session", run: () => go(keyOf(s)) },
@@ -5648,6 +5660,7 @@ function PagesView({ at, live, hide, bays, say, index }) {
         ${cur ? html`${header}<div class="pgbody2"><${PageBody} key=${ck} p=${p} at=${jump?.name === p.name ? jump : null} onSend=${onSend} say=${say} changes=${upd && op.changes} /></div>`
           : missing || empty}
       </section>
+      ${pageZen && html`<button class="kb pzenout" onClick=${() => setPageZen(false)} title="Leave zen (z)">Leave zen</button>`}
     </div>`;
 }
 
