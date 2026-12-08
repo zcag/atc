@@ -435,7 +435,7 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
   .lim .say { grid-column: 2 / 4; margin-top: 2px; }
   .ubody .sec.l5, .ubody .sec.l7, .ubody .sec.l4, .ubody .sec.l8 { grid-column: span 12; }
 }
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .scrpane .btn, .nsdlg .btn, .nsatt .kb, .pal .btn, .scrpane .seg button, .nsseg button, .nsin, .nseng select, .filt { height: var(--hit); }
   .scrpane .hd .l1 .r .btn { height: 36px; }
 
@@ -562,7 +562,7 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
   .agbody .said { grid-template-columns: minmax(0, 1fr); }
   .agbody .kv { grid-template-columns: 110px minmax(0, 1fr); }
 }
-@media (min-width: 900px) { .bk-it .meta2 { display: none; } }
+@media (min-width: 740px) { .bk-it .meta2 { display: none; } }
 .ubody td.c-sh, .ubody th.c-sh { width: 28%; }
 
 /* resources */
@@ -679,7 +679,7 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
 .rinc .ri.open .what span { display: none; }
 .rinc .v { font-size: var(--fs-small); color: var(--dim); white-space: nowrap; }
 .rinc .incident { padding: var(--s1) var(--s1) var(--s4); }
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .evid li { grid-template-columns: 58px minmax(0, 1fr); }
   .evid .tx { grid-column: 1 / -1; }
   .rinc .rirow { grid-template-columns: minmax(0, 1fr) auto; min-height: var(--hit); }

@@ -338,7 +338,7 @@ figcaption b { color: var(--ink); }
 .cols > * { margin: 0; min-width: 0; }
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3) var(--s6); align-items: start; }
 .narrow-only { display: none !important; }
-@media (min-width: 900px) {
+@media (min-width: 740px) {
   .cols { grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr)); }
   .cols:has(> aside) { grid-template-columns: minmax(0, 1fr) minmax(220px, 300px); gap: var(--s6); }
   .cols:has(> aside) > * { grid-row: 1; grid-column: 1; }
@@ -397,7 +397,7 @@ figcaption b { color: var(--ink); }
 .gone { opacity: 0; transition: opacity var(--t); }
 
 /* ---------- phone: one column, 44px targets ---------- */
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   :root { --btn-h: 44px; }
   :where(body > main, .pg, .page), :is(.pg, .page).wide { padding: max(var(--s4), env(safe-area-inset-top)) var(--s4) var(--s7); }
   .head h1 { font-size: var(--fs-h); }

@@ -7,7 +7,7 @@ A `CLAUDE.local.md` next to this file, when there is one, holds how a particular
 `android/` is a thin native shell around the same page (`web/`), so every web change ships to the
 phone too. A web change is not done until it works there:
 
-- **Phone width.** Check the layout under 900px (the `@media (max-width: 899px)` rules): the header
+- **Phone width.** Check the layout under 740px (the `@media (max-width: 739px)` rules): the header
   wraps, `.wide` items hide, the list and the session are separate screens. Screenshot it at ~400px
   wide, light and dark, not just desktop.
 - **Inside the app.** `APP` (`window.AtcApp`) is set there, and some paths branch on it: links go

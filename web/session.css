@@ -7,7 +7,9 @@
 .statep .meter { display: inline-block; width: 44px; height: 4px; border-radius: 2px; background: var(--line); position: relative; vertical-align: 2px; flex: none; overflow: hidden; }
 .statep .meter i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--dim); }
 
-.hd { position: relative; z-index: 3; flex: none; padding: 0 var(--s3) 0 var(--s4); border-bottom: 1px solid var(--line); background: var(--strip); min-width: 0; font-size: var(--fs-ui); }
+.hd { position: relative; z-index: 3; flex: none; padding: 0 var(--s3) 0 var(--s4); border-bottom: 1px solid var(--line); background: var(--strip); min-width: 0; font-size: var(--fs-ui); container: hd / inline-size; }
+@container hd (max-width: 600px) { .hd .usechip > :not(:first-child) { display: none; } }
+@container hd (max-width: 440px) { .hd .r .lbl { display: none; } }
 .hd .l1 { display: flex; align-items: center; gap: var(--s2); height: 43px; min-width: 0; }
 .hd h1 { margin: 0; font-size: var(--fs-title); font-weight: 680; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: min(160px, 30%); flex: 0 1 auto; }
 .hd .rn { flex: 1; min-width: 0; height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r1); box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--strip); font-size: var(--fs-title); font-weight: 680; }
@@ -66,7 +68,7 @@
 .viewer .vmeta { flex: none; display: flex; gap: var(--s3); justify-content: space-between; padding: 4px var(--s4); border-bottom: 1px solid var(--line); font-size: var(--fs-small); color: var(--faint); }
 .viewer .vmeta .vk { white-space: nowrap; }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .hd { padding: 0 var(--s1); }
   .hd .l1 { height: 48px; }
   .hd .back { display: inline-flex; height: 44px; }
@@ -82,4 +84,4 @@
 .hd .pgbtn.on { color: var(--ink); background: var(--strip-hi); }
 
 .hd .shmark { font-family: var(--mono); font-weight: 680; color: var(--dim); }
-@media (min-width: 900px) { .hd .shmore { display: none; } }
+@media (min-width: 740px) { .hd .shmore { display: none; } }

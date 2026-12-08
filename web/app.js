@@ -257,7 +257,7 @@ const HOLD = "#/hold";
 let HOLD_FROM = null;
 window.leaveHold = () => { if (location.hash !== HOLD) return; HOLD_FROM ? history.back() : location.replace("#/"); };
 const CALLDOCK = { open: true, set(v) { CALLDOCK.open = v; dispatchEvent(new Event("atc-calldock")); } };
-const BP = { phone: "(max-width: 899px)", desk: "(min-width: 900px)" };
+const BP = { phone: "(max-width: 739px)", desk: "(min-width: 740px)" };
 const isPhone = () => matchMedia(BP.phone).matches;
 const returnToCall = () => (isPhone() ? (location.hash = CALL) : CALLDOCK.set(true));
 const callAssistant = () => {
@@ -1486,7 +1486,7 @@ function BoardView({ live, hist, more, only, sel, cursor, say, index }) {
           <span class="bcs">${counts.map(([k, c, w]) => html`<span class="bc ${c}">${n(k)} ${w}</span>`)}</span>
           <span class="r"><button class="btn quiet" onClick=${() => PALETTE_OPEN()} aria-keyshortcuts=${ariaKeys("palette")} title=${tip("palette", "Search and commands")}>${ICON.search}<span class="wide">Search</span></button>
             <${BayMore} only=${only} live=${live} say=${say} /><${BoardToggles} only=${only} />
-            <button class="btn primary" onClick=${() => NEW_SESSION()} aria-keyshortcuts=${ariaKeys("new")} title=${tip("new")}>${ICON.plus}New session</button></span>
+            <button class="btn primary" onClick=${() => NEW_SESSION()} aria-label="New session" aria-keyshortcuts=${ariaKeys("new")} title=${tip("new")}>${ICON.plus}<span class="wide">New session</span></button></span>
         </div>
         <div class="bcols" aria-hidden="true"><span></span><span>Session</span><span>Status</span><span>Since</span></div>
         ${busy.map(([k, title]) => html`<section class="bgrp ${k}">
@@ -2787,7 +2787,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
             ${use?.total > 0 && html`<span class="v">${usd(use.cost)}</span>`}${use?.total > 0 && wk(use.cost) && html`<span class="pc">${wk(use.cost).replace(/ wk$/, "")}</span>`}</button>`}
           ${!phoneNow && s.load && html`<button class="usechip ${hotLoad(s.load) ? "hotload" : ""}" title="This session's processes, in State" onClick=${() => showStateSection(".sres")}><span class="pc">${shortLoad(s.load)}</span></button>`}
           ${!phoneNow && shown.length > 0 && html`<${PagesButton} list=${shown} open=${openPage} on=${mode === "page"} />`}
-          ${!phoneNow && hasTerm && html`<button class="btn quiet ${mode === "term" ? "on" : ""}" aria-pressed=${mode === "term"} aria-keyshortcuts="\`" title=${tip("term", "Terminal")} onClick=${() => choose(mode === "term" ? "chat" : "term")}>${ICON.term}Terminal</button>`}
+          ${!phoneNow && hasTerm && html`<button class="btn quiet ${mode === "term" ? "on" : ""}" aria-pressed=${mode === "term"} aria-keyshortcuts="\`" aria-label="Terminal" title=${tip("term", "Terminal")} onClick=${() => choose(mode === "term" ? "chat" : "term")}>${ICON.term}<span class="lbl">Terminal</span></button>`}
           ${!phoneNow && panes && back === backHome && !panes.rail && html`<${PaneToggle} id="rail" run=${() => togglePane("rail")} icon="rail" label="The bay's sessions beside the transcript" />`}
           ${!phoneNow && panes && html`<${PaneToggle} id="state" on=${panes.state} run=${openState} icon="side" label="State: summary, outputs and facts" />`}
           <div class="more"><${Menu} cls="btn quiet icon" busy=${busy} aria="Session menu" title=${tip("menu", "More")} width=${260}
@@ -4683,7 +4683,7 @@ function UsagePage({ limits: mine, live, down, onOpen }) {
   const sortBy = (k) => set({ sort: k, dir: v.sort === k ? -v.dir : ["title", "bay", "model", "last"].includes(k) ? 1 : -1 });
   const sumShown = (k) => matched.reduce((a, r) => a + (r[k] || 0), 0);
   const maxRow = Math.max(0.01, ...matched.map((r) => r.cost));
-  const pickThenShow = (p) => { pickSel(p); if (innerWidth < 900) requestAnimationFrame(() => sessionsRef.current?.scrollIntoView({ block: "start" })); };
+  const pickThenShow = (p) => { pickSel(p); if (isPhone()) requestAnimationFrame(() => sessionsRef.current?.scrollIntoView({ block: "start" })); };
   const pickBucket = (d) => { pickSel({ bucket: d }); if (d && innerWidth < 900) requestAnimationFrame(() => sessionsRef.current?.scrollIntoView({ block: "nearest" })); };
   const sliceName = chips.length ? chips.map((c) => c[1]).join(", ") : rangeDef[2];
   const empty = rep && !rep.failed && !sessions.length;

@@ -149,7 +149,7 @@ body.docked .app { margin-right: 380px; }
 
 /* the side key's screen: status tiles, tabs, the list, then the dark call band with Call raised out of it */
 .hold { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); background: var(--strip); color: var(--ink); font-size: var(--fs-ui); }
-@media (min-width: 900px) { .hold { max-width: 460px; margin-inline: auto; box-shadow: 0 0 0 100vmax var(--board); } }
+@media (min-width: 740px) { .hold { max-width: 460px; margin-inline: auto; box-shadow: 0 0 0 100vmax var(--board); } }
 :where(.hold) button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 .htiles { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--board); border-bottom: 1px solid var(--line-strong); }
@@ -217,7 +217,7 @@ body.docked .app { margin-right: 380px; }
 /* the phone pill: a row above the tab bar while on a call anywhere but the call screen */
 .callpill { display: none; }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .app.assisting { grid-template-rows: auto minmax(0, 1fr) calc(var(--tabbar-h) + env(safe-area-inset-bottom)); }
   .shell.assistv { grid-template-columns: minmax(0, 1fr); }
   .assistv .box .apr { display: none; }

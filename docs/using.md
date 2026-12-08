@@ -8,7 +8,7 @@
 - Sessions are grouped by what they need: **needs you** (waiting for a permission or an answer),
   **your turn** (finished, waiting for your next message), **working**, and **stopped**.
 - Open one to get its terminal. Close the tab whenever you like; the session keeps going.
-- **On a phone** (under 900px wide) the same pieces show one at a time. Home is the session list,
+- **On a phone** (under 740px wide; an iPad in portrait already gets the wide layout) the same pieces show one at a time. Home is the session list,
   with a search box and a chip per bay, and a question or a permission request can be answered from
   its row. A session has one header (back, which shows a dot while another session needs you, and
   the ••• menu) and tabs for **Chat**, **Terminal**, **Page** and **State**; the bar at the bottom

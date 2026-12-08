@@ -73,7 +73,7 @@
 .pgitem .tx b, .pgitem .tx small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pgitem .tx small { color: var(--faint); font-size: var(--fs-small); }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .pgv, .pgv.noindex { grid-template-columns: minmax(0, 1fr); }
   .pgv .pgidx { display: flex; border-right: 0; background: var(--strip); }
   .pgv .pgread, .pgv.full .pgidx { display: none; }
@@ -105,7 +105,7 @@
 .pggal .none, .pggal .gmore { margin: var(--s3) 0 0; color: var(--faint); font-size: var(--fs-small); }
 .pggal .gunp summary { cursor: pointer; padding-bottom: 6px; margin-bottom: var(--s3); border-bottom: 1px solid var(--hair); color: var(--faint); font-size: var(--fs-small); }
 .pggal .gunp summary b { color: var(--dim); }
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .pggal-in { padding: var(--s3) var(--s4) 32px; }
   .pggal .cards.big { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pggal .gh .r .btn { height: 44px; }

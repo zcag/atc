@@ -93,7 +93,7 @@
 .setpage .capintro { margin: 0 0 var(--s3); max-width: 62ch; font-size: var(--fs-ui); line-height: var(--lh-ui); color: var(--dim); }
 .setup .pgbody { overflow-y: auto; }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .setpage .btn { height: var(--hit); padding: 0 var(--s4); }
   .setpage .caphd { min-height: var(--hit); }
   .setpage .capfield input, .setpage .capfield select { height: var(--hit); font-size: 16px; }

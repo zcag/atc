@@ -92,7 +92,7 @@
 .pactions .danger { margin-left: auto; color: var(--fail); }
 .pactions a.btn { text-decoration: none; color: var(--ink); }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .setshell.list .setmain, .setshell.page .setnav { display: none; }
   .settings .setmain > .phd .back { display: inline-flex; width: var(--hit); height: var(--hit); margin-left: calc(-1 * var(--s3)); }
   .settings .setmain > .phd .where { display: none; }

@@ -103,7 +103,7 @@ body.zen .tx [data-said]:not([data-stop]) .prose { font-family: var(--rf); font-
 body.zen .tx [data-said]:not([data-stop]) .prose > :last-child { margin-bottom: 0.9em; }
 body.zen .tx [data-said][data-stop] { margin-top: var(--s4); }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .pzen { display: none; }
   .pzenout { height: 44px; opacity: 0.85; }
   body.zen .tx .prose pre { border-radius: 0; }

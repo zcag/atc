@@ -222,7 +222,7 @@ body.zen .tx-wrap .prose blockquote.callout.warn { box-shadow: inset 2px 0 0 var
 .tx-wrap .prose th { white-space: nowrap; }
 .tx-wrap .prose tbody tr:hover { background: var(--strip-hi); }
 @media (hover: none) { .tx-wrap .prose .tbl .copy { position: static; display: block; margin: var(--s1) 0 0 auto; opacity: 0.8; } }
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .tx-wrap .prose table { width: auto; min-width: 100%; }
   .tx-wrap .prose td.long { min-width: 30ch; max-width: 46ch; }
   .tx-wrap .prose :is(td, th):first-child { position: sticky; left: 0; background: var(--strip); box-shadow: 1px 0 0 var(--hair); padding-left: 0; }
@@ -291,7 +291,7 @@ body.zen .tx .lead .prose.ptxt { font-family: var(--sans); font-variation-settin
 .commitv .clist code { flex: none; color: var(--dim); }
 .commitv .clist .l { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .commitv .clist .w { flex: none; color: var(--faint); font-size: var(--fs-small); }
-@media (max-width: 899px) { .commitv .clist .w { display: none; } }
+@media (max-width: 739px) { .commitv .clist .w { display: none; } }
 
 /* a file opened from a reference */
 .fcode { --fl: 1.55em; display: flex; width: max-content; min-width: 100%; font: var(--fs-small)/var(--fl) var(--mono); padding: var(--s2) 0 60px; }
@@ -609,7 +609,7 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 @media (prefers-reduced-motion: reduce) { .bgstrip .bgdots i.run, .bgstrip .bgi-m .pulse { animation: none; } }
 
 /* phone: 17px reading, no keys, 44px targets, the composer above the tab bar */
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   .tx:focus-visible { box-shadow: none; }
   .ask.compact kbd { display: none; }
   .ask.compact .acts { flex-direction: column; }
@@ -843,7 +843,7 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .tx .task .tout summary { cursor: pointer; margin-top: 4px; color: var(--ink); font-size: var(--fs-ui); }
 .tx .task .tout .prose { margin-top: var(--s2); padding: var(--s2) var(--s3); background: var(--strip); border-radius: var(--r2); }
 
-@media (max-width: 899px) {
+@media (max-width: 739px) {
   :is(.tx .ask, .ask.rows) .opts { display: flex; flex-direction: column; gap: var(--s2); border-top: 0; }
   :is(.tx .ask, .ask.rows) .opt:not(.type) { grid-template-columns: minmax(0, 1fr); min-height: 48px; padding: 10px var(--s3); border: 0; border-radius: var(--r2); box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--strip); }
   :is(.tx .ask, .ask.rows) .opt:not(.type) kbd { display: none; }
