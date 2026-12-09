@@ -23,7 +23,7 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownl
         view.backgroundColor = UIColor(named: "Board")
         bridge.shell = self
         NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.web?.pageZoom = Prefs.zoom }
+            MainActor.assumeIsolated { self?.rescale() }
         }
         if let server = Prefs.server { browse(server + (pending ?? "/")) } else { setup() }
         pending = nil
@@ -39,6 +39,24 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownl
     @objc func larger() { Prefs.zoom = ((Prefs.zoom + 0.05) * 100).rounded() / 100 }
     @objc func smaller() { Prefs.zoom = ((Prefs.zoom - 0.05) * 100).rounded() / 100 }
     @objc func actualSize() { Prefs.zoom = 1 }
+
+    private static func scale(_ z: Double) -> String {
+        """
+        (() => { const z = '\(z)';
+        document.querySelector('meta[name=viewport]')?.setAttribute('content', `width=device-width, initial-scale=${z}, minimum-scale=${z}, maximum-scale=${z}, viewport-fit=cover, interactive-widget=resizes-content`) })()
+        """
+    }
+
+    private func scripts(on c: WKUserContentController) {
+        if let origin { bridge.install(on: c, origin: origin) }
+        c.addUserScript(WKUserScript(source: Shell.scale(Prefs.zoom), injectionTime: .atDocumentEnd, forMainFrameOnly: true))
+    }
+
+    private func rescale() {
+        guard let web else { return }
+        scripts(on: web.configuration.userContentController)
+        js(Shell.scale(Prefs.zoom))
+    }
 
     @objc func reload() { web?.reload() }
 
@@ -106,14 +124,13 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownl
         config.allowsInlineMediaPlayback = true
         config.mediaTypesRequiringUserActionForPlayback = []
         config.applicationNameForUserAgent = "AtcAppIOS/\(Bundle.main.infoDictionary?["CFBundleVersion"] ?? "0")"
-        if let origin { bridge.install(on: config.userContentController, origin: origin) }
+        scripts(on: config.userContentController)
         let w = WKWebView(frame: view.bounds, configuration: config)
         w.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         w.isOpaque = false
         w.backgroundColor = view.backgroundColor
         w.scrollView.contentInsetAdjustmentBehavior = .never
         w.scrollView.bounces = false
-        w.pageZoom = Prefs.zoom
         w.isInspectable = true
         w.navigationDelegate = self
         w.uiDelegate = self
