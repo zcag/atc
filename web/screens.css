@@ -355,7 +355,8 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
 .bk-it .ag { text-align: right; font-family: var(--mono); font-size: var(--fs-small); color: var(--faint); }
 .bk-it .ag .wt { margin-left: 4px; padding: 0 3px; box-shadow: inset 0 0 0 1px var(--line-strong); }
 .bk-it .acts { display: flex; justify-content: flex-end; gap: 4px; visibility: hidden; }
-.bk-it.sel .acts, .bk-it:hover .acts, .bk-it:focus-within .acts { visibility: visible; }
+.bk-it.sel .acts, .bk-it:focus-within .acts { visibility: visible; }
+@media (hover: hover) { .bk-it:hover .acts { visibility: visible; } }
 .bk-it.done .ti > b { color: var(--faint); font-weight: 450; text-decoration: line-through; }
 .bk-it.suggested .ti > b { color: var(--dim); }
 .bk-edit { display: grid; gap: var(--s2); padding: 2px 0; }

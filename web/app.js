@@ -2647,7 +2647,8 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
   const [at, setAt] = useState(() => atOf(routePage()));
   const [split, setSplitRaw] = useState(() => { const v = AUTO_SPLIT || !!agentPage || stored(PAGE_SPLIT, true); AUTO_SPLIT = false; return v; });
   const setSplit = (v) => { setSplitRaw(v); store(PAGE_SPLIT, v); };
-  const wideNow = useWide();
+  const body = useRef();
+  const wideNow = useRoomy(body, 760);
   const sideBySide = mode === "page" && split && wideNow && shown.length > 0;
   const onPage = mode === "page" && shown.length > 0;
   const [pageZen, setPageZen] = usePageZen(onPage, ".ppane iframe:not(.next)");
@@ -2807,7 +2808,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
       </nav>`}
     </header>
     <div class="sbody ${panes?.state && !phoneNow ? "withstate" : ""}">
-    <div class="smain">
+    <div class="smain" ref=${body}>
     ${mode !== "chat" && !sideBySide && !pageZen && s.asks?.length > 0 && html`<div class="askstrip"><${Ask} compact s=${s} a=${s.asks[0]} say=${say} /></div>`}
     ${mode !== "chat" && mode !== "state" && mode !== "term" && !sideBySide && !pageZen && html`<${SummaryBar} s=${s} say=${say} onFull=${() => setMode("chat")} />`}
     ${viewing && html`<${OutView} s=${s} v=${view} set=${setView} say=${say} inline />`}
@@ -2835,32 +2836,36 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
 }
 
 const PAGE_SPLIT = "atc.pages.split", CHAT_W = "atc.pages.chatw";
-function useDragWidth(key, def, range) {
+function useDragWidth(key, def, range, label) {
   const [w, setW] = useState(() => stored(key, def));
   const [on, setOn] = useState(false);
+  const last = useRef(0);
   const drag = (e) => {
     e.preventDefault();
+    if (e.timeStamp - last.current < 350) { last.current = 0; return reset(); }
+    last.current = e.timeStamp;
     const box = e.currentTarget.parentElement.getBoundingClientRect(), [min, max] = range(box);
     const move = (ev) => setW(Math.round(Math.max(min, Math.min(max, ev.clientX - box.left))));
-    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); document.body.classList.remove("resizing"); setOn(false); setW((v) => (store(key, v), v)); };
+    const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); document.body.classList.remove("resizing"); setOn(false); setW((v) => (store(key, v), v)); };
     document.body.classList.add("resizing");
     setOn(true);
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
+    addEventListener("pointercancel", up);
   };
   const reset = () => { setW(def); store(key, def); };
-  return [w, html`<div class="grip ${on ? "on" : ""}" onPointerDown=${drag} onDblClick=${reset} title="Drag to resize, double-click to reset"></div>`];
+  return [w, html`<div class="grip ${on ? "on" : ""}" role="separator" aria-orientation="vertical" aria-label=${label} onPointerDown=${drag} title="Drag to resize, double-click to reset"></div>`];
 }
 
 function PageSplit({ children }) {
-  const [w, grip] = useDragWidth(CHAT_W, 400, (box) => [300, box.width * 0.6]);
+  const [w, grip] = useDragWidth(CHAT_W, 400, (box) => [300, box.width * 0.6], "Resize the transcript");
   const [chat, pane] = children;
   return html`<div class="pgsplit" style=${`--chat: ${w}px`}><div class="pgchat">${chat}</div>${grip}${pane}</div>`;
 }
 
 const SIDE_W = "atc.side.w";
 function SideGrip() {
-  const [w, grip] = useDragWidth(SIDE_W, 400, () => [280, Math.min(720, innerWidth / 2)]);
+  const [w, grip] = useDragWidth(SIDE_W, 400, () => [280, Math.min(720, innerWidth / 2)], "Resize the list");
   useLayoutEffect(() => document.documentElement.style.setProperty("--side", `min(${w}px, 50vw)`), [w]);
   return grip;
 }
@@ -5407,7 +5412,7 @@ function PagePane({ s, list, cur, at, pick, split, setSplit, onClose, onZen, say
 function PagesButton({ list, open, on }) {
   useSeenTick();
   const top = list[0], fresh = list.some(pageFresh);
-  const face = html`${ICON.page}${list.length === 1 ? "Page" : "Pages"}${list.length > 1 && html`<span class="n">${list.length}</span>`}${fresh && html`<i class="pgdot" aria-label="new"></i>`}`;
+  const face = html`${ICON.page}<span class="lbl">${list.length === 1 ? "Page" : "Pages"}</span>${list.length > 1 && html`<span class="n">${list.length}</span>`}${fresh && html`<i class="pgdot" aria-label="new"></i>`}`;
   if (list.length === 1) return html`<button class="btn quiet pgbtn ${on ? "on" : ""}" aria-pressed=${on} aria-keyshortcuts="]" title=${tip("page", `${pageTitle(top)}, ${pageInfo(top)}`)} onClick=${() => open(top.name)}>${face}</button>`;
   return html`<${Menu} cls=${`btn quiet pgbtn ${on ? "on" : ""}`} aria="Pages" title=${tip("page", "Its pages")} width="min(320px, calc(100vw - 24px))" label=${face}
     items=${list.map((p) => ({ cls: "pgitem", title: tilde(p.path), run: () => open(p.name),
@@ -8394,6 +8399,19 @@ function ReadingPanel({ prefs }) {
 }
 
 const ZenLook = ({ prefs }) => html`<div class="pop zenlook"><${ReadingPanel} prefs=${prefs} /></div>`;
+
+function useRoomy(ref, min) {
+  const [w, setW] = useState(innerWidth);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setW(el.getBoundingClientRect().width);
+    const ro = new ResizeObserver(([e]) => setW(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  return w >= min;
+}
 
 function useWide(q = BP.desk) {
   const [wide, setWide] = useState(() => matchMedia(q).matches);

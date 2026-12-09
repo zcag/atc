@@ -55,6 +55,16 @@ TEST_RUNNER_ATC_PAIR="$(atc pair --json | jq -r .payload)" \
   xcodebuild -project ios/Atc.xcodeproj -scheme Atc -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' test
 ```
 
+`TouchTests` drives the page by touch against an atc without sign-in, such as the demo (`test/demo/run.sh`, on Linux;
+forward its port to the Mac): a sideways swipe never pans the page, one tap opens a session, the list's edge drags
+and a double tap puts it back, a long press opens a row's menu.
+
+```sh
+TEST_RUNNER_ATC_SERVER=http://127.0.0.1:7399 \
+  xcodebuild -project ios/Atc.xcodeproj -scheme Atc -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)' \
+  -only-testing:AtcUITests/TouchTests test
+```
+
 On the iPad Air 11-inch simulator (iOS 26.5): pairing, the page in both orientations clear of the status bar and
 the home indicator, and a permission push in the server's APNs shape. Not tried there: a real APNs delivery, the
 trust prompt, the actions, a call.

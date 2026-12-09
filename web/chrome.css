@@ -266,7 +266,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .msep { flex: none; margin: var(--s1) 0; border: 0; border-top: 1px solid var(--hair); }
 .mitem.pgitem { padding-block: 6px; }
 .mitem.pgitem .ic { display: none; }
-@media (max-width: 739px) {
+@media (max-width: 739px), (pointer: coarse) {
   .veil.mveil { z-index: 45; place-items: end stretch; padding: 0; }
   .msheet { display: flex; flex-direction: column; max-height: 80dvh; overflow-y: auto; padding: 6px var(--s2) max(var(--s3), env(safe-area-inset-bottom)); background: var(--strip); border-radius: var(--r3) var(--r3) 0 0; box-shadow: var(--pop); animation: sheet-up var(--t) var(--ease); }
   .msheet .grab { display: block; flex: none; width: 36px; height: 4px; margin: 2px auto var(--s2); border-radius: 2px; background: var(--line); }
