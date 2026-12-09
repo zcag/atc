@@ -2731,8 +2731,8 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
       const t = e.target;
       if (e.metaKey || e.ctrlKey || e.altKey || t.closest?.(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || document.querySelector(".veil, .pghome, .palone, .keys-ov")) return;
       if (e.key === "`" && hasTerm) { e.preventDefault(); choose(mode === "term" ? "chat" : "term"); }
-      else if (e.key === "\\") { e.preventDefault(); toggleSide(); }
-      else if (e.key === "]") { e.preventDefault(); openState(); }
+      else if (e.key === "]") { e.preventDefault(); toggleSide(); }
+      else if (e.key === "\\") { e.preventDefault(); openState(); }
       else if (e.key === "x") { e.preventDefault(); document.querySelector(".hd .more button")?.click(); }
       else if (e.key === "Delete" && !e.defaultPrevented && canDelete(s) && !document.querySelector("[role=menu]")) { e.preventDefault(); deleteLater(s, say, back); }
     };
