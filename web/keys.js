@@ -38,8 +38,8 @@ export const KEY_GROUPS = [
   ["Session", "", [
     ["write", "enter", "Write to it; on a stopped one, Resume"],
     ["term", "`", "Terminal, and back to the transcript"],
-    ["state", "\\", "State: the summary, its outputs and the facts"],
-    ["page", "]", "Its page beside the transcript"],
+    ["page", "\\", "Its pages and browser beside the transcript"],
+    ["state", "]", "State: the summary, its outputs and the facts"],
     ["menu", "x", "Session menu: park, stop, rename, delete"],
     ["session.delete", "delete", "Delete it (asks first); its conversation stays in history"],
     ["send", "enter", "In the composer: send; while it works, queue"],

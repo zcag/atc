@@ -2649,7 +2649,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
   const setSplit = (v) => { setSplitRaw(v); store(PAGE_SPLIT, v); };
   const body = useRef();
   const wideNow = useRoomy(body, 760);
-  const sideBySide = mode === "page" && split && wideNow && shown.length > 0;
+  const sideBySide = mode === "page" && split && wideNow;
   const onPage = mode === "page" && shown.length > 0;
   const [pageZen, setPageZen] = usePageZen(onPage, ".ppane iframe:not(.next)");
   const zen = onPage ? () => (!sideBySide || document.activeElement?.closest?.(".ppane") ? setPageZen(true) : TX_API?.zen()) : null;
@@ -2660,10 +2660,11 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
     if (name) m[s.sessionId] = name;
     store(SESSION_PAGE, Object.fromEntries(Object.entries(m).slice(-100)));
   };
-  const openPage = (ref) => { const [name] = splitRef(ref); setPg(name); setAt(atOf(ref)); setMode("page"); keep(name); history.replaceState(null, "", `${base()}/p/${encodeURIComponent(name)}`); };
+  const openPage = (ref) => { const [name] = splitRef(ref); setPg(name); setAt(atOf(ref)); setMode("page"); keep(name); history.replaceState(null, "", name ? `${base()}/p/${encodeURIComponent(name)}` : base()); };
   const leavePage = (m) => { setMode(m); keep(null); history.replaceState(null, "", base()); };
   useEffect(() => { if (kept || at) history.replaceState(null, "", `${base()}/p/${encodeURIComponent(pg)}`); }, []);
   const choose = (m) => { if (m === "page") return openPage(pg || shown[0]?.name); leavePage(m); };
+  const toggleSide = () => { if (mode === "page") return leavePage(paneFor(s)); if (wideNow) setSplit(true); openPage(pg || shown[0]?.name); };
   useEffect(() => { if (mode !== "chat" && !sideBySide) markLooked(s); }, [mode, sideBySide, s.updated]);
   useEffect(() => {
     const f = () => { const n = routePage(); if (n) openPage(n); };
@@ -2730,8 +2731,8 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
       const t = e.target;
       if (e.metaKey || e.ctrlKey || e.altKey || t.closest?.(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || document.querySelector(".veil, .pghome, .palone, .keys-ov")) return;
       if (e.key === "`" && hasTerm) { e.preventDefault(); choose(mode === "term" ? "chat" : "term"); }
-      else if (e.key === "\\") { e.preventDefault(); openState(); }
-      else if (e.key === "]" && shown.length) { e.preventDefault(); choose(mode === "page" ? paneFor(s) : "page"); }
+      else if (e.key === "\\") { e.preventDefault(); toggleSide(); }
+      else if (e.key === "]") { e.preventDefault(); openState(); }
       else if (e.key === "x") { e.preventDefault(); document.querySelector(".hd .more button")?.click(); }
       else if (e.key === "Delete" && !e.defaultPrevented && canDelete(s) && !document.querySelector("[role=menu]")) { e.preventDefault(); deleteLater(s, say, back); }
     };
@@ -2790,12 +2791,12 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
           ${!phoneNow && shown.length > 0 && html`<${PagesButton} list=${shown} open=${openPage} on=${mode === "page"} />`}
           ${!phoneNow && hasTerm && html`<button class="btn quiet ${mode === "term" ? "on" : ""}" aria-pressed=${mode === "term"} aria-keyshortcuts="\`" aria-label="Terminal" title=${tip("term", "Terminal")} onClick=${() => choose(mode === "term" ? "chat" : "term")}>${ICON.term}<span class="lbl">Terminal</span></button>`}
           ${!phoneNow && panes && back === backHome && !panes.rail && html`<${PaneToggle} id="rail" run=${() => togglePane("rail")} icon="rail" label="The bay's sessions beside the transcript" />`}
-          ${!phoneNow && panes && html`<${PaneToggle} id="state" on=${panes.state} run=${openState} icon="side" label="State: summary, outputs and facts" />`}
+          ${!phoneNow && html`<${PaneToggle} id="page" on=${mode === "page"} run=${toggleSide} icon="side" label="Its pages and browser beside the transcript" />`}
           <div class="more"><${Menu} cls="btn quiet icon" busy=${busy} aria="Session menu" title=${tip("menu", "More")} width=${260}
             items=${[
               ...(onPage && !sideBySide ? [{ label: "Zen", icon: "zen", key: "zen", run: () => setPageZen(true) }] : []),
               ...(chatMenu ? [{ label: "Zen", icon: "zen", key: "zen", run: () => TX_API?.zen() }, { label: "Find in the transcript", icon: "search", key: "find", run: () => TX_API?.find() }, { label: "Contents", icon: "list", key: "contents", run: () => TX_API?.contents() }, { label: "Outline, story or everything", icon: "doc", key: "level", run: () => TX_API?.level() }] : []),
-              "-", { icon: "phone", ...callSession(s, say) }, { label: "Files, commits and deploys", icon: "folder", run: () => showStateSection(".outs") },
+              "-", { icon: "phone", ...callSession(s, say) }, ...(!phoneNow && panes ? [{ label: panes.state ? "Hide State" : "State: summary and facts", icon: "side", key: "state", run: openState }] : []), { label: "Files, commits and deploys", icon: "folder", run: () => showStateSection(".outs") },
               { label: "Usage", icon: "chart", run: () => setShowUse(true) }, ...(s.agent ? [{ label: "Agent details", icon: "people", run: () => openAgent(s.agent, "details") }] : []),
               ...sessionActions(s, say, { rename: () => setRenaming(true), after: () => setBusy(false), leave: back, delKey: "session.delete" })]} /></div>
         </span>
@@ -2813,7 +2814,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
     ${mode !== "chat" && mode !== "state" && mode !== "term" && !sideBySide && !pageZen && html`<${SummaryBar} s=${s} say=${say} onFull=${() => setMode("chat")} />`}
     ${viewing && html`<${OutView} s=${s} v=${view} set=${setView} say=${say} inline />`}
     ${mode === "state" ? html`<div class="stab">${statePane}</div>`
-    : mode === "page" && shown.length > 0
+    : mode === "page"
       ? (() => {
           const pane = html`<${PagePane} s=${s} list=${shown} cur=${pg} at=${at} pick=${openPage} split=${sideBySide} setSplit=${wideNow ? setSplit : null} say=${say} onZen=${() => setPageZen(true)}
             onClose=${() => leavePage(paneFor(s))} />`;
@@ -5375,7 +5376,8 @@ function PagePane({ s, list, cur, at, pick, split, setSplit, onClose, onZen, say
     addEventListener("visibilitychange", f);
     return () => removeEventListener("visibilitychange", f);
   }, [p && pkey(p), p && pageAt(p)]);
-  if (!p) return html`<div class="ppane"><div class="fbody"><p class="empty">No pages in this session yet.</p></div></div>`;
+  if (!p) return html`<div class="ppane"><div class="pbar"><span class="pgone"><b>Pages</b></span>${onClose && html`<button class="btn quiet icon" aria-label="Close" title="Close" onClick=${onClose}>${ICON.x}</button>`}</div>
+    <div class="fbody"><p class="empty">Nothing here yet. Pages it shows and browser tabs it opens land here.</p></div></div>`;
   const full = () => APP ? (location.hash = aloneLink(ownerRef(p, s), p.name)) : openOut(`/${aloneLink(ownerRef(p, s), p.name)}`);
   const bay = bayOf(s) || (s.cwd && projectOf(s)) || null;
   return html`
@@ -5413,7 +5415,7 @@ function PagesButton({ list, open, on }) {
   useSeenTick();
   const top = list[0], fresh = list.some(pageFresh);
   const face = html`${ICON.page}<span class="lbl">${list.length === 1 ? "Page" : "Pages"}</span>${list.length > 1 && html`<span class="n">${list.length}</span>`}${fresh && html`<i class="pgdot" aria-label="new"></i>`}`;
-  if (list.length === 1) return html`<button class="btn quiet pgbtn ${on ? "on" : ""}" aria-pressed=${on} aria-keyshortcuts="]" title=${tip("page", `${pageTitle(top)}, ${pageInfo(top)}`)} onClick=${() => open(top.name)}>${face}</button>`;
+  if (list.length === 1) return html`<button class="btn quiet pgbtn ${on ? "on" : ""}" aria-pressed=${on} aria-keyshortcuts=${ariaKeys("page")} title=${tip("page", `${pageTitle(top)}, ${pageInfo(top)}`)} onClick=${() => open(top.name)}>${face}</button>`;
   return html`<${Menu} cls=${`btn quiet pgbtn ${on ? "on" : ""}`} aria="Pages" title=${tip("page", "Its pages")} width="min(320px, calc(100vw - 24px))" label=${face}
     items=${list.map((p) => ({ cls: "pgitem", title: tilde(p.path), run: () => open(p.name),
       label: html`<i class="pgdot ${pageFresh(p) ? "" : "off"}"></i><span class="tx"><b>${pageTitle(p)}</b><small>${pageInfo(p)}</small></span>` }))} />`;

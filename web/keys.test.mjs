@@ -12,8 +12,8 @@ test("groups are the six places a key works", () => {
 
 test("hints read from the table", () => {
   assert.equal(key("term"), "`");
-  assert.equal(key("state"), "\\");
-  assert.equal(key("page"), "]");
+  assert.equal(key("page"), "\\");
+  assert.equal(key("state"), "]");
   assert.equal(tip("write", "Resume"), "Resume (enter)");
   assert.equal(aria("hangup"), "Shift+E");
   assert.match(aria("palette"), /^\/ (Control|Meta)\+K$/);
