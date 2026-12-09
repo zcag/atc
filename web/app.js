@@ -2664,7 +2664,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
   const leavePage = (m) => { setMode(m); keep(null); history.replaceState(null, "", base()); };
   useEffect(() => { if (kept || at) history.replaceState(null, "", `${base()}/p/${encodeURIComponent(pg)}`); }, []);
   const choose = (m) => { if (m === "page") return openPage(pg || shown[0]?.name); leavePage(m); };
-  const toggleSide = () => { if (mode === "page") return leavePage(paneFor(s)); if (wideNow) setSplit(true); openPage(pg || shown[0]?.name); };
+  const toggleSide = () => { if (mode === "page") return leavePage(paneFor(s)); if (wideNow) setSplit(true); if (panes?.state) togglePane("state"); openPage(pg || shown[0]?.name); };
   useEffect(() => { if (mode !== "chat" && !sideBySide) markLooked(s); }, [mode, sideBySide, s.updated]);
   useEffect(() => {
     const f = () => { const n = routePage(); if (n) openPage(n); };
