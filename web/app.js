@@ -2979,7 +2979,7 @@ const menuList = (items) => {
 
 function MenuItems({ items, busy, onPick, sheet }) {
   return menuList(items).map((it) => it === "-" ? html`<hr class="msep" />` : html`
-    <button class="mitem ${it.danger ? "danger" : ""} ${it.on ? "on" : ""} ${it.cls || ""}" role="menuitem" title=${it.title} disabled=${busy} onClick=${() => onPick(it)}>
+    <button type="button" class="mitem ${it.danger ? "danger" : ""} ${it.on ? "on" : ""} ${it.cls || ""}" role="menuitem" title=${it.title} disabled=${busy} onClick=${() => onPick(it)}>
       <span class="ic" aria-hidden="true">${it.icon && ICON[it.icon]}</span><span class="lb">${it.label}</span>${!sheet && it.sub && html`<span class="sub">${it.sub}</span>`}${!sheet && it.key && keyFor(it.key) && html`<kbd aria-hidden="true">${keyFor(it.key)}</kbd>`}
     </button>`);
 }
@@ -3025,7 +3025,7 @@ function Menu({ busy, items, label = ICON.more, cls = "icon", aria = "More actio
   }, [open]);
   return html`
     <div class="mwrap">
-      <button class=${cls} aria-label=${aria} title=${title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}>${label}</button>
+      <button type="button" class=${cls} aria-label=${aria} title=${title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}>${label}</button>
       ${open && bottom && html`<${MenuSheet} aria=${aria} onClose=${close}><div ref=${box}><${MenuItems} items=${items} busy=${busy} onPick=${pick} sheet /></div><//>`}
       ${open && !bottom && html`
         <div ref=${box} class="menu" role="menu" aria-label=${aria} style="${left ? "left" : "right"}: 0; ${up ? "bottom" : "top"}: calc(100% + 6px); ${typeof width === "number" ? `min-width: min(${width}px, calc(100vw - 16px))` : `width: ${width}`}">
