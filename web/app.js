@@ -2796,7 +2796,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
             items=${[
               ...(onPage && !sideBySide ? [{ label: "Zen", icon: "zen", key: "zen", run: () => setPageZen(true) }] : []),
               ...(chatMenu ? [{ label: "Zen", icon: "zen", key: "zen", run: () => TX_API?.zen() }, { label: "Find in the transcript", icon: "search", key: "find", run: () => TX_API?.find() }, { label: "Contents", icon: "list", key: "contents", run: () => TX_API?.contents() }, { label: "Outline, story or everything", icon: "doc", key: "level", run: () => TX_API?.level() }] : []),
-              "-", { icon: "phone", ...callSession(s, say) }, ...(!phoneNow && panes ? [{ label: panes.state ? "Hide State" : "State: summary and facts", icon: "side", key: "state", run: openState }] : []), { label: "Files, commits and deploys", icon: "folder", run: () => showStateSection(".outs") },
+              "-", { icon: "phone", ...callSession(s, say) }, ...(!phoneNow && panes ? [{ label: panes.state ? "Hide State" : "State: summary and facts", icon: "info", key: "state", run: openState }] : []), { label: "Files, commits and deploys", icon: "folder", run: () => showStateSection(".outs") },
               { label: "Usage", icon: "chart", run: () => setShowUse(true) }, ...(s.agent ? [{ label: "Agent details", icon: "people", run: () => openAgent(s.agent, "details") }] : []),
               ...sessionActions(s, say, { rename: () => setRenaming(true), after: () => setBusy(false), leave: back, delKey: "session.delete" })]} /></div>
         </span>
