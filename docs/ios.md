@@ -21,6 +21,7 @@ wide layout, in portrait too.
   session. A ring from `atc call` opens the call. A push for the open app lands in Notification Center only, since
   the page shows the same thing.
 - **Calls** go through the page, as in a browser.
+- **Page size.** The page is drawn at 85% on an iPad (100% on an iPhone); Settings › atc › Page size changes it, and so do Cmd + and Cmd - (Cmd 0 for 100%) with a keyboard. Edge swipes and the page bouncing as a whole are off: the page has its own navigation and scrolling.
 
 Not on iOS: the digital assistant on the side key, the home-screen widget, sharing into atc, and the app updating
 itself (TestFlight does that).

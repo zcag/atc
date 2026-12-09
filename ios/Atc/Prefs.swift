@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Security
 
 /// What the app keeps between starts. The sign-in cookie lives in the Keychain, so notification actions can
@@ -27,6 +28,10 @@ enum Prefs {
     static var pushError: String? {
         get { d.string(forKey: "pushError") }
         set { d.set(newValue, forKey: "pushError") }
+    }
+    static var zoom: Double {
+        get { d.object(forKey: "zoom") as? Double ?? (UIDevice.current.userInterfaceIdiom == .pad ? 0.85 : 1) }
+        set { d.set(min(max(newValue, 0.5), 2), forKey: "zoom") }
     }
     static var cookie: String? {
         get { Keychain.get("cookie").flatMap { String(data: $0, encoding: .utf8) } }

@@ -22,13 +22,23 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownl
         super.viewDidLoad()
         view.backgroundColor = UIColor(named: "Board")
         bridge.shell = self
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.web?.pageZoom = Prefs.zoom }
+        }
         if let server = Prefs.server { browse(server + (pending ?? "/")) } else { setup() }
         pending = nil
     }
 
     override var keyCommands: [UIKeyCommand]? {
-        [UIKeyCommand(title: "Reload", action: #selector(reload), input: "r", modifierFlags: .command)]
+        [UIKeyCommand(title: "Reload", action: #selector(reload), input: "r", modifierFlags: .command),
+         UIKeyCommand(title: "Larger", action: #selector(larger), input: "=", modifierFlags: .command),
+         UIKeyCommand(title: "Smaller", action: #selector(smaller), input: "-", modifierFlags: .command),
+         UIKeyCommand(title: "Actual Size", action: #selector(actualSize), input: "0", modifierFlags: .command)]
     }
+
+    @objc func larger() { Prefs.zoom = ((Prefs.zoom + 0.05) * 100).rounded() / 100 }
+    @objc func smaller() { Prefs.zoom = ((Prefs.zoom - 0.05) * 100).rounded() / 100 }
+    @objc func actualSize() { Prefs.zoom = 1 }
 
     @objc func reload() { web?.reload() }
 
@@ -102,7 +112,8 @@ final class Shell: UIViewController, WKNavigationDelegate, WKUIDelegate, WKDownl
         w.isOpaque = false
         w.backgroundColor = view.backgroundColor
         w.scrollView.contentInsetAdjustmentBehavior = .never
-        w.allowsBackForwardNavigationGestures = true
+        w.scrollView.bounces = false
+        w.pageZoom = Prefs.zoom
         w.isInspectable = true
         w.navigationDelegate = self
         w.uiDelegate = self
