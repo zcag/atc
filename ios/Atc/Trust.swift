@@ -7,12 +7,12 @@ import Security
 enum Trust {
     static func host(_ server: String?) -> String? { server.flatMap { URL(string: $0)?.host?.lowercased() } }
 
-    /// Whether challenge's chain is trusted: by the system, or for server's host by anchor.
-    static func accepts(_ challenge: URLAuthenticationChallenge, server: String? = Prefs.server, anchor: Data? = Prefs.anchor) -> Bool {
+    /// Whether challenge's chain is trusted: by the system, or by anchor, for the server and the other hosts its authority signs.
+    static func accepts(_ challenge: URLAuthenticationChallenge, anchor: Data? = Prefs.anchor) -> Bool {
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               let trust = challenge.protectionSpace.serverTrust else { return false }
         if SecTrustEvaluateWithError(trust, nil) { return true }
-        guard challenge.protectionSpace.host.lowercased() == host(server), let anchor else { return false }
+        guard let anchor else { return false }
         return validates(trust, anchor)
     }
 
@@ -82,11 +82,10 @@ enum Api {
     }
 
     private final class Delegate: NSObject, URLSessionDelegate {
-        let server: String
         let anchor: Data?
-        init(server: String, anchor: Data?) { self.server = server; self.anchor = anchor }
+        init(anchor: Data?) { self.anchor = anchor }
         func urlSession(_ s: URLSession, didReceive c: URLAuthenticationChallenge) async -> (URLSession.AuthChallengeDisposition, URLCredential?) {
-            Trust.accepts(c, server: server, anchor: anchor) ? (.useCredential, URLCredential(trust: c.protectionSpace.serverTrust!)) : (.performDefaultHandling, nil)
+            Trust.accepts(c, anchor: anchor) ? (.useCredential, URLCredential(trust: c.protectionSpace.serverTrust!)) : (.performDefaultHandling, nil)
         }
     }
 
@@ -100,7 +99,7 @@ enum Api {
         r.setValue(server, forHTTPHeaderField: "Origin")
         r.setValue("application/json", forHTTPHeaderField: "Content-Type")
         r.httpBody = try JSONSerialization.data(withJSONObject: body)
-        let session = URLSession(configuration: .ephemeral, delegate: Delegate(server: server, anchor: anchor), delegateQueue: nil)
+        let session = URLSession(configuration: .ephemeral, delegate: Delegate(anchor: anchor), delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let (data, res) = try await session.data(for: r)
         let status = (res as? HTTPURLResponse)?.statusCode ?? 0
