@@ -37,7 +37,7 @@ make ios-testflight   # archive and upload to TestFlight
 
 Signing and the upload use an App Store Connect API key (App Manager): `~/.config/atc/ios/asc.env` (or
 `IOS_SECRETS=DIR`) sets `TEAM_ID`, `ASC_KEY_ID`, `ASC_ISSUER` and `ASC_KEY`, the path of the `.p8`. Change the
-bundle id in `ios/project.yml` (and `ATC_APNS_TOPIC`) to one your team owns.
+bundle id in `ios/project.yml` (and `ATC_APNS_TOPIC`) to one your team owns. Over ssh, where the login keychain stays locked, `asc.env` can also set `KEYCHAIN` and `KEYCHAIN_PASSWORD`: a keychain of its own holding the Apple Development and Apple Distribution identities, which `make ios` unlocks before building.
 
 The server needs an APNs key from the same team (Certificates, Identifiers & Profiles › Keys, Apple Push
 Notifications service) in atc's environment: `ATC_APNS_KEY` (the `.p8` file), `ATC_APNS_KEY_ID`,

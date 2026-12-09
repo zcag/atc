@@ -68,9 +68,10 @@ android-publish:
 # ASC_KEY_ID, ASC_ISSUER and ASC_KEY (the .p8 file).
 IOS_SECRETS ?= $(HOME)/.config/atc/ios
 IOS_AUTH = -allowProvisioningUpdates -authenticationKeyPath "$$ASC_KEY" -authenticationKeyID "$$ASC_KEY_ID" -authenticationKeyIssuerID "$$ASC_ISSUER"
+IOS_UNLOCK = { [ -z "$$KEYCHAIN" ] || security unlock-keychain -p "$$KEYCHAIN_PASSWORD" "$$KEYCHAIN"; }
 
 ios:
-	. $(IOS_SECRETS)/asc.env && cd ios && xcodegen -q && xcodebuild -quiet -project Atc.xcodeproj -scheme Atc $(IOS_AUTH) \
+	. $(IOS_SECRETS)/asc.env && $(IOS_UNLOCK) && cd ios && xcodegen -q && xcodebuild -quiet -project Atc.xcodeproj -scheme Atc $(IOS_AUTH) \
 		-configuration Release -destination generic/platform=iOS -archivePath build/Atc.xcarchive \
 		ATC_TEAM="$$TEAM_ID" ATC_BUILD=$$(git rev-list --count HEAD) archive
 
