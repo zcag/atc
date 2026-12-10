@@ -447,6 +447,13 @@ func TestOutputFileLinks(t *testing.T) {
 	if res, body := get(t, ts.URL+strings.Replace(link, "index.html", "css/a.css", 1), ""); res.StatusCode != 200 || body != "h1{}" {
 		t.Errorf("a file next to it should load untouched: %d %q", res.StatusCode, body)
 	}
+	os.WriteFile(filepath.Join(dir, "Sunu kasım.pdf"), []byte("%PDF"), 0o644)
+	if res, body := get(t, ts.URL+strings.Replace(link, "index.html", "Sunu%20kas%C4%B1m.pdf", 1)+"?download", ""); res.StatusCode != 200 || body != "%PDF" || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment; filename*=utf-8''Sunu%20kas%C4%B1m.pdf") {
+		t.Errorf("?download should send the file as an attachment under its own name: %d %q %q", res.StatusCode, body, res.Header.Get("Content-Disposition"))
+	}
+	if res, body := get(t, ts.URL+link+"?download", ""); body != "<h1>hi</h1>" || !strings.HasPrefix(res.Header.Get("Content-Disposition"), "attachment") {
+		t.Errorf("a downloaded page is the file as it is: %q", body)
+	}
 	withHelper := filepath.Join(dir, "helper.html")
 	os.WriteFile(withHelper, []byte(`<script src="/atc.js"></script>`), 0o644)
 	if _, body := get(t, ts.URL+s.fileURL("sid1", withHelper, time.Now().Add(time.Hour).Unix()), ""); body != `<script src="/atc.js"></script>` {

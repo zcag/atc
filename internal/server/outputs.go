@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/url"
 	"os"
@@ -183,6 +184,11 @@ func (s *Server) outputFile(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Security-Policy", "sandbox allow-scripts allow-forms allow-popups allow-modals allow-downloads")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Cache-Control", "private, no-cache")
+	if r.URL.Query().Has("download") {
+		w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": st.Name()}))
+		http.ServeContent(w, r, st.Name(), st.ModTime(), f)
+		return
+	}
 	if ext := strings.ToLower(filepath.Ext(path)); ext == ".html" || ext == ".htm" {
 		if b, err := io.ReadAll(f); err == nil && !bytes.Contains(b, []byte("/atc.js")) {
 			http.ServeContent(w, r, st.Name(), time.Time{}, bytes.NewReader(append(b, pageKeysScript...)))
