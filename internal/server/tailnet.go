@@ -114,23 +114,25 @@ type tailnetEntry struct {
 }
 
 func (t *tailnet) run(ctx context.Context, args ...string) ([]byte, error) {
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	return exec.CommandContext(ctx, t.bin, args...).Output()
 }
 
-func (t *tailnet) whois(ctx context.Context, ip string) (user, name string) {
+func (t *tailnet) whois(ctx context.Context, ip string) (user, name string, err error) {
 	out, err := t.run(ctx, "whois", "--json", ip)
 	if err != nil {
-		return "", ""
+		return "", "", err
 	}
 	var w struct {
 		UserProfile struct{ ID json.Number }
 		Node        struct{ Name string }
 	}
-	json.Unmarshal(out, &w)
+	if err := json.Unmarshal(out, &w); err != nil {
+		return "", "", err
+	}
 	name, _, _ = strings.Cut(w.Node.Name, ".")
-	return w.UserProfile.ID.String(), name
+	return w.UserProfile.ID.String(), name, nil
 }
 
 func (t *tailnet) name(ctx context.Context, ip string) string {
@@ -149,21 +151,30 @@ func (t *tailnet) mine(ctx context.Context, ip string) bool {
 	self := t.self
 	t.mu.Unlock()
 	if self == "" {
-		if out, err := t.run(ctx, "status", "--json"); err == nil {
-			var st struct{ Self struct{ UserID json.Number } }
-			json.Unmarshal(out, &st)
-			self = st.Self.UserID.String()
+		out, err := t.run(ctx, "status", "--json")
+		if err != nil {
+			log.Printf("tailnet: status: %v", err)
+			return false
+		}
+		var st struct{ Self struct{ UserID json.Number } }
+		json.Unmarshal(out, &st)
+		if self = st.Self.UserID.String(); self == "" {
+			return false
 		}
 	}
-	user, name := t.whois(ctx, ip)
-	ok := self != "" && user == self
+	user, name, err := t.whois(ctx, ip)
 	t.mu.Lock()
+	defer t.mu.Unlock()
 	t.self = self
+	if err != nil {
+		log.Printf("tailnet: whois %s: %v", ip, err)
+		return false
+	}
+	ok := user == self
 	if t.known == nil {
 		t.known = map[string]tailnetEntry{}
 	}
 	t.known[ip] = tailnetEntry{ok, name, time.Now()}
-	t.mu.Unlock()
 	return ok
 }
 
