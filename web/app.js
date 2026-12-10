@@ -841,9 +841,9 @@ function useHidden() {
 const hiddenTally = (runs, { names }) => {
   if (!names.length) return null;
   const l = (runs || []).filter((s) => hiddenAcct(s) && listed(s) && !away(s)), c = (st) => l.filter((s) => s.state === st).length;
-  return { names, needs: c("needs-you"), turn: c("your-turn"), work: c("working") };
+  return { names, needs: c("needs-you"), turn: c("your-turn"), work: c("working"), cut: l.filter(cutOff).length };
 };
-const hiddenWords = (h) => [`${h.names.join(", ")} hidden`, h.needs + h.turn && `${h.needs + h.turn} waiting on you`, h.work && `${h.work} working`].filter(Boolean).join(", ");
+const hiddenWords = (h) => [`${h.names.join(", ")} hidden`, h.needs + h.turn && `${h.needs + h.turn} waiting on you`, h.work && `${h.work} working`, h.cut && `${h.cut} stopped unexpectedly`].filter(Boolean).join(", ");
 const HiddenChip = ({ hid }) => hid && html`<span class="hidm"><span class="bay-sep" aria-hidden="true"></span><button class="bay hidacct ${hid.needs + hid.turn ? "nd" : ""}"
   aria-keyshortcuts=${ariaKeys("hide")} aria-label=${`${hiddenWords(hid)}. Show them`} title=${tip("hide", `${hiddenWords(hid)}: show them`)} onClick=${() => HIDE.set([])}>
   ${ICON.hide}<span class="n">${hid.names.join(", ")}</span>${bayCounts(hid)}</button></span>`;
@@ -886,7 +886,7 @@ function baysOf(live, keep) {
   } else if (fresh.length) order = [...order, ...fresh];
   const out = order.filter((n) => names.includes(n)).map((n) => {
     const t = tabs.find((x) => x.name === n), c = (st) => t.pips.filter((x) => x === st).length;
-    return { name: n, needs: c("needs-you"), turn: c("your-turn"), work: c("working"), parked: t.n > 0 && t.resting === t.n };
+    return { name: n, needs: c("needs-you"), turn: c("your-turn"), work: c("working"), cut: t.cut || 0, parked: t.n > 0 && t.resting === t.n && !t.cut };
   });
   return [...out.filter((b) => !b.parked), ...out.filter((b) => b.parked)];
 }
@@ -902,8 +902,8 @@ function goBay(name, live, session) {
   go(pick ? keyOf(pick) : null);
 }
 
-const bayCounts = (b) => (b.needs + b.turn > 0 || b.work > 0) && html`<span class="cts">${b.needs + b.turn > 0 && html`<i class="cn n">${b.needs + b.turn}</i>`}${b.work > 0 && html`<i class="cn w">${b.work}</i>`}</span>`;
-const bayWords = (b, i) => [`${b.name}, bay ${i + 1}${b.parked ? ", parked" : ""}`, [b.needs + b.turn && `${b.needs + b.turn} waiting on you`, b.work && `${b.work} working`].filter(Boolean).join(", ")].filter(Boolean).join(": ");
+const bayCounts = (b) => (b.needs + b.turn > 0 || b.work > 0 || b.cut > 0) && html`<span class="cts">${b.needs + b.turn > 0 && html`<i class="cn n">${b.needs + b.turn}</i>`}${b.work > 0 && html`<i class="cn w">${b.work}</i>`}${b.cut > 0 && html`<i class="cn f" title="Stopped unexpectedly">${b.cut}</i>`}</span>`;
+const bayWords = (b, i) => [`${b.name}, bay ${i + 1}${b.parked ? ", parked" : ""}`, [b.needs + b.turn && `${b.needs + b.turn} waiting on you`, b.work && `${b.work} working`, b.cut && `${b.cut} stopped unexpectedly`].filter(Boolean).join(", ")].filter(Boolean).join(": ");
 
 let PANES = { panes: {}, wide: true, toggle: () => {}, allBays: () => {} };
 const PaneToggle = ({ id, on, run, icon, label }) => html`<button class="btn quiet icon ptog" aria-pressed=${!!on} aria-keyshortcuts=${ariaKeys(id)} aria-label=${label} title=${tip(id, label)} onClick=${run}>${ICON[icon]}</button>`;
@@ -2505,22 +2505,24 @@ const RANK = { "needs-you": 0, "your-turn": 1, working: 2 };
 function projectTabs(live, keep) {
   const by = new Map();
   for (const x of live) {
-    if (x.state === "past" || x.state === "stopped" || homeless(x)) continue;
+    const cut = cutOff(x);
+    if (((x.state === "past" || x.state === "stopped") && !cut) || homeless(x)) continue;
     const n = projectOf(x);
-    if (!by.has(n)) by.set(n, { name: n, pips: [], own: false, n: 0, resting: 0 });
+    if (!by.has(n)) by.set(n, { name: n, pips: [], own: false, n: 0, resting: 0, cut: 0 });
     const t = by.get(n);
-    t.own ||= !x.agent;
+    t.own ||= !x.agent || cut;
+    if (cut) { t.cut++; continue; }
     t.n++;
     if (away(x)) t.resting++;
     if (!away(x) && RANK[x.state] !== undefined) t.pips.push(x.state);
   }
   const tabs = [...by.values()].filter((t) => t.own || t.name === keep);
-  if (keep && !by.has(keep)) tabs.push({ name: keep, pips: [] });
+  if (keep && !by.has(keep)) tabs.push({ name: keep, pips: [], cut: 0 });
   for (const t of tabs) {
     t.pips.sort((a, b) => RANK[a] - RANK[b]);
     t.summary = Object.entries(t.pips.reduce((c, st) => ({ ...c, [st]: (c[st] || 0) + 1 }), {})).map(([st, n]) => `${n} ${WORD[st]}`).join(", ");
   }
-  const key = (t) => (t.pips.length ? RANK[t.pips[0]] : 9);
+  const key = (t) => (t.pips.length ? RANK[t.pips[0]] : t.cut ? 3 : 9);
   return tabs.sort((a, b) => key(a) - key(b) || b.pips.length - a.pips.length || a.name.localeCompare(b.name));
 }
 
