@@ -575,6 +575,17 @@ func checkPersons(_ context.Context, env Env) Result {
 	return Result{OK, fmt.Sprintf("%d characters and the orb, %d rooms.", len(index.Personas), pictures)}
 }
 
+func checkPushReviver(_ context.Context, env Env) Result {
+	cmd := env.Get("ATC_PUSH_REVIVER")
+	if cmd == "" {
+		return Result{Missing, "Not set: atc tells you when a phone stops hearing pushes, but doesn't restart its push app."}
+	}
+	if _, err := exec.LookPath(cmd); err != nil {
+		return Result{Broken, cmd + " can't be run: " + inWords(err)}
+	}
+	return Result{OK, cmd + " restarts a phone's push app when it stops hearing them."}
+}
+
 func checkApp(_ context.Context, env Env) Result {
 	dir := env.Get("ATC_APP_DIR")
 	b, err := os.ReadFile(filepath.Join(expandHome(cmp.Or(dir, "~/.local/share/atc/app")), "version.json"))

@@ -67,6 +67,14 @@ offline, or the distributor lost its connection to the server), atc says so on W
 WhatsApp, and in Settings and `atc doctor` under Phone notifications; and again once pushes get
 through. An app from before this has never confirmed one, so atc doesn't watch it.
 
+A distributor can also stay running with its connection silently gone. With `ATC_PUSH_REVIVER` set to a
+command of yours, atc doesn't stop at telling you: when a phone has heard nothing for 10 minutes it runs
+that command with the phone's name (its model, as the app registered it), at most once per 30 minutes per
+phone. The command restarts the distributor however it can reach the phone (over adb, say) and exits
+non-zero when it can't. A distributor that reconnects gets the pushes it missed, so atc then tells you in
+one line that it restarted it and pushes get through again, or, 10 minutes on with nothing heard, that
+the restart didn't help. When the command fails you get the message above, with its reason.
+
 ## Share to atc
 
 Share a link, text, screenshot or file from any app and choose atc. It opens a screen to say what

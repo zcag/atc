@@ -173,6 +173,13 @@ func All() []Cap {
 			Fix:    Fix{Text: "Install the app and a UnifiedPush distributor such as ntfy on the phone, then open the app once so it registers. The iOS app needs an APNs key from the Apple developer account.", Guide: "android"},
 		},
 		{
+			ID: "push-revive", Title: "Restart a phone's push app", Group: Phone, Optional: true, Why: "When a phone has heard no push for 10 minutes, atc runs your command with the phone's name to restart its push app (at most once per 30 minutes), then tells you whether pushes got through again.",
+			Needs:  []string{"push"},
+			Fields: []Field{{Key: "ATC_PUSH_REVIVER", Label: "Command that restarts a phone's push app, given its name", Hint: "~/.local/bin/push-revive"}},
+			Check:  checkPushReviver,
+			Fix:    Fix{Text: "A command of yours that reaches the phone (adb, for one) and restarts its push distributor, exiting non-zero when it can't. Without it atc only tells you.", Guide: "android#notifications"},
+		},
+		{
 			ID: "app", Title: "Android app", Group: Phone, Optional: true, Why: "The folder atc serves the app and its updates from.",
 			Fields: []Field{{Key: "ATC_APP_DIR", Label: "App folder", Hint: "~/.local/share/atc/app"}},
 			Check:  checkApp,

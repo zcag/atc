@@ -60,10 +60,10 @@ type Pusher struct {
 }
 
 // Deaf is a device that has not confirmed a push for a while: Since is the last one it confirmed,
-// or when the first unconfirmed one was sent.
+// or when the first unconfirmed one was sent, and Unheard when that first unconfirmed one was sent.
 type Deaf struct {
 	Name, Endpoint string
-	Since          time.Time
+	Since, Unheard time.Time
 }
 
 func Open(path string) (*Pusher, error) {
@@ -130,7 +130,7 @@ func (p *Pusher) Deaf(after time.Duration) []Deaf {
 		if since.IsZero() {
 			since = sent
 		}
-		out = append(out, Deaf{Name: cmp.Or(d.Name, "a phone"), Endpoint: d.Endpoint, Since: since})
+		out = append(out, Deaf{Name: cmp.Or(d.Name, "a phone"), Endpoint: d.Endpoint, Since: since, Unheard: sent})
 	}
 	return out
 }
