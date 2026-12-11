@@ -20,6 +20,7 @@ import (
 const (
 	every = 10 * time.Second
 	step  = 512 << 20
+	busy  = 40
 )
 
 func Run(ctx context.Context, slice string, below int64) {
@@ -52,6 +53,10 @@ func Run(ctx context.Context, slice string, below int64) {
 			spell = start(dir, avail)
 		}
 		spell.low = min(spell.low, avail)
+		if pressure() >= busy {
+			spell.skipped++
+			continue
+		}
 		err := reclaim(dir, min(below-avail, step), &plain)
 		if err != nil && !errors.Is(err, syscall.EAGAIN) {
 			log.Printf("reclaim %s: %v", slice, err)
@@ -75,6 +80,7 @@ func reclaim(dir string, n int64, plain *bool) error {
 type spell struct {
 	at        time.Time
 	swap, low int64
+	skipped   int
 }
 
 func start(dir string, avail int64) *spell {
@@ -83,8 +89,18 @@ func start(dir string, avail int64) *spell {
 
 func (s *spell) end(dir string) {
 	moved := read(dir, "memory.swap.current") - s.swap
-	log.Printf("reclaim: memory ran low for %s (lowest %d MiB available); Claude's sessions swap %+d MiB, %d MiB in swap now",
-		time.Since(s.at).Round(time.Second), s.low>>20, moved>>20, read(dir, "memory.swap.current")>>20)
+	log.Printf("reclaim: memory ran low for %s (lowest %d MiB available); Claude's sessions swap %+d MiB, %d MiB in swap now; %d ticks skipped under pressure",
+		time.Since(s.at).Round(time.Second), s.low>>20, moved>>20, read(dir, "memory.swap.current")>>20, s.skipped)
+}
+
+func pressure() float64 {
+	b, err := os.ReadFile("/proc/pressure/memory")
+	if err != nil {
+		return 0
+	}
+	var avg float64
+	fmt.Sscanf(string(b), "some avg10=%f", &avg)
+	return avg
 }
 
 func cgroupDir(slice string) string {

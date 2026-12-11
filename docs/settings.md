@@ -47,7 +47,7 @@ Core:
 | `ATC_TOKEN`, `ATC_URL` | The login and server the `atc` client uses, instead of a saved login |
 | `ATC_TRUST_TAILNET`, `ATC_TRUSTED_PROXIES`, `ATC_ALLOWED_HOSTS` | See [Security](security.md) |
 | `ATC_CONTAIN` | `1` starts sessions in `claude.slice` on systemd |
-| `ATC_RECLAIM_BELOW` | With `ATC_CONTAIN`: when the machine has less memory available than this many MiB (default 2048, `0` turns it off), atc moves the coldest memory of `claude.slice` to swap, before Claude's daemon retires idle sessions to free memory (under 1 GiB). Only where the slice may swap: the shipped `claude.slice` sets `MemorySwapMax=0`, which a drop-in can lift |
+| `ATC_RECLAIM_BELOW` | With `ATC_CONTAIN`: when the machine has less memory available than this many MiB (default 3072, `0` turns it off), atc moves the coldest program memory of `claude.slice` to swap (pausing while memory pressure is already high), before Claude's daemon retires idle sessions to free memory (under 1 GiB). Only where the slice may swap: the shipped `claude.slice` sets `MemorySwapMax=0`, which a drop-in can lift |
 
 Features, each on its own page:
 

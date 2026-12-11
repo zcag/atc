@@ -230,7 +230,7 @@ func serve(args []string) error {
 	if _, err := exec.LookPath("systemd-run"); err == nil && os.Getenv("ATC_CONTAIN") == "1" {
 		cli.Slice = "claude.slice"
 		cli.Launch = []string{"systemd-run", "--user", "--scope", "--collect", "--quiet", "--property=OOMPolicy=continue", "--slice=" + cli.Slice}
-		go reclaim.Run(context.Background(), cli.Slice, envMiB("ATC_RECLAIM_BELOW", 2048))
+		go reclaim.Run(context.Background(), cli.Slice, envMiB("ATC_RECLAIM_BELOW", 3072))
 	}
 	sum, err := summarizer(cli)
 	if err != nil {
