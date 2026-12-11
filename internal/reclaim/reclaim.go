@@ -1,0 +1,113 @@
+// Package reclaim moves the coldest memory of Claude's sessions to swap while the machine runs low,
+// before Claude's daemon frees memory by retiring idle sessions (it does under 1 GiB available).
+package reclaim
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"log"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+)
+
+const (
+	every = 10 * time.Second
+	step  = 512 << 20
+)
+
+func Run(ctx context.Context, slice string, below int64) {
+	if below <= 0 {
+		return
+	}
+	var dir string
+	var spell *spell
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+		if dir == "" {
+			dir = cgroupDir(slice)
+		}
+		avail, swapFree := meminfo()
+		if dir == "" || avail < 0 || avail >= below || !swappable(dir) || swapFree < step {
+			if spell != nil && avail >= below {
+				spell.end(dir)
+				spell = nil
+			}
+			continue
+		}
+		if spell == nil {
+			spell = start(dir, avail)
+		}
+		spell.low = min(spell.low, avail)
+		err := os.WriteFile(filepath.Join(dir, "memory.reclaim"), []byte(strconv.FormatInt(min(below-avail, step), 10)), 0)
+		if err != nil && !errors.Is(err, syscall.EAGAIN) {
+			log.Printf("reclaim %s: %v", slice, err)
+			dir = ""
+		}
+	}
+}
+
+type spell struct {
+	at        time.Time
+	swap, low int64
+}
+
+func start(dir string, avail int64) *spell {
+	return &spell{at: time.Now(), swap: read(dir, "memory.swap.current"), low: avail}
+}
+
+func (s *spell) end(dir string) {
+	moved := read(dir, "memory.swap.current") - s.swap
+	log.Printf("reclaim: memory ran low for %s (lowest %d MiB available); Claude's sessions swap %+d MiB, %d MiB in swap now",
+		time.Since(s.at).Round(time.Second), s.low>>20, moved>>20, read(dir, "memory.swap.current")>>20)
+}
+
+func cgroupDir(slice string) string {
+	out, err := exec.Command("systemctl", "--user", "show", "-P", "ControlGroup", slice).Output()
+	cg := strings.TrimSpace(string(out))
+	if err != nil || cg == "" {
+		return ""
+	}
+	return filepath.Join("/sys/fs/cgroup", cg)
+}
+
+func swappable(dir string) bool {
+	b, err := os.ReadFile(filepath.Join(dir, "memory.swap.max"))
+	return err == nil && strings.TrimSpace(string(b)) != "0"
+}
+
+func read(dir, name string) int64 {
+	b, _ := os.ReadFile(filepath.Join(dir, name))
+	n, _ := strconv.ParseInt(strings.TrimSpace(string(b)), 10, 64)
+	return n
+}
+
+func meminfo() (avail, swapFree int64) {
+	b, err := os.ReadFile("/proc/meminfo")
+	if err != nil {
+		return -1, 0
+	}
+	return field(b, "MemAvailable:"), field(b, "SwapFree:")
+}
+
+func field(b []byte, name string) int64 {
+	i := bytes.Index(b, []byte(name))
+	if i < 0 {
+		return -1
+	}
+	var kb int64
+	fmt.Sscan(string(b[i+len(name):]), &kb)
+	return kb << 10
+}

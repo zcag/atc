@@ -16,6 +16,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,6 +35,7 @@ import (
 	"github.com/zcag/atc/internal/pages"
 	"github.com/zcag/atc/internal/pair"
 	"github.com/zcag/atc/internal/push"
+	"github.com/zcag/atc/internal/reclaim"
 	"github.com/zcag/atc/internal/report"
 	"github.com/zcag/atc/internal/resources"
 	"github.com/zcag/atc/internal/server"
@@ -228,6 +230,7 @@ func serve(args []string) error {
 	if _, err := exec.LookPath("systemd-run"); err == nil && os.Getenv("ATC_CONTAIN") == "1" {
 		cli.Slice = "claude.slice"
 		cli.Launch = []string{"systemd-run", "--user", "--scope", "--collect", "--quiet", "--property=OOMPolicy=continue", "--slice=" + cli.Slice}
+		go reclaim.Run(context.Background(), cli.Slice, envMiB("ATC_RECLAIM_BELOW", 2048))
 	}
 	sum, err := summarizer(cli)
 	if err != nil {
@@ -970,4 +973,17 @@ func clip(s string, n int) string {
 		return s
 	}
 	return string(r[:n-1]) + "…"
+}
+
+func envMiB(name string, def int64) int64 {
+	v := os.Getenv(name)
+	if v == "" {
+		return def << 20
+	}
+	n, err := strconv.ParseInt(v, 10, 64)
+	if err != nil {
+		log.Printf("atc: %s=%q is not a number of MiB, using %d", name, v, def)
+		return def << 20
+	}
+	return n << 20
 }
