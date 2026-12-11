@@ -1,4 +1,4 @@
-// Package reclaim moves the coldest memory of Claude's sessions to swap while the machine runs low,
+// Package reclaim moves the coldest program memory of Claude's sessions to swap while the machine runs low,
 // before Claude's daemon frees memory by retiring idle sessions (it does under 1 GiB available).
 package reclaim
 
@@ -27,6 +27,7 @@ func Run(ctx context.Context, slice string, below int64) {
 		return
 	}
 	var dir string
+	var plain bool
 	var spell *spell
 	t := time.NewTicker(every)
 	defer t.Stop()
@@ -51,12 +52,24 @@ func Run(ctx context.Context, slice string, below int64) {
 			spell = start(dir, avail)
 		}
 		spell.low = min(spell.low, avail)
-		err := os.WriteFile(filepath.Join(dir, "memory.reclaim"), []byte(strconv.FormatInt(min(below-avail, step), 10)), 0)
+		err := reclaim(dir, min(below-avail, step), &plain)
 		if err != nil && !errors.Is(err, syscall.EAGAIN) {
 			log.Printf("reclaim %s: %v", slice, err)
 			dir = ""
 		}
 	}
+}
+
+func reclaim(dir string, n int64, plain *bool) error {
+	path, amount := filepath.Join(dir, "memory.reclaim"), strconv.FormatInt(n, 10)
+	if !*plain {
+		err := os.WriteFile(path, []byte(amount+" swappiness=max"), 0)
+		if !errors.Is(err, syscall.EINVAL) {
+			return err
+		}
+		*plain = true
+	}
+	return os.WriteFile(path, []byte(amount), 0)
 }
 
 type spell struct {
