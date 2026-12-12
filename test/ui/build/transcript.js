@@ -96,12 +96,12 @@ const css = (p, sel, prop) => p.$eval(sel, (e, k) => getComputedStyle(e)[k], pro
         if (!phone) {
           ok(await p.evaluate(() => document.activeElement?.classList.contains('tx')), `${tag}: the reader has focus`);
           const y0 = await p.$eval('.tx', (e) => e.scrollTop);
-          await p.keyboard.press('Shift+K'); await p.waitForTimeout(700);
+          await p.keyboard.press('{'); await p.waitForTimeout(700);
           const y1 = await p.$eval('.tx', (e) => e.scrollTop);
-          ok(y1 < y0, `${tag}: K goes to the previous turn (${y0} -> ${y1})`);
-          await p.keyboard.press('Shift+J'); await p.waitForTimeout(700);
+          ok(y1 < y0, `${tag}: { goes to the previous turn (${y0} -> ${y1})`);
+          await p.keyboard.press('}'); await p.waitForTimeout(700);
           const y2 = await p.$eval('.tx', (e) => e.scrollTop);
-          ok(y2 > y1, `${tag}: J goes to the next turn`);
+          ok(y2 > y1, `${tag}: } goes to the next turn`);
           await p.keyboard.press('PageUp'); await p.waitForTimeout(300);
           ok(await p.$eval('.tx', (e) => e.scrollTop) < y2, `${tag}: page keys scroll the reader`);
           await p.keyboard.press('l'); await p.waitForTimeout(2500);

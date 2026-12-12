@@ -1,6 +1,14 @@
 const MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
 export const KEY_GROUPS = [
+  ["Move", "alt works anywhere: while you type, in the terminal, on a page", [
+    ["alt.bay", "alt 1 … 9", "That bay; alt 0: every bay"],
+    ["alt.bays", "alt h l", "Previous, next bay"],
+    ["alt.session", "alt j k", "Next, previous session in the list"],
+    ["alt.waiting", "alt w", "Next session waiting on you, any bay"],
+    ["alt.reply", "alt r", "Into the reply box, and back out to the transcript"],
+    ["alt.scroll", "alt shift j k", "Scroll the transcript half a screen"],
+  ]],
   ["Everywhere", "", [
     ["palette", "/", "Palette: go to a session, page, action, folder or agent", `${MAC ? "cmd" : "ctrl"} k`],
     ["keys", "?", "Keys: this list"],
@@ -21,7 +29,6 @@ export const KEY_GROUPS = [
   ["Lists", "left list, Board, Pages, Backlog, Agents", [
     ["row", "q w e … p", "The 1st to 10th row in the list, at once"],
     ["move", "j k", "Next, previous row: session, page, task or agent"],
-    ["altmove", "alt j k", "Next, previous session, even from a terminal"],
     ["open", "enter", "Open the selected row; on Pages: a note to its session"],
     ["expand", "space", "On the board: unfold the selected row"],
     ["delete", "delete", "Delete the selected session (asks first)"],
@@ -37,25 +44,27 @@ export const KEY_GROUPS = [
   ]],
   ["Session", "", [
     ["write", "enter", "Write to it; on a stopped one, Resume"],
+    ["sessions", "shift j k", "Next, previous session in the list"],
     ["term", "`", "Terminal, and back to the transcript"],
     ["page", "]", "Its pages and browser beside the transcript"],
     ["state", "\\", "State: the summary, its outputs and the facts"],
     ["menu", "x", "Session menu: park, stop, rename, delete"],
     ["session.delete", "delete", "Delete it (asks first); its conversation stays in history"],
     ["send", "enter", "In the composer: send; while it works, queue"],
-    ["stop", "esc", "Empty composer while it works: stop it (asks first)"],
+    ["leave", "esc", "In the composer: back to the transcript, draft kept"],
+    ["stop", "ctrl c", "Empty composer while it works: stop it (asks first)"],
     ["slash", "/", "At the start of the composer: slash commands, ↑ ↓ to choose, tab to complete"],
   ]],
   ["Transcript", "", [
-    ["turn", "shift j k", "Next, previous turn: your prompts and its replies"],
-    ["screen", "space", "A screen down; with shift, up"],
-    ["ends", "home end", "Top, end of the transcript"],
+    ["scroll", "j k ↓ ↑", "Scroll: tap for a few lines, hold to glide"],
+    ["screen", "space", "A screen down; with shift, up (also page down, page up)"],
+    ["ends", "home end", "Top, end of the transcript (G: end)"],
+    ["turn", "{ }", "Previous, next turn: your prompts and its replies"],
     ["unseen", "shift n", "Next thing you have not seen here: the divider, then the question"],
     ["contents", "c", "Contents: every turn and heading"],
     ["level", "l", "Outline, story, everything, in turn"],
     ["find", "f", "Find in the session"],
     ["zen", "z", "Zen: only the words; on a page you are in, only the page; z or esc to leave"],
-    ["glide", "j k ↓ ↑", "In zen: scroll smoothly, tap for a few lines or hold to glide"],
     ["look", "a", "In zen: size, typeface, spacing, colours"],
     ["size", "- =", "In zen: smaller, larger"],
     ["viewer", "← →", "In a file or image viewer: previous, next"],

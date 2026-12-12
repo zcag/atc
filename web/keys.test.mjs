@@ -5,8 +5,8 @@ import { KEY_GROUPS, key, tip, aria, matches } from "./keys.js";
 
 const ids = new Set(KEY_GROUPS.flatMap(([, , rows]) => rows.map((r) => r[0])));
 
-test("groups are the six places a key works", () => {
-  assert.deepEqual(KEY_GROUPS.map((g) => g[0]), ["Everywhere", "Lists", "Session", "Transcript", "Call", "Dialogs"]);
+test("groups are the places a key works", () => {
+  assert.deepEqual(KEY_GROUPS.map((g) => g[0]), ["Move", "Everywhere", "Lists", "Session", "Transcript", "Call", "Dialogs"]);
   assert.equal(ids.size, KEY_GROUPS.reduce((n, g) => n + g[2].length, 0), "ids are unique");
 });
 
@@ -28,8 +28,8 @@ test("every key id the app names is in the table", () => {
 });
 
 test("the filter matches words in any order", () => {
-  const row = KEY_GROUPS[3][2].find((r) => r[0] === "zen");
-  assert.ok(matches("zen", KEY_GROUPS[3], row));
-  assert.ok(matches("transcript leave", KEY_GROUPS[3], row));
-  assert.ok(!matches("mute", KEY_GROUPS[3], row));
+  const row = KEY_GROUPS[4][2].find((r) => r[0] === "zen");
+  assert.ok(matches("zen", KEY_GROUPS[4], row));
+  assert.ok(matches("transcript leave", KEY_GROUPS[4], row));
+  assert.ok(!matches("mute", KEY_GROUPS[4], row));
 });

@@ -331,6 +331,7 @@ function usePageZen(onPage, frame) {
   return [zen, set];
 }
 const typingIn = (t) => t.closest?.(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
+const leaveComposer = (t) => { t.blur(); TX_API?.box()?.focus({ preventScroll: true }); };
 let appSent = "";
 const FEED_STATES = ["needs-you", "your-turn", "working"];
 
@@ -596,9 +597,35 @@ function App() {
       if (k.creating) return;
       if (!document.querySelector(".veil, .keys-ov, .pal, .peek, [role=menu]") && !e.metaKey && !e.ctrlKey && !e.altKey)
         for (const f of [...KEYLAYERS].reverse()) if (f(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
-      if (e.altKey && !e.ctrlKey && !e.metaKey && (e.code === "KeyJ" || e.code === "KeyK")) {
-        const next = step(k.route, e.code === "KeyK" ? -1 : 1);
-        if (next) { e.preventDefault(); e.stopPropagation(); go(keyOf(next)); }
+      const nextWaiting = () => {
+        const bays = baysOf(k.live, BAY.only).map((b) => b.name);
+        const needs = (k.live || []).filter(waiting).sort((a, b) => bays.indexOf(bayOf(a)) - bays.indexOf(bayOf(b)) || (a.state === "needs-you" ? 0 : 1) - (b.state === "needs-you" ? 0 : 1));
+        const i = needs.findIndex((x) => keyOf(x) === k.route || x.sessionId === k.route);
+        const next = needs[(i + 1) % needs.length];
+        next ? go(keyOf(next)) : say("Nothing needs you.");
+      };
+      const stepSession = (d) => { const next = step(k.route, d); if (next && keyOf(next) !== k.route && next.sessionId !== k.route) go(keyOf(next)); };
+      const alt = e.altKey && !e.ctrlKey && !e.metaKey && !e.repeat;
+      const altAct = alt && !e.shiftKey ? {
+        KeyJ: () => stepSession(1),
+        KeyK: () => stepSession(-1),
+        KeyH: () => stepBay(-1),
+        KeyL: () => stepBay(1),
+        KeyW: nextWaiting,
+        KeyR: () => {
+          const a = document.activeElement;
+          if (a?.closest?.(".composer")) leaveComposer(a);
+          else if (!TX_API?.reply()) say("Nothing to reply to here.");
+        },
+      }[e.code] : alt && TX_API && { KeyJ: () => TX_API.scroll("half", 1, e), KeyK: () => TX_API.scroll("half", -1, e) }[e.code];
+      const stepBay = (d) => {
+        const bays = baysOf(k.live, BAY.only), i = bays.findIndex((b) => b.name === BAY.only);
+        const b = bays[i < 0 ? (d > 0 ? 0 : bays.length - 1) : (i + d + bays.length) % bays.length];
+        if (b) goBay(b.name, k.live);
+      };
+      if (altAct || (e.altKey && e.repeat && ["KeyJ", "KeyK"].includes(e.code))) {
+        e.preventDefault(); e.stopPropagation();
+        if (altAct) altAct();
         return;
       }
       const t = e.target;
@@ -607,10 +634,11 @@ function App() {
         return;
       }
       const typing = t.closest?.(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable;
-      const digit = /^Digit\d$/.test(e.code) && !e.metaKey && !e.ctrlKey && ((e.altKey && e.shiftKey) || (!e.altKey && !e.shiftKey && !typing && !t.closest?.(".ask, [data-ask]") && !document.querySelector(".veil, .pghome, .palone, .keys-ov, .peek, [role=menu]")));
+      const digit = /^Digit\d$/.test(e.code) && !e.metaKey && !e.ctrlKey && (e.altKey || (!e.altKey && !e.shiftKey && !typing && !t.closest?.(".ask, [data-ask]") && !document.querySelector(".veil, .pghome, .palone, .keys-ov, .peek, [role=menu]")));
       if (digit) {
         const n = +e.code.slice(5), bays = baysOf(k.live, BAY.only);
         e.preventDefault();
+        if (e.altKey) e.stopPropagation();
         if (e.altKey && e.shiftKey) { if (bays[n - 1]) k.setPeek((v) => (v === bays[n - 1].name ? null : bays[n - 1].name)); return; }
         if (n === 0 && k.pages) { const b = BAY.only, r = pagesRoute(); location.hash = pagesHash(b === null ? PAGES_FROM || bays[0]?.name || null : null, r?.sid, r?.name); PAGES_FROM = b || PAGES_FROM; return; }
         if (n === 0) return BAY.set(null);
@@ -647,13 +675,7 @@ function App() {
         ".": () => (Call.live() ? returnToCall() : openAssistant()),
         "+": () => setCreating(location.hash === BACKLOG ? { later: true } : true),
         h: () => HIDE.toggle(say),
-        n: () => {
-          const bays = baysOf(k.live, BAY.only).map((b) => b.name);
-          const needs = (k.live || []).filter(waiting).sort((a, b) => bays.indexOf(bayOf(a)) - bays.indexOf(bayOf(b)) || (a.state === "needs-you" ? 0 : 1) - (b.state === "needs-you" ? 0 : 1));
-          const i = needs.findIndex((x) => keyOf(x) === k.route || x.sessionId === k.route);
-          const next = needs[(i + 1) % needs.length];
-          next ? go(keyOf(next)) : say("Nothing needs you.");
-        },
+        n: nextWaiting,
         "[": () => (k.route ? k.togglePane("rail") : k.pages && k.togglePane("pgindex")),
         "]": () => !k.route && k.list && k.togglePane("index"),
         z: () => (k.toast?.undo ? k.undo() : !document.querySelector(".pghome, .palone, .sheet") && (SESSION_API?.zen || PAGES_ZEN || TX_API?.zen)?.()),
@@ -661,10 +683,16 @@ function App() {
         "/": () => setPalette(true),
         "?": () => setHelp((h) => !h),
       }[e.key];
-      if (move && k.route && (e.key === "j" || e.key === "k")) {
-        const next = step(k.route, move);
+      const inTx = e.target.closest?.(".tx");
+      const txKey = k.route && TX_API && !e.target.closest?.(".ask, [data-ask]") && (move ? ["line", move]
+        : e.key === " " && !(inTx && e.target.closest("button, a, summary, [role=button]")) ? ["page", e.shiftKey ? -1 : 1]
+        : { PageDown: ["page", 1], PageUp: ["page", -1], Home: ["end", -1], End: ["end", 1], G: ["end", 1] }[e.key]);
+      if (txKey) {
         e.preventDefault();
-        if (next && next.sessionId !== k.route && keyOf(next) !== k.route) go(keyOf(next));
+        TX_API.scroll(txKey[0], txKey[1], e);
+      } else if (k.route && (e.key === "J" || e.key === "K")) {
+        e.preventDefault();
+        stepSession(e.key === "J" ? 1 : -1);
       } else if (move && !k.route && k.list) {
         const next = step(k.cursor || k.route, move);
         if (next) { e.preventDefault(); setCursor(next.sessionId); document.querySelector(`[data-sid="${next.sessionId}"]`)?.scrollIntoView({ block: "nearest" }); }
@@ -7098,8 +7126,8 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
       if (e.key === "Enter") { e.preventDefault(); setConfirm(false); return interrupt(); }
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); return setConfirm(false); }
     }
-    if (e.key === "Escape" && !draft && working) { e.preventDefault(); e.stopPropagation(); return setConfirm(true); }
-    if (e.key === "Escape") { e.stopPropagation(); e.target.blur(); return; }
+    if (e.code === "KeyC" && e.ctrlKey && !e.metaKey && !e.altKey && working && !draft) { e.preventDefault(); e.stopPropagation(); return setConfirm(true); }
+    if (e.key === "Escape") { e.stopPropagation(); return leaveComposer(e.target); }
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); return go(); }
   };
   const hasText = !!(draft.trim() || atts.length || quotes.length);
@@ -7860,17 +7888,20 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   }, [zen, prefs.paper]);
   useZenBack(zen, () => setZen(false));
   const glide = useRef(null);
+  const glideOn = () => {
+    const el = box.current;
+    if (el && glide.current?.el !== el) { glide.current?.stop(); glide.current = Object.assign(glider(el), { el }); }
+    return el && glide.current;
+  };
   useEffect(() => {
-    if (!zen || !box.current) return;
-    const g = glide.current = glider(box.current);
-    const up = (e) => g.release(e.code);
+    const up = (e) => glide.current?.release(e.code), stop = () => glide.current?.stop();
     addEventListener("keyup", up);
-    addEventListener("blur", g.stop);
-    return () => { g.stop(); glide.current = null; removeEventListener("keyup", up); removeEventListener("blur", g.stop); };
-  }, [zen]);
+    addEventListener("blur", stop);
+    return () => { stop(); removeEventListener("keyup", up); removeEventListener("blur", stop); };
+  }, []);
   useKeyLayer((e) => {
     if (typingIn(e.target)) return false;
-    if (GLIDE_KEYS[e.key] && !e.shiftKey && glide.current) { hold.current = null; glide.current.press(GLIDE_KEYS[e.key], e.code, e.repeat); return true; }
+    if (GLIDE_KEYS[e.key] && !e.shiftKey) return scrollTx("line", GLIDE_KEYS[e.key], e), true;
     if (e.key === "a") return setPop(pop === "look" ? null : "look"), true;
     if (e.key === "-" || e.key === "=" || e.key === "+") return txPrefs.set({ size: Math.max(0, Math.min(4, prefs.size + (e.key === "-" ? -1 : 1))) }), true;
     if (e.key !== "z" && (e.key !== "Escape" || pop || shot || sel)) return false;
@@ -8018,6 +8049,16 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     atEnd.current = to >= max - 60;
   };
   const letGo = () => { hold.current = null; };
+  const scrollTx = (by, d, e) => {
+    const el = box.current;
+    if (!el) return;
+    letGo();
+    if (by === "line") return glideOn().press(d, e.code, e.repeat);
+    glide.current?.stop();
+    const behavior = e?.repeat || matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth";
+    if (by === "end") return el.scrollTo({ top: d > 0 ? el.scrollHeight : 0, behavior });
+    el.scrollBy({ top: d * el.clientHeight * (by === "half" ? 0.5 : 0.85), behavior });
+  };
   const openBodies = turns.filter((_, i) => isOpen(i) && i >= firstOpen).map((t) => bodies[t.from]);
   const ready = idx && SYNC.seen && openBodies.every(Boolean);
   useLayoutEffect(() => { if (landed.current) letGo(); }, [turns.at(-1)?.to]);
@@ -8115,7 +8156,8 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   TX_API = { ended: (call) => ends.get(call), bg: (call) => bgEnds.get(call), reveal, jump: (i) => { openTurn(i); reveal(`#tx${i}`); },
     answered: (ref, at) => { const i = turns.findIndex((t) => t.via?.ref === ref && msOf(t.at) > msOf(at)); return i < 0 ? null : { i, at: turns[i].at }; },
     asked: (ref, at) => { for (let i = turns.length - 1; i >= 0; i--) { if (msOf(turns[i].at) > msOf(at)) continue; const st = txSteps(bodies[turns[i].from]?.items || []).findLast((x) => txKind(x) === "letter" && letterOut(x)?.ref === ref && x.input.report); if (st) return { i, at: st.time || turns[i].at }; } return null; },
-    level: () => setLevel((level % 3) + 1), find: () => { findQ.current = ""; setPop("find"); }, contents: () => setContents(!contents), zen: () => setZen(!zen) };
+    level: () => setLevel((level % 3) + 1), find: () => { findQ.current = ""; setPop("find"); }, contents: () => setContents(!contents), zen: () => setZen(!zen),
+    scroll: scrollTx, box: () => box.current, reply: () => live && (focusInput.current(), true) };
   useEffect(() => () => { TX_API = null; }, []);
 
   useEffect(() => {
@@ -8124,7 +8166,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
       if (e.metaKey || e.ctrlKey || e.altKey || t.closest?.(".xterm") || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName) || t.isContentEditable || document.querySelector(".veil, .pghome, .palone, .keys-ov, .sheet, .viewer")) return;
       const k = e.key;
       if (/^[1-9]$/.test(k)) { if (askKey.current && t.closest?.(".ask")) { e.preventDefault(); askKey.current(+k); } }
-      else if (k === "J" || k === "K") { e.preventDefault(); step("[data-stop]", k === "J" ? 1 : -1); }
+      else if (k === "}" || k === "{") { e.preventDefault(); step("[data-stop]", k === "}" ? 1 : -1); }
       else if (k === "N") { e.preventDefault(); nextUnseen(); }
       else if (k === "c") { e.preventDefault(); setContents(!contents); }
       else if (k === "l") { e.preventDefault(); setLevel((level % 3) + 1); }
