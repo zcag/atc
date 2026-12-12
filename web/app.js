@@ -32,6 +32,10 @@ const BAYS = [
 ];
 const WORD = { "needs-you": "needs you", "your-turn": "your turn", working: "working", stopped: "stopped", past: "earlier" };
 const touch = matchMedia("(pointer: coarse)").matches;
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+let HW_KEYS = !touch;
+addEventListener("keydown", (e) => { if (/^(Tab|Escape|Arrow)/.test(e.key) || e.metaKey || e.ctrlKey || e.altKey) HW_KEYS = true; }, true);
+const enterSends = () => HW_KEYS || (IOS && !!visualViewport && innerHeight - visualViewport.height < 150);
 const zoomed = () => (window.visualViewport?.scale || 1) > 1.01;
 window.visualViewport?.addEventListener("resize", () => document.documentElement.classList.toggle("zoomed", zoomed()));
 
@@ -7128,7 +7132,7 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
     }
     if (e.code === "KeyC" && e.ctrlKey && !e.metaKey && !e.altKey && working && !draft) { e.preventDefault(); e.stopPropagation(); return setConfirm(true); }
     if (e.key === "Escape") { e.stopPropagation(); return leaveComposer(e.target); }
-    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && !touch) { e.preventDefault(); return go(); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && enterSends()) { e.preventDefault(); return go(); }
   };
   const hasText = !!(draft.trim() || atts.length || quotes.length);
   const ready = hasText && !busy && !atts.some((a) => !a.path);
@@ -8689,7 +8693,7 @@ const wtWhy = (n, dir, host) => n ? html`<b>On because ${plural(n, "session")} $
 
 const submitOnEnter = (e) => {
   const mod = e.metaKey || e.ctrlKey;
-  if (e.key !== "Enter" || e.isComposing || (!mod && (touch || e.shiftKey))) return;
+  if (e.key !== "Enter" || e.isComposing || (!mod && (!enterSends() || e.shiftKey))) return;
   e.preventDefault();
   e.target.form?.requestSubmit();
 };
