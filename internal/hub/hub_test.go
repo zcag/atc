@@ -813,3 +813,61 @@ func TestHeldSurvivesARestart(t *testing.T) {
 		t.Fatalf("held.json left behind: %v", err)
 	}
 }
+
+func TestKeepWarmReachesNoOne(t *testing.T) {
+	var mu sync.Mutex
+	now := time.Now()
+	clock := func() time.Time { mu.Lock(); defer mu.Unlock(); return now }
+	advance := func(d time.Duration) { mu.Lock(); now = now.Add(d); mu.Unlock() }
+	r := newRigAt(t, CallConfig{}, clock)
+	r.h.cfg.KeepWarm, r.h.cfg.Reset = 3*time.Hour, startover.Default
+	all, atc := r.dial(""), r.dial("atc")
+	if r.h.warmDue() {
+		t.Fatal("due before any turn this process saw")
+	}
+	atc.send("message", "hi")
+	atc.until("done")
+	all.until("done")
+	last := r.h.lastTurn
+	advance(40 * time.Minute)
+	if r.h.warmDue() {
+		t.Fatal("due at 40 minutes")
+	}
+	advance(11 * time.Minute)
+	r.h.tick(context.Background())
+	for deadline := time.Now().Add(5 * time.Second); ; {
+		r.h.mu.Lock()
+		done := r.h.idle() && !r.h.warmedAt.IsZero()
+		r.h.mu.Unlock()
+		if done {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("keep-warm turn never ended")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	select {
+	case e := <-all.ev:
+		t.Fatalf("a keep-warm turn left the hub: %v", e)
+	case <-time.After(200 * time.Millisecond):
+	}
+	if !r.h.lastTurn.Equal(last) {
+		t.Fatal("a keep-warm turn moved the last turn, which the reset rule counts from")
+	}
+	if r.h.warmDue() {
+		t.Fatal("due again right after a ping")
+	}
+	advance(50 * time.Minute)
+	if !r.h.warmDue() {
+		t.Fatal("not due 50 minutes after the ping")
+	}
+	advance(2 * time.Hour)
+	if r.h.warmDue() {
+		t.Fatal("due past KeepWarm")
+	}
+	atc.send("message", "after")
+	if got := said(atc.until("done")); got != "echo: after" {
+		t.Fatalf("after a ping %q", got)
+	}
+}

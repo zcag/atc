@@ -208,6 +208,12 @@ func All() []Cap {
 			Cost:  "One short turn per agent every 50 minutes while idle, each about a fortieth of a rebuild, until keepWarm runs out.",
 		},
 		{
+			ID: "keep-warm-hub", Title: "Keeping the assistant's cache warm", Group: Core, Optional: true, Why: "The assistant and the guests' conversation run in the hub, not as sessions, so the other keep-warm settings don't reach them. The hub gives an idle one a one-line turn every 50 minutes, for 3 hours after its last real turn, and keeps it out of every channel.",
+			Needs: []string{"claude"},
+			Fix:   Fix{Text: "On by default. atc hub -keep-warm 3h (or ATC_HUB_KEEP_WARM in atc-hub's environment) sets how long; 0 turns it off.", Guide: "assistant#keeping-its-cache-warm"},
+			Cost:  "Up to three short turns per idle stretch, each about a fortieth of rebuilding the conversation.",
+		},
+		{
 			ID: "compact", Title: "Suggesting a compact", Group: Core, Optional: true, Why: "Every message a session sends reads its whole conversation again, so a big one makes each message cost more. A session waiting on you that is both big and long shows its context on its row and a Compact button, which types /compact into it: Claude Code sums the conversation up into a small context, in the same session, with what you want it to keep in focus. A big one with few prompts is left alone: that is usually a fresh investigation whose material the next questions still need.",
 			Needs: []string{"claude"},
 			Fields: []Field{{Key: settings.CompactAtKey, Label: "Past this many tokens; off never suggests it", Hint: "300k"},

@@ -543,12 +543,6 @@ func (s *Server) watchAgents() {
 	}
 }
 
-// warmEvery is how long an idle agent goes before atc keeps its prompt cache warm: Claude Code's cache
-// lasts an hour from its last use, and rebuilding it costs 40 times what reading it does.
-const warmEvery = 50 * time.Minute
-
-const keepWarmPrompt = history.KeepWarm + " This only keeps your prompt cache from expiring. Reply with just: ok. Use no tools and do nothing else."
-
 func (a Agent) warmFor() (time.Duration, error) {
 	if a.KeepWarm == "" {
 		return 0, nil
@@ -584,7 +578,7 @@ func (s *Server) keepWarm(a Agent, cur sessions.Session) {
 	if cache.Before(cur.Last()) {
 		cache = cur.Last()
 	}
-	if time.Since(cache) < warmEvery {
+	if time.Since(cache) < history.WarmEvery {
 		return
 	}
 	mu := s.keyLock(a.Name)
@@ -595,7 +589,7 @@ func (s *Server) keepWarm(a Agent, cur sessions.Session) {
 		defer mu.Unlock()
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		if err := s.Term.Send(ctx, cur.ID, keepWarmPrompt); err != nil {
+		if err := s.Term.Send(ctx, cur.ID, history.KeepWarmPrompt); err != nil {
 			log.Printf("agent %s: keep warm: %v", a.Name, err)
 			return
 		}

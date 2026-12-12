@@ -34,7 +34,7 @@ func (w *warmth) alive(x sessions.Session, now time.Time) bool {
 }
 
 // keepSessionsWarm keeps idle sessions' prompt cache from expiring as their account's keepWarm says: a keep-warm turn
-// each warmEvery a session sits on your turn, up to Pings, and at most Max sessions warm at once, the biggest contexts
+// each history.WarmEvery a session sits on your turn, up to Pings, and at most Max sessions warm at once, the biggest contexts
 // first, since they have the most at stake.
 func (s *Server) keepSessionsWarm(live []sessions.Session) {
 	now := time.Now()
@@ -55,7 +55,7 @@ func (s *Server) keepSessionsWarm(live []sessions.Session) {
 		w := s.sessWarm[x.SessionID]
 		if w == nil || !w.since.Equal(x.Last()) {
 			w = &warmth{since: x.Last()}
-			if now.Sub(x.Last()) >= warmEvery {
+			if now.Sub(x.Last()) >= history.WarmEvery {
 				w = s.warmthFrom(x)
 			}
 		}
@@ -93,7 +93,7 @@ func pickWarm(cs []warmCand, cfg claude.Warmth, now time.Time) []warmCand {
 	}
 	for _, c := range cs {
 		idle := now.Sub(c.w.used(c.x))
-		if c.w.done || c.w.pings >= cfg.Pings || idle < warmEvery {
+		if c.w.done || c.w.pings >= cfg.Pings || idle < history.WarmEvery {
 			continue
 		}
 		if idle >= history.CacheTTL {
@@ -158,7 +158,7 @@ func (s *Server) sendKeepWarm(x sessions.Session, n, of int) {
 	defer mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if err := s.Term.Send(ctx, x.ID, keepWarmPrompt); err != nil {
+	if err := s.Term.Send(ctx, x.ID, history.KeepWarmPrompt); err != nil {
 		log.Printf("keep warm %s: %v", short(x.SessionID), err)
 		return
 	}

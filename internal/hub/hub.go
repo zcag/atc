@@ -30,6 +30,7 @@ import (
 	"time"
 
 	"github.com/zcag/atc/internal/claude"
+	"github.com/zcag/atc/internal/history"
 	"github.com/zcag/atc/internal/startover"
 
 	"github.com/zcag/atc/modes"
@@ -44,6 +45,8 @@ const (
 	// GuestCall is a guest calling the assistant's line: spoken like the phone, but not the user.
 	GuestCall = "guest-call"
 	reset     = "reset"
+	// warm carries keep-warm turns: no event of it leaves the hub, and it doesn't count as a turn.
+	warm = "keep-warm"
 )
 
 type Config struct {
@@ -57,6 +60,9 @@ type Config struct {
 	News func(full bool) string
 
 	Reset startover.Policy
+	// KeepWarm keeps the prompt cache from expiring while the conversation sits idle, for up to that long
+	// after its last real turn; 0 never does.
+	KeepWarm time.Duration
 
 	Call CallConfig
 	Now  func() time.Time
@@ -151,6 +157,9 @@ type Hub struct {
 	home     string
 	context  int
 	lastTurn time.Time
+	// spoke is when this process last saw a real turn end, zero until one has: a cache it never used may be cold.
+	spoke    time.Time
+	warmedAt time.Time
 	handover *strings.Builder
 	seed     string
 	call     *call
@@ -343,6 +352,10 @@ func (h *Hub) say(ch, text string) (string, error) {
 	}
 	if !h.alive {
 		return "", ErrRestarting
+	}
+	if ch == warm {
+		h.pending = append(h.pending, msg{ch, text})
+		return "sent", h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
 	}
 	if h.holds(ch) {
 		h.held = append(h.held, msg{ch, text})
@@ -629,8 +642,11 @@ func (h *Hub) event(l line) {
 		u := l.Message.Usage
 		h.context = u.Input + u.CacheRead + u.CacheCreate
 	case l.Type == "result":
-		h.lastTurn = h.cfg.Now()
 		t := h.turn
+		if t == nil || !slices.Equal(t.channels, []string{warm}) {
+			h.lastTurn = h.cfg.Now()
+			h.spoke = h.lastTurn
+		}
 		h.turn = nil
 		if t == nil && h.cutEarly && len(h.pending) > 0 {
 			m := h.pending[0]
@@ -734,6 +750,9 @@ func (h *Hub) sendToolInput(t *turn) {
 }
 
 func (h *Hub) emit(e Event) {
+	if e.Channel == warm {
+		return
+	}
 	for s := range h.subs {
 		if !s.all && e.Channel != "" && s.channel != e.Channel || !s.all && e.Type == "session" {
 			continue
@@ -857,14 +876,51 @@ func (h *Hub) Watch(ctx context.Context, every time.Duration) {
 			return
 		case <-t.C:
 		}
-		if why := h.due(); why != "" && !h.cfg.Call.onCall(ctx) {
-			h.mu.Lock()
-			if h.idle() && h.handover == nil && h.alive {
-				h.reset(why)
-			}
-			h.mu.Unlock()
-		}
+		h.tick(ctx)
 	}
+}
+
+// tick starts the conversation over when the reset rule says so, or keeps its cache warm.
+func (h *Hub) tick(ctx context.Context) {
+	if why := h.due(); why != "" && !h.cfg.Call.onCall(ctx) {
+		h.mu.Lock()
+		if h.idle() && h.handover == nil && h.alive {
+			h.reset(why)
+		}
+		h.mu.Unlock()
+	}
+	if h.warmDue() && !h.cfg.Call.onCall(ctx) {
+		h.mu.Lock()
+		if h.warmDueLocked() {
+			h.warmedAt = h.cfg.Now()
+			if _, err := h.say(warm, history.KeepWarmPrompt); err != nil {
+				log.Printf("hub: keep warm: %v", err)
+			} else {
+				log.Printf("hub: keep warm, %s since its last turn, context %d", h.warmedAt.Sub(h.lastTurn).Round(time.Minute), h.context)
+			}
+		}
+		h.mu.Unlock()
+	}
+}
+
+func (h *Hub) warmDue() bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.warmDueLocked()
+}
+
+// warmDueLocked is whether an idle conversation is due a keep-warm turn: one this process has used, quiet for
+// history.WarmEvery since its last turn or ping, and still within cfg.KeepWarm of its last real turn.
+func (h *Hub) warmDueLocked() bool {
+	if h.cfg.KeepWarm <= 0 || !h.alive || !h.idle() || h.handover != nil || h.context == 0 || h.spoke.IsZero() {
+		return false
+	}
+	now := h.cfg.Now()
+	used := h.lastTurn
+	if h.warmedAt.After(used) {
+		used = h.warmedAt
+	}
+	return now.Sub(used) >= history.WarmEvery && now.Sub(h.lastTurn) <= h.cfg.KeepWarm
 }
 
 func (h *Hub) due() string {

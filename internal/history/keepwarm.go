@@ -13,6 +13,9 @@ import (
 // before it keeps as a Ping.
 const KeepWarm = "[atc: keep-warm]"
 
+// KeepWarmPrompt is the whole keep-warm prompt.
+const KeepWarmPrompt = KeepWarm + " This only keeps your prompt cache from expiring. Reply with just: ok. Use no tools and do nothing else."
+
 func IsKeepWarm(prompt string) bool { return strings.HasPrefix(strings.TrimSpace(prompt), KeepWarm) }
 
 // WarmStep follows keep-warm turns through a transcript's user lines: cur is the prompt id of the keep-warm turn
@@ -47,6 +50,10 @@ func promptText(raw json.RawMessage) string {
 
 // CacheTTL is how long Claude Code's prompt cache lasts after its last use.
 const CacheTTL = time.Hour
+
+// WarmEvery is how long an idle conversation goes before it gets a keep-warm turn: within CacheTTL, since
+// rebuilding the cache costs 40 times what reading it does.
+const WarmEvery = 50 * time.Minute
 
 // WarmSaved is how many tokens a call at resume read from a cache that only keep-warm turns kept alive: more than
 // CacheTTL after the last real use, within it of the last ping. prefix is what a cold start reads anyway, the system

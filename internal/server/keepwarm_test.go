@@ -40,11 +40,11 @@ func TestPickWarmWaitsThenStopsAtPings(t *testing.T) {
 	if got := pickWarm([]warmCand{c}, cfg, now.Add(10*time.Minute)); len(got) != 0 {
 		t.Fatalf("pinged 10 minutes after a ping: %v", picked(got))
 	}
-	now = now.Add(warmEvery)
+	now = now.Add(history.WarmEvery)
 	if got := pickWarm([]warmCand{c}, cfg, now); len(got) != 1 || c.w.pings != 2 {
 		t.Fatal("no second ping")
 	}
-	if got := pickWarm([]warmCand{c}, cfg, now.Add(warmEvery)); len(got) != 0 {
+	if got := pickWarm([]warmCand{c}, cfg, now.Add(history.WarmEvery)); len(got) != 0 {
 		t.Fatalf("a third ping past Pings=2: %v", picked(got))
 	}
 }

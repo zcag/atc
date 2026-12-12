@@ -62,6 +62,11 @@ func hubCmd(args []string) error {
 	small := fs.Int("small", d.Small, "")
 	capQuiet := fs.Duration("cap-quiet", d.CapQuiet, "")
 	cap := fs.Int("cap", d.Cap, "")
+	warmFor := 3 * time.Hour
+	if v, err := time.ParseDuration(os.Getenv("ATC_HUB_KEEP_WARM")); err == nil {
+		warmFor = v
+	}
+	keepWarm := fs.Duration("keep-warm", warmFor, "keep an idle conversation's prompt cache warm for this long after its last turn, 0 for never")
 	fs.Parse(args)
 	modes.Dir = filepath.Join(client.ConfigDir(), "modes")
 	bin := cmp.Or(os.Getenv("ATC_CLAUDE_BIN"), "claude")
@@ -72,11 +77,11 @@ func hubCmd(args []string) error {
 	gdir := filepath.Join(home, "guests")
 	gargs := append([]string{"--model", *model, "--effort", *effort}, server.GuestsArgs(gdir)...)
 	guests := hub.New(hub.Config{
-		Bin: bin, Args: gargs, Dir: gdir, State: *guestState, Mode: guestsMode, Reset: policy,
+		Bin: bin, Args: gargs, Dir: gdir, State: *guestState, Mode: guestsMode, Reset: policy, KeepWarm: *keepWarm,
 		Call: hub.CallConfig{URL: line}, GuestDesk: true,
 	})
 	h := hub.New(hub.Config{
-		Bin: bin, Args: cargs, Dir: *dir, State: *state, Mode: withLines(modes.Text), News: atcNews(), Reset: policy,
+		Bin: bin, Args: cargs, Dir: *dir, State: *state, Mode: withLines(modes.Text), News: atcNews(), Reset: policy, KeepWarm: *keepWarm,
 		Call:   hub.CallConfig{URL: line, Number: callNumber()},
 		Guests: guests, OpenLine: client.Load().AgentLine, LineMode: withLines(lineMode),
 	})

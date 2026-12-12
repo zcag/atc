@@ -109,6 +109,16 @@ first message. `/new` on WhatsApp, a fresh assistant in atc and `atc hub reset` 
 conversation stays in atc as **assistant MM-DD hh:mm**; the notes are in
 `~/.local/state/atc/hub/handovers/`.
 
+## Keeping its cache warm
+
+The hub keeps the prompt cache of the assistant's and the guests' conversations from expiring, as
+[agents](presets-and-agents.md#keeping-its-cache-warm) do: once one has been idle for 50 minutes it gets a
+one-line `[atc: keep-warm]` turn, and another every 50 minutes, until 3 hours after its last real turn
+(`atc hub -keep-warm 3h`, or `ATC_HUB_KEEP_WARM` in atc-hub's environment; `0` turns it off). Never during a
+call, and only for a conversation this hub process has already used, since one it only resumed may be cold.
+The turn reaches no channel: no event of it leaves the hub, so atc, WhatsApp and the phone never see it,
+and the start-over rule still counts from the last real turn.
+
 ## When the hub is down
 
 WhatsApp and the Assistant button fall back to a plain background session resumed from the hub's
