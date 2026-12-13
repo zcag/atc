@@ -254,7 +254,7 @@ func (s *Server) linkEvent(l *hubLink, e hub.Event) {
 			l.mu.Unlock()
 		}
 	case "reset":
-		s.M.Store.Update(e.Text, func(m *store.Meta) { m.Name = l.name + " " + time.Now().Format("01-02 15:04") })
+		s.M.Store.Update(e.Text, func(m *store.Meta) { m.Name, m.Parked = l.name+" "+time.Now().Format("01-02 15:04"), false })
 	}
 	switch e.Type {
 	case "turn", "done", "session", "reset", "held":

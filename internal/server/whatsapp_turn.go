@@ -317,7 +317,7 @@ func (s *Server) waNew(ctx context.Context, msg waMsg) error {
 	}
 	for _, x := range list {
 		if x.Kind == "background" && cmp.Or(s.M.Store.Get(x.SessionID).Name, x.Name) == waName {
-			s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.Name = waName + " " + x.Last().Format("01-02 15:04") })
+			s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.Name, m.Parked = waName+" "+x.Last().Format("01-02 15:04"), false })
 			if x.Attachable {
 				s.stopFor(ctx, x.ID, "WhatsApp started over with a new conversation")
 			}

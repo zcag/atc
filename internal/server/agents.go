@@ -698,7 +698,7 @@ func (s *Server) resetAgent(ctx context.Context, a Agent, why string) error {
 // retireConversation takes an agent's earlier conversation off Claude's list under a dated name,
 // its transcript kept.
 func (s *Server) retireConversation(ctx context.Context, a Agent, x sessions.Session) error {
-	s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.Name = a.label() + " " + x.StartedAt.Format("01-02 15:04") })
+	s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.Name, m.Parked = a.label()+" "+x.StartedAt.Format("01-02 15:04"), false })
 	err := s.remove(ctx, x.ID)
 	if err != nil {
 		log.Printf("agent %s: retire %s: %v", a.Name, x.ID, err)
