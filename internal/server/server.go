@@ -1347,7 +1347,7 @@ func (s *Server) poll(ctx context.Context) {
 			if idle++; s.rv == nil || idle%8 != 0 {
 				continue
 			}
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(claude.MayReuse(context.Background()), 10*time.Second)
 			list, err := s.M.Live(ctx)
 			cancel()
 			if err == nil {
@@ -1355,7 +1355,7 @@ func (s *Server) poll(ctx context.Context) {
 			}
 			continue
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		ctx, cancel := context.WithTimeout(claude.MayReuse(context.Background()), 10*time.Second)
 		list, err := s.liveAll(ctx, false)
 		cancel()
 		if err != nil {

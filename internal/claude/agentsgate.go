@@ -2,6 +2,7 @@ package claude
 
 import (
 	"cmp"
+	"context"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -16,9 +17,10 @@ import (
 	"time"
 )
 
-// The agents gate watches, without acting on it yet, whether `claude agents` could be skipped when none of the files it
-// reads changed and none of the processes it listed died. Each spawn is checked against the one before it: a "miss"
-// is a changed list with neither, which a gated poll would have shown late.
+// The agents gate lets a caller that asks for it (MayReuse) have the last `claude agents` list of a profile instead
+// of a new spawn, when none of the files it reads changed and none of the processes it listed died since that list
+// was asked for, and it is younger than reuseFor. Every spawn is still checked against the one before it: a "miss" is
+// a changed list with neither, which a reused list would have shown late.
 type gate struct {
 	mu       sync.Mutex
 	last     map[string]gateRun
@@ -33,9 +35,18 @@ type gateRun struct {
 }
 
 type gateStats struct {
-	spawns, skippable, misses int
-	took                      time.Duration
+	spawns, skippable, misses, reused int
+	took                              time.Duration
 }
+
+const reuseFor = 10 * time.Second
+
+type reuseKey struct{}
+
+// MayReuse marks ctx as one whose Agents may answer from the last list when nothing it depends on changed.
+func MayReuse(ctx context.Context) context.Context { return context.WithValue(ctx, reuseKey{}, true) }
+
+func mayReuse(ctx context.Context) bool { b, _ := ctx.Value(reuseKey{}).(bool); return b }
 
 var agentsGate = &gate{last: map[string]gateRun{}}
 
@@ -83,6 +94,25 @@ func alive(as []Agent) bool {
 	return true
 }
 
+func (g *gate) reuse(p Profile) ([]Agent, bool) {
+	g.mu.Lock()
+	prev, ok := g.last[p.Name]
+	g.mu.Unlock()
+	if !ok || time.Since(prev.at) >= reuseFor || inputs(p) != prev.inputs || !alive(prev.agents) {
+		return nil, false
+	}
+	g.mu.Lock()
+	g.stats.reused++
+	g.mu.Unlock()
+	return slices.Clone(prev.agents), true
+}
+
+func (g *gate) forget(p Profile) {
+	g.mu.Lock()
+	delete(g.last, p.Name)
+	g.mu.Unlock()
+}
+
 type gateStart struct {
 	at     time.Time
 	inputs uint64
@@ -111,8 +141,8 @@ func (g *gate) end(p Profile, s gateStart, as []Agent) {
 	}
 	if time.Since(g.reported) >= 10*time.Minute {
 		if !g.reported.IsZero() {
-			log.Printf("agents gate: %d spawns, %d skippable, %d misses, fingerprinting %v each",
-				g.stats.spawns, g.stats.skippable, g.stats.misses, g.stats.took/time.Duration(max(g.stats.spawns, 1)))
+			log.Printf("agents gate: %d reused, %d spawns, %d skippable, %d misses, fingerprinting %v each",
+				g.stats.reused, g.stats.spawns, g.stats.skippable, g.stats.misses, g.stats.took/time.Duration(max(g.stats.spawns, 1)))
 		}
 		g.reported, g.stats = time.Now(), gateStats{}
 	}

@@ -106,20 +106,32 @@ func (c CLI) Agents(ctx context.Context) ([]Agent, error) {
 }
 
 func (c CLI) agents(ctx context.Context, p Profile) ([]Agent, error) {
-	g := agentsGate.begin(p)
-	out, err := c.run(ctx, p, "", "agents", "--json", "--all")
-	if err != nil {
-		return nil, err
-	}
-	var as []Agent
-	if err = json.Unmarshal([]byte(out), &as); err == nil {
-		agentsGate.end(p, g, as)
-	}
+	as, err := c.listAgents(ctx, p)
 	for i := range as {
 		as[i].Profile = p.Name
 		jobProfile.Store(as[i].ID, p.Name)
 	}
 	return slices.DeleteFunc(as, func(a Agent) bool { _, ok := hidden.Load(a.PID); return ok }), err
+}
+
+func (c CLI) listAgents(ctx context.Context, p Profile) ([]Agent, error) {
+	if mayReuse(ctx) {
+		if as, ok := agentsGate.reuse(p); ok {
+			return as, nil
+		}
+	}
+	g := agentsGate.begin(p)
+	out, err := c.run(ctx, p, "", "agents", "--json", "--all")
+	var as []Agent
+	if err == nil {
+		err = json.Unmarshal([]byte(out), &as)
+	}
+	if err != nil {
+		agentsGate.forget(p)
+		return as, err
+	}
+	agentsGate.end(p, g, as)
+	return as, nil
 }
 
 // Start starts a background session in dir as the profile named profile, or the one dir's rules pick when it is "".
