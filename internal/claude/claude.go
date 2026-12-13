@@ -106,12 +106,15 @@ func (c CLI) Agents(ctx context.Context) ([]Agent, error) {
 }
 
 func (c CLI) agents(ctx context.Context, p Profile) ([]Agent, error) {
+	g := agentsGate.begin(p)
 	out, err := c.run(ctx, p, "", "agents", "--json", "--all")
 	if err != nil {
 		return nil, err
 	}
 	var as []Agent
-	err = json.Unmarshal([]byte(out), &as)
+	if err = json.Unmarshal([]byte(out), &as); err == nil {
+		agentsGate.end(p, g, as)
+	}
 	for i := range as {
 		as[i].Profile = p.Name
 		jobProfile.Store(as[i].ID, p.Name)
