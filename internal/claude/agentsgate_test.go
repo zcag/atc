@@ -150,13 +150,27 @@ func TestGateKeepsProfilesApart(t *testing.T) {
 func TestAgentsDiffNamesWhatChanged(t *testing.T) {
 	d := agentsDiff([]Agent{{ID: "a", State: "working"}, {ID: "b", State: "done"}},
 		[]Agent{{ID: "a", State: "blocked"}, {ID: "c", State: "working"}})
-	for _, want := range []string{"a {", "b gone (done)", "c appeared (working)"} {
+	for _, want := range []string{"a/ {", "b/ gone (done)", "c/ appeared (working)"} {
 		if !strings.Contains(d, want) {
 			t.Errorf("diff %q lacks %q", d, want)
 		}
 	}
 	if agentsDiff([]Agent{{ID: "a"}}, []Agent{{ID: "a"}}) != "" {
 		t.Error("equal lists differ")
+	}
+}
+
+func TestGateTellsIDlessSessionsApart(t *testing.T) {
+	g := &gate{last: map[string]gateRun{}}
+	p := gateProfile(t, "t")
+	terminals := []Agent{{SessionID: "s1", Kind: "interactive", PID: os.Getpid()}, {SessionID: "s2", Kind: "interactive", PID: os.Getpid()}}
+	run(g, p, terminals, nil)
+	run(g, p, []Agent{terminals[1], terminals[0]}, nil)
+	if g.stats.misses != 0 || g.stats.skippable != 1 {
+		t.Fatalf("the same two terminal sessions in another order: %+v", g.stats)
+	}
+	if d := agentsDiff(terminals, terminals[:1]); d != "/s2 gone ()" {
+		t.Errorf("diff %q", d)
 	}
 }
 

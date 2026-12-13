@@ -98,7 +98,7 @@ func (g *gate) end(p Profile, s gateStart, as []Agent) {
 	t0 := time.Now()
 	after := inputs(p)
 	took := s.took + time.Since(t0)
-	as = slices.SortedFunc(slices.Values(as), func(a, b Agent) int { return cmp.Compare(a.ID, b.ID) })
+	as = slices.SortedFunc(slices.Values(as), func(a, b Agent) int { return cmp.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	prev, ok := g.last[p.Name]
@@ -123,27 +123,29 @@ func (g *gate) end(p Profile, s gateStart, as []Agent) {
 		g.stats.skippable++
 	}
 	if after == prev.inputs && running {
-		if d := agentsDiff(prev.agents, as); d != "" {
+		if !slices.Equal(prev.agents, as) {
 			g.stats.misses++
-			log.Printf("agents gate: profile %s changed with no file or process change: %s", p.Name, d)
+			log.Printf("agents gate: profile %s changed with no file or process change: %s", p.Name, agentsDiff(prev.agents, as))
 		}
 	}
 }
 
+func (a Agent) key() string { return a.ID + "/" + a.SessionID }
+
 func agentsDiff(old, new []Agent) string {
 	by := map[string]Agent{}
 	for _, a := range old {
-		by[a.ID] = a
+		by[a.key()] = a
 	}
 	var out []string
 	for _, a := range new {
-		o, ok := by[a.ID]
-		delete(by, a.ID)
+		o, ok := by[a.key()]
+		delete(by, a.key())
 		switch {
 		case !ok:
-			out = append(out, fmt.Sprintf("%s appeared (%s)", a.ID, a.State))
+			out = append(out, fmt.Sprintf("%s appeared (%s)", a.key(), a.State))
 		case o != a:
-			out = append(out, fmt.Sprintf("%s %+v -> %+v", a.ID, o, a))
+			out = append(out, fmt.Sprintf("%s %+v -> %+v", a.key(), o, a))
 		}
 	}
 	for id, o := range by {
