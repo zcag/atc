@@ -98,7 +98,7 @@ func (g *gate) end(p Profile, s gateStart, as []Agent) {
 	t0 := time.Now()
 	after := inputs(p)
 	took := s.took + time.Since(t0)
-	as = slices.SortedFunc(slices.Values(as), func(a, b Agent) int { return cmp.Compare(fmt.Sprint(a), fmt.Sprint(b)) })
+	as = slices.SortedFunc(slices.Values(as), agentOrder)
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	prev, ok := g.last[p.Name]
@@ -128,6 +128,12 @@ func (g *gate) end(p Profile, s gateStart, as []Agent) {
 			log.Printf("agents gate: profile %s changed with no file or process change: %s", p.Name, agentsDiff(prev.agents, as))
 		}
 	}
+}
+
+func agentOrder(a, b Agent) int {
+	return cmp.Or(cmp.Compare(a.ID, b.ID), cmp.Compare(a.SessionID, b.SessionID), cmp.Compare(a.PID, b.PID),
+		cmp.Compare(a.Cwd, b.Cwd), cmp.Compare(a.Kind, b.Kind), cmp.Compare(a.Name, b.Name), cmp.Compare(a.State, b.State),
+		cmp.Compare(a.Status, b.Status), cmp.Compare(a.StartedAt, b.StartedAt), cmp.Compare(a.Profile, b.Profile))
 }
 
 func (a Agent) key() string { return a.ID + "/" + a.SessionID }

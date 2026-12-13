@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -171,6 +172,25 @@ func TestGateTellsIDlessSessionsApart(t *testing.T) {
 	}
 	if d := agentsDiff(terminals, terminals[:1]); d != "/s2 gone ()" {
 		t.Errorf("diff %q", d)
+	}
+}
+
+func TestAgentOrderUsesEveryField(t *testing.T) {
+	ty := reflect.TypeFor[Agent]()
+	for i := range ty.NumField() {
+		var a, b Agent
+		f := reflect.ValueOf(&b).Elem().Field(i)
+		switch f.Kind() {
+		case reflect.String:
+			f.SetString("x")
+		case reflect.Int, reflect.Int64:
+			f.SetInt(1)
+		default:
+			t.Fatalf("field %s: add its kind here", ty.Field(i).Name)
+		}
+		if agentOrder(a, b) == 0 {
+			t.Errorf("agentOrder ignores %s", ty.Field(i).Name)
+		}
 	}
 }
 
