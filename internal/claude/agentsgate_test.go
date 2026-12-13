@@ -70,7 +70,7 @@ func run(g *gate, p Profile, as []Agent, during func()) {
 	if during != nil {
 		during()
 	}
-	g.end(p, s, as)
+	g.end(p.Name, p, s, as)
 }
 
 func TestGateCountsSkippableAndMisses(t *testing.T) {
@@ -127,7 +127,7 @@ func TestGateIgnoresOlderSpawnFinishingLate(t *testing.T) {
 	p := gateProfile(t, "t")
 	old := g.begin(p)
 	run(g, p, []Agent{{ID: "aaaa1111", State: "blocked"}}, nil)
-	g.end(p, old, []Agent{{ID: "aaaa1111", State: "working"}})
+	g.end(p.Name, p, old, []Agent{{ID: "aaaa1111", State: "working"}})
 	if g.last["t"].agents[0].State != "blocked" {
 		t.Fatal("an older spawn replaced a newer one's list")
 	}

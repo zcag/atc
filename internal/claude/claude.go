@@ -115,8 +115,9 @@ func (c CLI) agents(ctx context.Context, p Profile) ([]Agent, error) {
 }
 
 func (c CLI) listAgents(ctx context.Context, p Profile) ([]Agent, error) {
-	if mayReuse(ctx) {
-		if as, ok := agentsGate.reuse(p); ok {
+	key := c.Bin + "\x00" + p.Name
+	if CanReuse(ctx) {
+		if as, ok := agentsGate.reuse(key, p); ok {
 			return as, nil
 		}
 	}
@@ -127,10 +128,10 @@ func (c CLI) listAgents(ctx context.Context, p Profile) ([]Agent, error) {
 		err = json.Unmarshal([]byte(out), &as)
 	}
 	if err != nil {
-		agentsGate.forget(p)
+		agentsGate.forget(key)
 		return as, err
 	}
-	agentsGate.end(p, g, as)
+	agentsGate.end(key, p, g, as)
 	return as, nil
 }
 

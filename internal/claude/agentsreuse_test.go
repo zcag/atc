@@ -77,9 +77,9 @@ func TestPollSpawnsWhenAListedProcessDied(t *testing.T) {
 	ctx := MayReuse(context.Background())
 	c.Agents(ctx)
 	agentsGate.mu.Lock()
-	run := agentsGate.last["personal"]
+	run := agentsGate.last[c.Bin+"\x00personal"]
 	run.agents = []Agent{{ID: "aaaa1111", SessionID: "s1", PID: deadPID(t)}}
-	agentsGate.last["personal"] = run
+	agentsGate.last[c.Bin+"\x00personal"] = run
 	agentsGate.mu.Unlock()
 	c.Agents(ctx)
 	if spawns(personal) != 2 {
@@ -101,9 +101,9 @@ func TestPollSpawnsOnceTheListIsOld(t *testing.T) {
 	ctx := MayReuse(context.Background())
 	c.Agents(ctx)
 	agentsGate.mu.Lock()
-	run := agentsGate.last["personal"]
+	run := agentsGate.last[c.Bin+"\x00personal"]
 	run.at = time.Now().Add(-reuseFor)
-	agentsGate.last["personal"] = run
+	agentsGate.last[c.Bin+"\x00personal"] = run
 	agentsGate.mu.Unlock()
 	c.Agents(ctx)
 	if spawns(personal) != 2 {
@@ -138,6 +138,19 @@ func TestReusedListStillLeavesOutHiddenProcesses(t *testing.T) {
 	defer Hide(os.Getpid())()
 	if as, _ := c.Agents(ctx); len(as) != 0 {
 		t.Fatalf("a process atc hid since the list was taken is shown: %+v", as)
+	}
+}
+
+func TestAnotherClaudeNeverGetsThisOnesList(t *testing.T) {
+	c, personal, _, spawns := reuseRig(t)
+	ctx := MayReuse(context.Background())
+	c.Agents(ctx)
+	other := filepath.Join(t.TempDir(), "claude")
+	b, _ := os.ReadFile(c.Bin)
+	os.WriteFile(other, b, 0o755)
+	CLI{Bin: other}.Agents(ctx)
+	if spawns(personal) != 2 {
+		t.Fatal("a second claude binary was answered with the first one's list")
 	}
 }
 

@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zcag/atc/internal/claude"
 	"github.com/zcag/atc/internal/pair"
 	"github.com/zcag/atc/internal/sessions"
 )
@@ -78,6 +79,13 @@ type fleet struct {
 }
 
 const sessionsPath = "/api/sessions?local=1"
+
+func reusing(ctx context.Context, path string) string {
+	if path == sessionsPath && claude.CanReuse(ctx) {
+		return path + "&reuse=1"
+	}
+	return path
+}
 
 const probeEvery = 10 * time.Second
 
@@ -242,7 +250,7 @@ func (f *fleet) gather(ctx context.Context, path string) []sessions.Session {
 			ctx, cancel := context.WithTimeout(ctx, 4*time.Second)
 			defer cancel()
 			var list []sessions.Session
-			if err := f.get(ctx, p, path, &list); err != nil {
+			if err := f.get(ctx, p, reusing(ctx, path), &list); err != nil {
 				if path != sessionsPath || errors.Is(err, context.Canceled) {
 					return
 				}

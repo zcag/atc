@@ -736,7 +736,11 @@ func (s *Server) live(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	list, err := s.liveAll(r.Context(), r.URL.Query().Get("local") != "")
+	ctx := r.Context()
+	if r.URL.Query().Get("local") != "" && r.URL.Query().Get("reuse") != "" {
+		ctx = claude.MayReuse(ctx)
+	}
+	list, err := s.liveAll(ctx, r.URL.Query().Get("local") != "")
 	if errors.Is(err, exec.ErrNotFound) || errors.Is(err, fs.ErrNotExist) {
 		http.Error(w, "Claude Code is not installed on this machine: atc doctor says how to set it up", http.StatusServiceUnavailable)
 		return

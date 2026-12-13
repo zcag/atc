@@ -46,7 +46,7 @@ type reuseKey struct{}
 // MayReuse marks ctx as one whose Agents may answer from the last list when nothing it depends on changed.
 func MayReuse(ctx context.Context) context.Context { return context.WithValue(ctx, reuseKey{}, true) }
 
-func mayReuse(ctx context.Context) bool { b, _ := ctx.Value(reuseKey{}).(bool); return b }
+func CanReuse(ctx context.Context) bool { b, _ := ctx.Value(reuseKey{}).(bool); return b }
 
 var agentsGate = &gate{last: map[string]gateRun{}}
 
@@ -94,9 +94,9 @@ func alive(as []Agent) bool {
 	return true
 }
 
-func (g *gate) reuse(p Profile) ([]Agent, bool) {
+func (g *gate) reuse(key string, p Profile) ([]Agent, bool) {
 	g.mu.Lock()
-	prev, ok := g.last[p.Name]
+	prev, ok := g.last[key]
 	g.mu.Unlock()
 	if !ok || time.Since(prev.at) >= reuseFor || inputs(p) != prev.inputs || !alive(prev.agents) {
 		return nil, false
@@ -107,9 +107,9 @@ func (g *gate) reuse(p Profile) ([]Agent, bool) {
 	return slices.Clone(prev.agents), true
 }
 
-func (g *gate) forget(p Profile) {
+func (g *gate) forget(key string) {
 	g.mu.Lock()
-	delete(g.last, p.Name)
+	delete(g.last, key)
 	g.mu.Unlock()
 }
 
@@ -124,18 +124,18 @@ func (g *gate) begin(p Profile) gateStart {
 	return gateStart{at, inputs(p), time.Since(at)}
 }
 
-func (g *gate) end(p Profile, s gateStart, as []Agent) {
+func (g *gate) end(key string, p Profile, s gateStart, as []Agent) {
 	t0 := time.Now()
 	after := inputs(p)
 	took := s.took + time.Since(t0)
 	as = slices.SortedFunc(slices.Values(as), agentOrder)
 	g.mu.Lock()
 	defer g.mu.Unlock()
-	prev, ok := g.last[p.Name]
+	prev, ok := g.last[key]
 	if ok && !prev.at.Before(s.at) {
 		return
 	}
-	g.last[p.Name] = gateRun{at: s.at, inputs: s.inputs, agents: as}
+	g.last[key] = gateRun{at: s.at, inputs: s.inputs, agents: as}
 	if !ok {
 		return
 	}
