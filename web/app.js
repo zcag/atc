@@ -2578,8 +2578,22 @@ const canDelete = (s) => !!s.id && !s.private && s.kind !== "hub";
 const isOpen = (s) => [s.id, s.sessionId].some((k) => k && location.hash.startsWith(`#/s/${k}`));
 function deleteLater(s, say, leave) {
   if (DOOMED.has(s.sessionId)) return Promise.resolve(false);
-  return ask({ title: `Delete “${s.title || "Untitled"}”?`, body: "Its conversation stays in history, where you can resume it.", ok: "Delete", danger: true })
+  const t = s.title || "Untitled", back = "its next wake-up resumes the same conversation";
+  if (s.agent && !s.parked)
+    return ask({ title: `Park “${t}”?`, body: `It leaves your list and comes back when it needs you. Delete session ends it now; ${back}.`,
+      ok: "Park", alt: { label: "Delete session", danger: true } })
+      .then((r) => {
+        if (r === "alt") dropSession(s, say, leave);
+        else if (r) parkSession(s, say, leave);
+        return !!r;
+      });
+  return ask({ title: `Delete “${t}”?`, body: s.agent ? `It ends now; ${back}.` : "Its conversation stays in history, where you can resume it.", ok: "Delete", danger: true })
     .then((ok) => { if (ok) dropSession(s, say, leave); return !!ok; });
+}
+
+function parkSession(s, say, leave) {
+  if ((leave || isOpen(s)) && location.hash) (leave || backHome)();
+  api(`/api/sessions/${s.sessionId}`, { method: "PATCH", body: { parked: true } }).catch((e) => say(`Couldn't park “${s.title || "Untitled"}”: ${e.message}`));
 }
 
 function dropSession(s, say, leave) {
@@ -3716,7 +3730,7 @@ const leaveDialog = (id, finish) => {
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), textarea, select, a[href], [tabindex]:not([tabindex='-1'])";
 
 function Dialog({ d, onGone }) {
-  const { id, title, body, input, ok = "OK", busy: busyLabel, danger, run, done } = d;
+  const { id, title, body, input, ok = "OK", busy: busyLabel, danger, alt, run, done } = d;
   const [val, setVal] = useState(input?.value ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -3783,6 +3797,7 @@ function Dialog({ d, onGone }) {
         ${err && html`<p class="err" role="alert">${err}</p>`}
         <div class="actions">
           <button type="button" class="btn" onClick=${cancel} disabled=${busy}>Cancel</button>
+          ${alt && html`<button type="button" class="btn ${alt.danger ? "danger" : ""}" onClick=${() => end("alt")} disabled=${busy}>${alt.label}</button>`}
           <button class="btn ${danger ? "danger primary" : "primary"}" ref=${input ? undefined : first} disabled=${busy || (input && !input.optional && !val.trim())}>
             ${busy ? html`<span class="spin" aria-hidden="true"></span>${busyLabel || ok}` : ok}</button>
         </div>
