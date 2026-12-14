@@ -97,9 +97,13 @@ type Server struct {
 	CallVoices string
 	// Pal is a pal launcher's remote address, whose embed.js the page loads for pal's bar and panel (ATC_PAL); PalToken is pal's token for atc's site, needed off the tailnet.
 	Pal, PalToken string
-	hub           *hubLink
-	guests        *hubLink
-	Reachable     func() string
+	// Wisp is an inbox's address (ATC_WISP) whose embed.js draws its links under the transcript's messages; WispHosts are
+	// other addresses its links come under (ATC_WISP_HOSTS).
+	Wisp      string
+	WispHosts []string
+	hub       *hubLink
+	guests    *hubLink
+	Reachable func() string
 	// PublicURL is where the user reaches atc (links in messages), LocalURL where this
 	// machine's own browser does.
 	PublicURL, LocalURL string
@@ -452,6 +456,15 @@ func (s *Server) me() map[string]any {
 	if s.Pal != "" {
 		me["pal"] = map[string]any{"server": s.Pal, "token": s.PalToken}
 	}
+	if s.Wisp != "" {
+		hosts := []string{origin(s.Wisp)}
+		for _, h := range s.WispHosts {
+			if o := origin(h); o != "" {
+				hosts = append(hosts, o)
+			}
+		}
+		me["wisp"] = map[string]any{"server": s.Wisp, "hosts": hosts}
+	}
 	return me
 }
 
@@ -480,15 +493,24 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	reply(w, s.me())
 }
 
+func origin(addr string) string {
+	if u, err := url.Parse(addr); err == nil && u.Host != "" {
+		return u.Scheme + "://" + u.Host
+	}
+	return ""
+}
+
 var appPath = regexp.MustCompile(`^/(pages|p)(/[^/]+)?/?$`)
 
 func (s *Server) static() http.Handler {
 	files := http.FileServerFS(s.Web)
-	pal := ""
-	if u, err := url.Parse(s.Pal); err == nil && u.Host != "" {
-		pal = " " + u.Scheme + "://" + u.Host
+	more := ""
+	for _, a := range []string{s.Pal, s.Wisp} {
+		if o := origin(a); o != "" {
+			more += " " + o
+		}
 	}
-	csp := fmt.Sprintf("script-src 'self'%[1]s; frame-src 'self'%[1]s; object-src 'none'; base-uri 'self'", pal)
+	csp := fmt.Sprintf("script-src 'self'%[1]s; frame-src 'self'%[1]s; object-src 'none'; base-uri 'self'", more)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if appPath.MatchString(r.URL.Path) {
 			r = r.Clone(r.Context())

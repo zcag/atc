@@ -86,6 +86,14 @@ func All() []Cap {
 			Cost:  "Free.",
 		},
 		{
+			ID: "wisp", Title: "Wisp links", Group: Core, Optional: true, Why: "Shows a message, draft or parcel a session links to in Wisp, your inbox, right under the message that mentions it. The link itself works without it.",
+			Fields: []Field{{Key: "ATC_WISP", Label: "Wisp address", Hint: "https://wisp.example", URL: true},
+				{Key: "ATC_WISP_HOSTS", Label: "Other addresses its links use (optional)", Hint: "https://inbox.example"}},
+			Check: checkWisp,
+			Fix:   Fix{Text: "Enter the address Wisp answers at, and let Wisp be framed by atc's address. Restart atc after.", Guide: "using#wisp-links"},
+			Cost:  "Free.",
+		},
+		{
 			ID: "shell", Title: "Shell", Group: Core, Optional: true, Why: "A plain terminal on this machine that does not need Claude Code: the way in when Claude is out of quota, broken or not running. tmux keeps each shell alive after you close its tab.",
 			Check: checkShell,
 			Fix:   Fix{Command: onMac("brew install tmux", "sudo apt install tmux"), Text: "Install tmux from your package manager, so that `tmux` is on the PATH of the user atc runs as.", Guide: "using#shells"},

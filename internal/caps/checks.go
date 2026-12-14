@@ -265,6 +265,21 @@ func urlCheck(key, off string) func(context.Context, Env) Result {
 	}
 }
 
+func checkWisp(ctx context.Context, env Env) Result {
+	u := strings.TrimRight(env.Get("ATC_WISP"), "/")
+	if u == "" {
+		return Result{Missing, "Not set up. Wisp links stay plain links."}
+	}
+	code, b, err := fetch(ctx, u+"/embed.js")
+	if err != nil {
+		return down(u, err)
+	}
+	if code != 200 || bytes.HasPrefix(bytes.TrimSpace(b), []byte("<")) {
+		return Result{Broken, site(u) + " has no embed.js, so its links stay plain links. Update Wisp."}
+	}
+	return Result{OK, site(u) + " draws its links."}
+}
+
 func checkEndings(ctx context.Context, env Env) Result {
 	if _, err := os.Stat(filepath.Join(claude.ConfigDir(), "daemon.log")); err != nil {
 		return Result{Missing, "Claude's daemon has no log yet."}

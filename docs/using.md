@@ -59,6 +59,14 @@
 When two screens show the same session, the one you last typed in decides the terminal size, and
 the other scales to fit. **Fit to this one** takes it back.
 
+## Wisp links
+
+With `ATC_WISP` set to the address of Wisp, a self-hosted inbox, a
+link to one of its conversations, messages or drafts in a session's transcript gets that item drawn
+under the message, one line you open in place. The link stays as it was. `ATC_WISP_HOSTS` lists
+other addresses its links use. Wisp has to let atc's address frame it. When Wisp can't be reached,
+the links stay plain links.
+
 ## Shells
 
 A **Shell** is a plain login shell on one of your machines, with no Claude in it: the way in when

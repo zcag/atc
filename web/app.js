@@ -15,6 +15,7 @@ import { numberedLists } from "./md-lists.js";
 import { diffBlock, esc, marksOver, wordRanges } from "./md-diff.js";
 import { ansiParts, clipView, cutAt, fileRef, githubIssue, isSha, issueRefs, linkSessions, shortURL, slug as headingSlug, spotLink, spotOf, stripAnsi } from "./md-refs.js";
 import { glider, GLIDE_KEYS } from "./glide.js";
+import { wispLinks, loadWisp, whenNear } from "./wisp.js";
 import { personOf, speakers, VIEWS, nextView, personLangs, langName, voiceName } from "./persons.js";
 import { PersonsPage, useSample, ROOMS } from "./persons-page.js";
 import { useCaps, useSetup, CapsBanner, CapsSections, SetupScreen, slug } from "./caps.js";
@@ -55,7 +56,7 @@ let STALE = { off: 0, hosts: {} };
 const staleAt = (s) => (s?.host && STALE.hosts[s.host] && s.state !== "past" && s.state !== "stopped" ? STALE.hosts[s.host] : STALE.off && s?.state === "working" ? STALE.off : 0);
 const ago = (s) => { const t = staleAt(s); return t ? `as of ${hhmm(t)}` : age(rowAt(s)); };
 
-let HOME = "", CLAUDE_THEME = "dark";
+let HOME = "", CLAUDE_THEME = "dark", WISP = null;
 const cssColors = (scheme, names) => {
   const probe = document.createElement("i");
   probe.style.cssText = `position: absolute; visibility: hidden; color-scheme: ${scheme}`;
@@ -724,6 +725,7 @@ function App() {
   if (me === null) return html`<${Login} onDone=${setMe} />`;
   HOME = me.home || HOME;
   CLAUDE_THEME = me.claudeTheme || CLAUDE_THEME;
+  WISP = me.wisp || null;
   LOOK.adopt(me.look);
   MULTI = (me.hosts || []).length > 1;
   HERE = me.host || "";
@@ -7631,7 +7633,7 @@ function Lead({ text, images, files, at, when, via, channel, pastes, mark }) {
   if (via?.wa?.added) return html`<${WAAdded} v=${via} at=${at} />`;
   return html`${via?.news?.length > 0 && via.news.map((n) => html`<p class="evt vnews">${n}</p>`)}<div class=${via?.wa ? "lead via wa" : via ? "lead via" : spoken ? "lead spoken" : "lead"}>${via?.wa ? html`<${WAHead} v=${via} at=${at} />${html`<${WAExtras} w=${via.wa} />`}` : via ? html`<${ViaHead} v=${via} at=${at} when=${when} />` : html`<div class="lead-at">${channel && channel !== "atc" && html`<span class="lch">${chIcon(channel)}</span>`}${youOn(channel)} ${at}${mark?.heard && html` <span class="cutchip" title=${`It had said: «${mark.heard}»`}>cut in</span>`}</div>`}<div class="prose ptxt ${long && !all ? "clamp" : ""}">${parts.map((x) => x.paste ? html`<details class="paste"><summary>Pasted, ${plural(x.paste.split("\n").length, "line")}</summary><pre>${x.paste}</pre></details>` : html`<div dangerouslySetInnerHTML=${{ __html: x.html }}></div>`)}</div>
     ${mark?.alt && html`<p class="alt">or «${mark.alt}»</p>`}${mark?.altOnly && html`<p class="alt">only the second reading heard this</p>`}
-    ${long && html`<button class="kb more" onClick=${() => setAll(!all)}>${all ? "Show less" : "Show all"}</button>`}
+    ${long && html`<button class="kb more" onClick=${() => setAll(!all)}>${all ? "Show less" : "Show all"}</button>`}<${WispEmbeds} text=${text} />
     ${files > 0 && html`<span class="attl">${plural(files, "attachment")}</span>`}
     ${(images || []).length > 0 && html`<span class="imgs">${images.map((src) => html`<img src=${src} alt="Image you attached" />`)}</span>`}</div>`;
 }
@@ -7732,6 +7734,27 @@ function SessionPeek() {
   const x = p.x, line = x.state === "working" ? doing(x) : headline(x);
   return html`<div class="speek" style=${`left:${Math.max(8, p.left)}px;top:${p.top}px`} role="tooltip"><div class="spt"><${StateBlock} s=${x} mini /><b>${x.title || "Untitled"}</b><span>${WORD[x.state] || x.state} · ${ago(x)}</span></div>${line && html`<p>${line}</p>`}</div>`;
 }
+function WispEmbeds({ text }) {
+  const refs = useMemo(() => wispLinks(text, WISP?.hosts), [text]);
+  return refs.length > 0 && html`<div class="wisps">${refs.map((r) => html`<${WispEmbed} key=${r} r=${r} />`)}</div>`;
+}
+
+function WispEmbed({ r }) {
+  const box = useRef(null);
+  useEffect(() => {
+    let on = true;
+    const el = box.current, stop = whenNear(el, () => loadWisp(WISP.server).then((ok) => {
+      if (!on || !ok || el.firstChild) return;
+      const w = document.createElement("wisp-embed");
+      w.setAttribute("ref", r);
+      w.setAttribute("size", "compact");
+      el.append(w);
+    }));
+    return () => { on = false; stop(); };
+  }, [r]);
+  return html`<div class="wisp" ref=${box}></div>`;
+}
+
 function Prose({ text, id, cut, dest }) {
   useLive();
   const h = useMemo(() => {
@@ -7739,7 +7762,7 @@ function Prose({ text, id, cut, dest }) {
     const body = at < 0 || !/\w/.test(text.slice(at)) ? render(text) : `${render(text.slice(0, at))}<p class="cutin">you cut in here</p><div class="unheard">${render(text.slice(at))}</div>`;
     let j = 0; return body.replace(/<h([1-4])>(.*?)<\/h\1>/gs, (_, n, inner) => `<h${n} id="${id}h${j++}">${inner}<button class="hlink" data-link aria-label="Copy a link to this heading" title="Copy a link to this heading">#</button></h${n}>`);
   }, [text, cut, LIVE_NAMES]);
-  return html`<div class="prose" lang=${langOf(text)} dangerouslySetInnerHTML=${{ __html: h }}></div><div class="mbar"><button class="mcopy" data-copy data-src=${text}>Copy</button><button class="mcopy" data-link title="Copy a link to this reply">Link</button>${dest && html`<span class="dest">${dest}</span>`}</div>`;
+  return html`<div class="prose" lang=${langOf(text)} dangerouslySetInnerHTML=${{ __html: h }}></div><${WispEmbeds} text=${text} /><div class="mbar"><button class="mcopy" data-copy data-src=${text}>Copy</button><button class="mcopy" data-link title="Copy a link to this reply">Link</button>${dest && html`<span class="dest">${dest}</span>`}</div>`;
 }
 
 function LiveRow({ s, step, since, steps }) {
