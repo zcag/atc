@@ -101,6 +101,9 @@ type Server struct {
 	// other addresses its links come under (ATC_WISP_HOSTS).
 	Wisp      string
 	WispHosts []string
+	// PagesURL is a site of their own that pages are served from (ATC_PAGES_URL), so they can keep an origin, and with it
+	// what an embedded app needs, without reaching atc's API: that site serves nothing but signed links and the page kit.
+	PagesURL  string
 	hub       *hubLink
 	guests    *hubLink
 	Reachable func() string
@@ -378,6 +381,17 @@ func crossSite(r *http.Request) bool {
 
 func (s *Server) auth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.onPagesSite(r) {
+			if !isOutputLink(r) && !pageKit(r) {
+				http.NotFound(w, r)
+				return
+			}
+			if o := origin(s.PublicURL); o != "" {
+				w.Header().Set("Access-Control-Allow-Origin", o)
+			}
+			next.ServeHTTP(&ownOrigin{ResponseWriter: w}, r)
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") && crossSite(r) {
 			log.Printf("auth: refused cross-site %s %s from %s", r.Method, r.URL.Path, r.Header.Get("Origin"))
 			http.Error(w, "cross-site request refused", http.StatusForbidden)
@@ -420,6 +434,49 @@ func (s *Server) auth(next http.Handler) http.Handler {
 	})
 }
 
+func (s *Server) onPagesSite(r *http.Request) bool {
+	u, err := url.Parse(s.PagesURL)
+	return err == nil && u.Host != "" && strings.EqualFold(r.Host, u.Host)
+}
+
+func pageKit(r *http.Request) bool {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		return false
+	}
+	switch p := r.URL.Path; p {
+	case "/atc.js", "/atc.css", "/tokens.css":
+		return true
+	default:
+		return strings.HasPrefix(p, "/vendor/fonts/") && !strings.Contains(p, "..")
+	}
+}
+
+// ownOrigin lets a page served from the pages site keep that site as its origin, which a page's sandbox otherwise takes
+// away. It is added here rather than where the file is served because a peer's pages come through this machine.
+type ownOrigin struct {
+	http.ResponseWriter
+	wrote bool
+}
+
+func (w *ownOrigin) WriteHeader(code int) {
+	if !w.wrote {
+		w.wrote = true
+		if c := w.Header().Get("Content-Security-Policy"); strings.HasPrefix(c, "sandbox ") && !strings.Contains(c, "allow-same-origin") {
+			w.Header().Set("Content-Security-Policy", c+" allow-same-origin")
+		}
+	}
+	w.ResponseWriter.WriteHeader(code)
+}
+
+func (w *ownOrigin) Write(b []byte) (int, error) {
+	if !w.wrote {
+		w.WriteHeader(http.StatusOK)
+	}
+	return w.ResponseWriter.Write(b)
+}
+
+func (w *ownOrigin) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
 func (s *Server) isMaster(tok string) bool {
 	return tok != "" && subtle.ConstantTimeCompare([]byte(tok), []byte(s.Token)) == 1
 }
@@ -455,6 +512,9 @@ func (s *Server) me() map[string]any {
 		"web": s.web, "call": s.CallLine != "", "look": s.look()}
 	if s.Pal != "" {
 		me["pal"] = map[string]any{"server": s.Pal, "token": s.PalToken}
+	}
+	if o := origin(s.PagesURL); o != "" {
+		me["pages"] = o
 	}
 	if s.Wisp != "" {
 		hosts := []string{origin(s.Wisp)}
@@ -505,7 +565,7 @@ var appPath = regexp.MustCompile(`^/(pages|p)(/[^/]+)?/?$`)
 func (s *Server) static() http.Handler {
 	files := http.FileServerFS(s.Web)
 	more := ""
-	for _, a := range []string{s.Pal, s.Wisp} {
+	for _, a := range []string{s.Pal, s.Wisp, s.PagesURL} {
 		if o := origin(a); o != "" {
 			more += " " + o
 		}

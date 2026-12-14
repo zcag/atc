@@ -264,6 +264,7 @@ func serve(args []string) error {
 		Pal:          strings.TrimRight(os.Getenv("ATC_PAL"), "/"),
 		PalToken:     os.Getenv("ATC_PAL_TOKEN"),
 		Wisp:         strings.TrimRight(os.Getenv("ATC_WISP"), "/"),
+		PagesURL:     strings.TrimRight(os.Getenv("ATC_PAGES_URL"), "/"),
 		WispHosts:    strings.FieldsFunc(os.Getenv("ATC_WISP_HOSTS"), func(r rune) bool { return r == ',' || r == ' ' }),
 		CallTestFrom: strings.FieldsFunc(os.Getenv("ATC_CALL_TEST_FROM"), func(r rune) bool { return r == ',' || r == ' ' }),
 		PublicURL:    strings.TrimRight(os.Getenv("ATC_PUBLIC_URL"), "/"),

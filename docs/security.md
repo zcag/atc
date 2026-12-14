@@ -58,7 +58,8 @@ else [is not behind the token](#what-is-not-behind-the-token). On a network you 
 Pages and previews are written by agents and can hold text nobody vetted (mail, web pages). They run
 sandboxed through a CSP `sandbox` header, away from atc's own login. A page can run only the commands
 its session declared with `atc show --action`, without a shell, for at most 30 seconds, and each run
-is logged. Declare only commands that are safe with any arguments: see [Pages](pages.md#how-pages-work).
+is logged. With `ATC_PAGES_URL` set, pages load from that other site and keep its origin; that site
+serves only signed links and the page kit, so the origin reaches no API ([Pages](pages.md#a-site-of-their-own)). Declare only commands that are safe with any arguments: see [Pages](pages.md#how-pages-work).
 
 ## Sessions and approval
 

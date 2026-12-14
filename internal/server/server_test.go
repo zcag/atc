@@ -474,6 +474,52 @@ func TestOutputFileLinks(t *testing.T) {
 	}
 }
 
+func TestPagesSite(t *testing.T) {
+	st, _ := store.Open(filepath.Join(t.TempDir(), "meta.json"))
+	s := &Server{M: &sessions.Manager{CLI: claude.CLI{Bin: fakeClaude(t)}, Index: history.New(t.TempDir()), Store: st}, Term: &attach.Hub{},
+		Web:   fstest.MapFS{"index.html": {Data: []byte("app")}, "atc.js": {Data: []byte("kit")}, "app.js": {Data: []byte("app")}, "vendor/fonts/a.woff2": {Data: []byte("font")}},
+		Token: "tok", PagesURL: "https://pages.example"}
+	ts := serve(t, s)
+	dir := t.TempDir()
+	os.WriteFile(filepath.Join(dir, "index.html"), []byte("<h1>hi</h1>"), 0o644)
+	link := s.fileURL("sid1", filepath.Join(dir, "index.html"), time.Now().Add(time.Hour).Unix())
+	on := func(host, path, tok string) (*http.Response, string) {
+		req, _ := http.NewRequest("GET", ts.URL+path, nil)
+		req.Host = host
+		if tok != "" {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		return res, string(b)
+	}
+
+	res, body := on("pages.example", link, "")
+	if csp := res.Header.Get("Content-Security-Policy"); res.StatusCode != 200 || !strings.HasPrefix(body, "<h1>hi</h1>") || !strings.HasPrefix(csp, "sandbox ") || !strings.HasSuffix(csp, " allow-same-origin") {
+		t.Errorf("a page on the pages site keeps its origin: %d %q %q", res.StatusCode, body, csp)
+	}
+	if res, _ := on("atc.example", link, ""); strings.Contains(res.Header.Get("Content-Security-Policy"), "allow-same-origin") {
+		t.Error("a page on atc's own site must stay without an origin")
+	}
+	for _, p := range []string{"/atc.js", "/vendor/fonts/a.woff2"} {
+		if res, _ := on("pages.example", p, ""); res.StatusCode != 200 {
+			t.Errorf("the page kit %s: %d", p, res.StatusCode)
+		}
+	}
+	for _, p := range []string{"/", "/app.js", "/api/me", "/api/sessions", "/?token=tok"} {
+		if res, _ := on("pages.example", p, "tok"); res.StatusCode != 404 {
+			t.Errorf("the pages site serves only pages, yet %s: %d", p, res.StatusCode)
+		}
+	}
+	if res, _ := on("atc.example", "/api/me", "tok"); res.StatusCode != 200 {
+		t.Errorf("atc's own site: %d", res.StatusCode)
+	}
+}
+
 func TestStartFromPreset(t *testing.T) {
 	bin := fakeClaude(t)
 	dir := t.TempDir()

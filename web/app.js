@@ -56,7 +56,7 @@ let STALE = { off: 0, hosts: {} };
 const staleAt = (s) => (s?.host && STALE.hosts[s.host] && s.state !== "past" && s.state !== "stopped" ? STALE.hosts[s.host] : STALE.off && s?.state === "working" ? STALE.off : 0);
 const ago = (s) => { const t = staleAt(s); return t ? `as of ${hhmm(t)}` : age(rowAt(s)); };
 
-let HOME = "", CLAUDE_THEME = "dark", WISP = null;
+let HOME = "", CLAUDE_THEME = "dark", WISP = null, PAGES_SITE = "";
 const cssColors = (scheme, names) => {
   const probe = document.createElement("i");
   probe.style.cssText = `position: absolute; visibility: hidden; color-scheme: ${scheme}`;
@@ -726,6 +726,7 @@ function App() {
   HOME = me.home || HOME;
   CLAUDE_THEME = me.claudeTheme || CLAUDE_THEME;
   WISP = me.wisp || null;
+  PAGES_SITE = me.pages || "";
   LOOK.adopt(me.look);
   MULTI = (me.hosts || []).length > 1;
   HERE = me.host || "";
@@ -5019,7 +5020,7 @@ function FileBody({ f, frame }) {
   return html`
     <div class="fbody ${f.kind}">
       ${f.kind === "image" ? html`<img src=${f.url} alt=${baseName(f.path)} />`
-        : f.kind === "html" ? frame || html`<iframe src=${f.url} sandbox="allow-scripts allow-forms allow-popups allow-modals"></iframe>`
+        : f.kind === "html" ? frame || html`<iframe src=${onPages(f.url)} sandbox=${"allow-scripts allow-forms allow-popups allow-modals" + ownOrigin(onPages(f.url))}></iframe>`
         : f.kind === "video" ? html`<video src=${f.url} controls autoplay playsinline></video>`
         : f.kind === "audio" ? html`<audio src=${f.url} controls autoplay></audio>`
         : pdfInline ? html`<iframe src=${f.url}></iframe>`
@@ -5096,7 +5097,9 @@ const pageStatus = (p) => {
 };
 const pageFresh = (p) => !!pageStatus(p);
 const pageTitle = (p) => p.title || p.name;
-const pageSrc = (p) => p.url && `${p.url}?v=${pageAt(p)}`;
+const onPages = (u) => (PAGES_SITE && u?.startsWith("/api/sessions/") ? PAGES_SITE + u : u);
+const ownOrigin = (u) => (PAGES_SITE && u?.startsWith(PAGES_SITE + "/") ? " allow-same-origin" : "");
+const pageSrc = (p) => p.url && `${p.kind === "html" ? onPages(p.url) : p.url}?v=${pageAt(p)}`;
 const pageInfo = (p) => p.gone ? "file is gone" : `${KIND_LABEL[p.kind] || "Page"} · updated ${agoLong(p.updated || p.shown)}`;
 const pageLink = (sid, name) => `#/s/${sid}/p/${encodeURIComponent(name)}`;
 const aloneLink = (sid, name) => `#/p/${sid}/${encodeURIComponent(name)}`;
@@ -5111,7 +5114,7 @@ const splitRef = (r) => { const i = (r || "").indexOf("#"); return i < 0 ? [r, n
 const pageRef = (p) => (p.at ? `${p.name}#${p.at}` : p.name);
 let AT_SEQ = 0;
 const atOf = (ref) => { const [name, id] = splitRef(ref); return id ? { name, id, seq: ++AT_SEQ } : null; };
-const atcRoute = (href) => { const u = new URL(href, location.href); return u.host !== location.host ? null : u.pathname === "/" ? u.hash || null : pathRoute(u.pathname, u.hash); };
+const atcRoute = (href) => { const u = new URL(href, location.href); return u.host !== location.host && u.origin !== PAGES_SITE ? null : u.pathname === "/" ? u.hash || null : pathRoute(u.pathname, u.hash); };
 const routePage = () => { const m = location.hash.match(/^#\/(?:s|agents)\/[^/]+\/p\/(.+)$/); return m ? decodeURIComponent(m[1]) : null; };
 let LAST_KEY = 0;
 addEventListener("keydown", () => { LAST_KEY = Date.now(); }, true);
@@ -5226,7 +5229,7 @@ function PageFrame({ p, at, onSend, say, changes }) {
     if (p.stateAt) for (const w of Object.values(frames.current)) w?.contentWindow?.postMessage({ atc: 1, op: "state" }, "*");
   }, [p.stateAt]);
   const frame = (u, hidden) => html`<iframe key=${u} ref=${(el) => { frames.current[u] = el; }} src=${hidden && jump.current ? `${u}#${jump.current}` : u} class=${hidden ? "next" : ""}
-    sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads"
+    sandbox=${"allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox allow-modals allow-downloads" + ownOrigin(u)}
     onLoad=${hidden ? () => { delete frames.current[cur]; setCur(u); setNext(null); } : null}></iframe>`;
   return html`<div class="pframe">${frame(cur, false)}${next && frame(next, true)}</div>`;
 }

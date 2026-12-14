@@ -265,6 +265,24 @@ func urlCheck(key, off string) func(context.Context, Env) Result {
 	}
 }
 
+func checkPagesSite(ctx context.Context, env Env) Result {
+	u := strings.TrimRight(env.Get("ATC_PAGES_URL"), "/")
+	if u == "" {
+		return Result{Missing, "Not set up. Pages run without an origin."}
+	}
+	code, b, err := fetch(ctx, u+"/atc.js")
+	if err != nil {
+		return down(u, err)
+	}
+	if code != 200 || bytes.HasPrefix(bytes.TrimSpace(b), []byte("<")) {
+		return Result{Broken, fmt.Sprintf("%s does not serve atc's page kit (%d): point it at atc, and restart atc after setting it.", site(u), code)}
+	}
+	if code, _, _ := fetch(ctx, u+"/api/me"); code != 404 {
+		return Result{Broken, site(u) + " answers atc's API: it must be a name atc serves only pages on. Restart atc after setting it."}
+	}
+	return Result{OK, site(u) + " serves pages."}
+}
+
 func checkWisp(ctx context.Context, env Env) Result {
 	u := strings.TrimRight(env.Get("ATC_WISP"), "/")
 	if u == "" {

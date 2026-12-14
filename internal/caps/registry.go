@@ -86,6 +86,14 @@ func All() []Cap {
 			Cost:  "Free.",
 		},
 		{
+			ID: "pages-site", Title: "Pages' own site", Group: Core, Optional: true, Why: "Pages keep an origin of their own, which an app embedded in a page (a Wisp link, a sign-in) needs. Without it they still work, sandboxed without one.",
+			Needs:  []string{"reach"},
+			Fields: []Field{{Key: "ATC_PAGES_URL", Label: "Address", Hint: "https://atc-pages.example", URL: true}},
+			Check:  checkPagesSite,
+			Fix:    Fix{Text: "Point a second name at atc, on another site than atc's address (not a subdomain of it), behind the same HTTPS, and enter it here. Restart atc after.", Guide: "pages#a-site-of-their-own"},
+			Cost:   "Free.",
+		},
+		{
 			ID: "wisp", Title: "Wisp links", Group: Core, Optional: true, Why: "Shows a message, draft or parcel a session links to in Wisp, your inbox, right under the message that mentions it. The link itself works without it.",
 			Fields: []Field{{Key: "ATC_WISP", Label: "Wisp address", Hint: "https://wisp.example", URL: true},
 				{Key: "ATC_WISP_HOSTS", Label: "Other addresses its links use (optional)", Hint: "https://inbox.example"}},

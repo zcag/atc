@@ -54,4 +54,14 @@ An agent shows you something to look at (a report, a handover, a diagram, a scre
 
 A folder shows its `index.html`, with the files beside it loading by relative path. HTML, images,
 Markdown, PDF, CSV/TSV, video and audio render. Pages run sandboxed, away from atc's own login.
+
+### A site of their own
+
+A sandboxed page has no origin, so what needs one inside it fails: an embedded app's sign-in, its
+storage, a frame that only lets certain sites hold it ([Wisp links](using.md#wisp-links) are one).
+`ATC_PAGES_URL` gives pages a site of their own: put a second name in front of atc, on another site
+than atc's address (`https://atc-pages.example` next to `https://atc.example`, not a subdomain of it,
+which a browser counts as the same site), and pages load from there with that name as their origin.
+That site answers only the pages' signed links and the kit (`/atc.js`, `/atc.css`, `/tokens.css`,
+fonts): no app, no API, so a page still can't act as you. `window.atc` works the same.
 `atc show -h` is the reference agents read; atc's MCP instructions point every agent at it.
