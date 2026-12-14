@@ -54,8 +54,9 @@ func dialCmd(args []string) error {
 		}
 		var err error
 		switch {
-		case !strings.HasPrefix(a, "-") && req["to"] == nil:
-			req["to"] = a
+		case !strings.HasPrefix(a, "-"):
+			to, _ := req["to"].(string)
+			req["to"] = to + a
 		case flag == "name" || flag == "called" || flag == "reason" || flag == "brief":
 			var x string
 			if x, err = val(); err == nil && flag == "brief" && x == "-" {
