@@ -16,6 +16,8 @@ export function wispLinks(text, hosts, max = 3) {
   return out;
 }
 
+export const themeWisp = (el, scheme) => (scheme === "light" || scheme === "dark" ? el.setAttribute("theme", scheme) : el.removeAttribute("theme"));
+
 let LOADED = null;
 export function loadWisp(server) {
   return (LOADED ||= new Promise((done) => {

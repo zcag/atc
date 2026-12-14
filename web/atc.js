@@ -20,9 +20,18 @@
     waiting.delete(m.id);
     m.error ? w.no(new Error(m.error)) : w.ok(m.value);
   });
+  let wispTheme = null;
+  const themeWisps = (n) => {
+    if (wispTheme === null || !n.querySelectorAll || !document.querySelector("wisp-embed")) return;
+    for (const w of [n, ...n.querySelectorAll("wisp-embed")])
+      if (w.localName === "wisp-embed") wispTheme ? w.setAttribute("theme", wispTheme) : w.removeAttribute("theme");
+  };
+  new MutationObserver((ms) => ms.forEach((m) => m.addedNodes.forEach(themeWisps))).observe(document.documentElement, { childList: true, subtree: true });
   const look = ({ scheme, theme }) => {
     const r = document.documentElement;
     if (!getComputedStyle(r).getPropertyValue("--ink")) return;
+    wispTheme = scheme === "light" || scheme === "dark" ? scheme : "";
+    themeWisps(document);
     if (scheme === "light" || scheme === "dark") r.dataset.scheme = scheme; else delete r.dataset.scheme;
     if (!/^[a-z]*$/.test(theme || "")) return;
     if (theme && !document.querySelector(`link[data-atc-theme="${theme}"]`)) {

@@ -15,7 +15,7 @@ import { numberedLists } from "./md-lists.js";
 import { diffBlock, esc, marksOver, wordRanges } from "./md-diff.js";
 import { ansiParts, clipView, cutAt, fileRef, githubIssue, isSha, issueRefs, linkSessions, shortURL, slug as headingSlug, spotLink, spotOf, stripAnsi } from "./md-refs.js";
 import { glider, GLIDE_KEYS } from "./glide.js";
-import { wispLinks, loadWisp, whenNear } from "./wisp.js";
+import { wispLinks, loadWisp, whenNear, themeWisp } from "./wisp.js";
 import { personOf, speakers, VIEWS, nextView, personLangs, langName, voiceName } from "./persons.js";
 import { PersonsPage, useSample, ROOMS } from "./persons-page.js";
 import { useCaps, useSetup, CapsBanner, CapsSections, SetupScreen, slug } from "./caps.js";
@@ -132,7 +132,7 @@ const LOOK = {
   },
 };
 LOOK.load();
-addEventListener("atc-look", () => LOOK.restyle());
+addEventListener("atc-look", () => { LOOK.restyle(); for (const w of document.querySelectorAll("wisp-embed")) themeWisp(w, LOOK.scheme); });
 addEventListener("message", (e) => { if (e.data?.atc === 1 && e.data.op === "hello" && e.source) e.source.postMessage(LOOK.message(), "*"); });
 const tilde = (p) => {
   if (!p) return "";
@@ -7751,6 +7751,7 @@ function WispEmbed({ r }) {
       const w = document.createElement("wisp-embed");
       w.setAttribute("ref", r);
       w.setAttribute("size", "compact");
+      themeWisp(w, LOOK.scheme);
       el.append(w);
     }));
     return () => { on = false; stop(); };

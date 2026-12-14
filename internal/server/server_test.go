@@ -477,7 +477,7 @@ func TestOutputFileLinks(t *testing.T) {
 func TestPagesSite(t *testing.T) {
 	st, _ := store.Open(filepath.Join(t.TempDir(), "meta.json"))
 	s := &Server{M: &sessions.Manager{CLI: claude.CLI{Bin: fakeClaude(t)}, Index: history.New(t.TempDir()), Store: st}, Term: &attach.Hub{},
-		Web:   fstest.MapFS{"index.html": {Data: []byte("app")}, "atc.js": {Data: []byte("kit")}, "app.js": {Data: []byte("app")}, "vendor/fonts/a.woff2": {Data: []byte("font")}},
+		Web:   fstest.MapFS{"index.html": {Data: []byte("app")}, "atc.js": {Data: []byte("kit")}, "app.js": {Data: []byte("app")}, "vendor/fonts/a.woff2": {Data: []byte("font")}, "themes/x.css": {Data: []byte("css")}},
 		Token: "tok", PagesURL: "https://pages.example"}
 	ts := serve(t, s)
 	dir := t.TempDir()
@@ -505,7 +505,7 @@ func TestPagesSite(t *testing.T) {
 	if res, _ := on("atc.example", link, ""); strings.Contains(res.Header.Get("Content-Security-Policy"), "allow-same-origin") {
 		t.Error("a page on atc's own site must stay without an origin")
 	}
-	for _, p := range []string{"/atc.js", "/vendor/fonts/a.woff2"} {
+	for _, p := range []string{"/atc.js", "/vendor/fonts/a.woff2", "/themes/x.css"} {
 		if res, _ := on("pages.example", p, ""); res.StatusCode != 200 {
 			t.Errorf("the page kit %s: %d", p, res.StatusCode)
 		}

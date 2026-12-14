@@ -63,5 +63,5 @@ storage, a frame that only lets certain sites hold it ([Wisp links](using.md#wis
 than atc's address (`https://atc-pages.example` next to `https://atc.example`, not a subdomain of it,
 which a browser counts as the same site), and pages load from there with that name as their origin.
 That site answers only the pages' signed links and the kit (`/atc.js`, `/atc.css`, `/tokens.css`,
-fonts): no app, no API, so a page still can't act as you. `window.atc` works the same.
+themes, fonts): no app, no API, so a page still can't act as you. `window.atc` works the same.
 `atc show -h` is the reference agents read; atc's MCP instructions point every agent at it.

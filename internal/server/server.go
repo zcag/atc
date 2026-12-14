@@ -447,7 +447,7 @@ func pageKit(r *http.Request) bool {
 	case "/atc.js", "/atc.css", "/tokens.css":
 		return true
 	default:
-		return strings.HasPrefix(p, "/vendor/fonts/") && !strings.Contains(p, "..")
+		return (strings.HasPrefix(p, "/vendor/fonts/") || strings.HasPrefix(p, "/themes/")) && !strings.Contains(p, "..")
 	}
 }
 
