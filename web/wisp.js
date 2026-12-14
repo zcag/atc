@@ -7,8 +7,8 @@ export function wispLinks(text, hosts, max = 3) {
     let u;
     try { u = new URL(raw.replace(/[.,;:!?*_~]+$/, "")); } catch { continue; }
     const path = u.pathname.replace(/\/$/, "");
-    if (!hosts.includes(u.origin) || !ITEM.test(path)) continue;
     const one = [["m", u.searchParams.get("m")], ["d", u.searchParams.get("d")]].find(([, v]) => /^\d+$/.test(v || ""));
+    if (!hosts.includes(u.origin) || !(ITEM.test(path) || (path === "/drafts" && one?.[0] === "d"))) continue;
     const ref = u.origin + path + (one ? `?${one[0]}=${one[1]}` : "");
     if (!out.includes(ref)) out.push(ref);
     if (out.length >= max) break;

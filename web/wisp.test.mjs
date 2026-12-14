@@ -9,10 +9,11 @@ test("links to a conversation, a message, a draft and a GitHub draft", () => {
     ["https://inbox.example/now/123", "https://mail.example/inbox/9?m=44"]);
   assert.deepEqual(wispLinks("[the reply](https://inbox.example/todo/5?d=7)", HOSTS), ["https://inbox.example/todo/5?d=7"]);
   assert.deepEqual(wispLinks("https://inbox.example/github/12/", HOSTS), ["https://inbox.example/github/12"]);
+  assert.deepEqual(wispLinks("https://inbox.example/drafts?d=3", HOSTS), ["https://inbox.example/drafts?d=3"]);
 });
 
 test("other hosts, lists and pages without an id stay plain", () => {
-  for (const t of ["https://other.example/now/1", "https://inbox.example/now", "https://inbox.example/accounts", "https://inbox.example/now/12/x", "https://inbox.example/now/abc", ""])
+  for (const t of ["https://other.example/now/1", "https://inbox.example/now", "https://inbox.example/accounts", "https://inbox.example/now/12/x", "https://inbox.example/now/abc", "https://inbox.example/drafts", "https://inbox.example/drafts?m=3", ""])
     assert.deepEqual(wispLinks(t, HOSTS), [], t);
   assert.deepEqual(wispLinks("https://inbox.example/now/1", []), []);
 });
