@@ -143,6 +143,8 @@ func main() {
 		err = group(args)
 	case "call":
 		err = callCmd(args)
+	case "dial":
+		err = dialCmd(args)
 	case "hub":
 		err = hubCmd(args)
 	case "voice":

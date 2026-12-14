@@ -166,7 +166,7 @@
  "NO_REASON": "belirtilmedi",
  "CALL_ENDED": "[görüşme bitti] ",
  "CALL_OVER": "(Görüşme kapandı. Yarım kalan bir iş varsa bitir, sonucunu `atc notify` ile kısaca bildir.)",
- "CALL_OVER_GUEST": "({guest} ile görüşme kapandı. Ada'ın bilmesi ya da karar vermesi gereken bir şey çıktıysa report ile asistana bildir; ona söz verdiğin bir şey varsa onu da takip et.)",
+ "CALL_OVER_GUEST": "({guest} ile görüşme kapandı. Ada'ın bilmesi ya da karar vermesi gereken bir şey çıktıysa report ile asistana bildir; ona söz verdiğin bir şey varsa onu da takip et. atc dial'dan gelen bir özeti varsa: amacına ulaşıp vedalaşarak bittiyse, isteyene nasıl geçtiğini bildir ve atc dial done {guest} çalıştır; kesildiyse, düştüyse ya da yarıda kaldıysa, nerede kaldığını özete yaz ve açık bırak, geri aradığında sana ulaşsın.)",
  "NOT_PICKED_UP": "(Açmadı: telefon çaldı ama açmadı, hazırladığın açılış duyulmadı.)",
  "SIM_OVER": "(Görüşme kapandı, bu bir testti; bir şey yapma.)",
  "STT": {

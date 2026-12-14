@@ -144,7 +144,7 @@ var sections = []struct {
 }{
 	{"Sessions", []string{"ls", "attach", "new", "send", "resume", "stop", "rm", "rename", "pin", "unpin", "park", "unpark", "backlog", "history", "summary", "outputs", "mcp"}},
 	{"Pages and boards", []string{"show", "pages", "board", "open", "state", "browser"}},
-	{"Phone, messages and calls", []string{"notify", "wa", "guest", "group", "call", "hub", "voice", "app"}},
+	{"Phone, messages and calls", []string{"notify", "wa", "guest", "group", "call", "dial", "hub", "voice", "app"}},
 	{"Usage and machines", []string{"usage", "limits", "top", "why", "profile"}},
 	{"Setup and server", []string{"setup", "doctor", "service", "prompts", "serve", "login", "pair", "peer", "token", "version"}},
 }
@@ -538,6 +538,23 @@ first number in $ATC_WHATSAPP_OWNER. The phone shows the call as from $ATC_CALL_
 When they pick up, the assistant speaks first and knows the reason; from another session, it
 also knows who asked and passes their answer back to you with send. Without --wait it returns
 at once; a call nobody picks up comes back to your session as a message saying so.`,
+	},
+	"dial": {
+		what:  "have the assistant's line call someone else, anyone, about something, and take their call back.",
+		usage: []string{"NUMBER|NAME --reason TEXT [--name NAME] [--called NAME] [--brief TEXT|-] [--whatsapp]", "ls", "done NAME"},
+		flags: [][2]string{
+			{"--reason TEXT", "why the call is made, said in the opening"},
+			{"--name NAME", "someone new: the lowercase name their notes go under, in ~/guests/NAME"},
+			{"--called NAME", "what to call them on the phone"},
+			{"--brief TEXT", "everything the caller needs: who they are, what to get or tell, what was said before, who to report to; - reads it from stdin"},
+			{"--whatsapp", "a WhatsApp voice call instead of the SIM"},
+		},
+		examples: []string{"atc dial +15550100 --name ada --called Ada --reason 'confirm Friday' --brief 'Ada fixes the boiler; ask if Friday 10:00 still works'", "atc dial ls", "atc dial done ada"},
+		more: `Only when the user asked for the call. The guests' conversation takes it, with the brief
+written to ~/guests/NAME/call.md, and gets that brief again on every call with them, so a
+call back (theirs after a missed or dropped call) still knows what it is about. Someone who
+is not a guest is answered only while their call is open: once a call with them ends
+properly, atc dial done NAME closes it and their number rings out again. A guest stays one.`,
 	},
 	"hub": {
 		what:  "the assistant's one conversation, shared by atc, WhatsApp and phone calls.",

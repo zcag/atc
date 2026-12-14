@@ -27,6 +27,7 @@ LOG = f"{STATE}/calls.jsonl"
 TRACES = f"{STATE}/app-traces"
 CONFIG = os.environ.get("ATC_CONFIG_DIR") or (os.environ["XDG_CONFIG_HOME"] + "/atc" if os.environ.get("XDG_CONFIG_HOME") else "~/.config/atc")
 GUESTS = os.path.expanduser(f"{CONFIG}/guests")
+CALLEES = os.path.expanduser(f"{CONFIG}/callees")
 
 status = {"bridge": "starting", "call": "idle", "precise": "idle", "number": None, "audio": False}
 app_status = {"call": "idle", "precise": "idle", "number": None, "audio": False}
@@ -44,11 +45,15 @@ async def adb(*args):
 
 
 def guest_number(name, digits):
-    """Whether atc's guest list (`name number [called]` per line) gives this guest this number."""
-    try:
-        lines = open(GUESTS).read().splitlines()
-    except OSError:
-        return False
+    """Whether atc's guest list or its callees (people `atc dial` called, `name number [called]` per line) give this
+    name this number."""
+    lines = []
+    for path in (GUESTS, CALLEES):
+        try:
+            with open(path) as f:
+                lines += f.read().splitlines()
+        except OSError:
+            pass
     return any(len(p) >= 2 and p[0] == name and re.sub(r"\D", "", p[1])[-10:] == digits[-10:]
                for p in (line.split("#")[0].split() for line in lines))
 
@@ -575,7 +580,7 @@ async def command(msg, line=None):
             return {"event": "error", "error": "line busy"}
         guest = msg.get("guest") and guest_number(msg["guest"], digits) and msg["guest"]
         if not digits or digits[-10:] not in DIAL_ALLOW and not guest:
-            return {"event": "error", "error": f"dial refused: {msg.get('number')} is in neither DELTA_CALL_DIAL_ALLOW nor atc's guest list under {msg.get('guest')!r}"}
+            return {"event": "error", "error": f"dial refused: {msg.get('number')} is in neither DELTA_CALL_DIAL_ALLOW nor atc's guest list or callees under {msg.get('guest')!r}"}
         rec = app_call if msg.get("via") == "app" else call
         rec.clear()
         rec.update(start=time.time(), direction="out", answered=False, number=msg["number"], via=msg.get("via", "phone"),

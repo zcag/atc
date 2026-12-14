@@ -332,6 +332,17 @@ func (c *Client) Call(req map[string]any) (string, error) {
 	return r.Outcome, waits.do("POST", "/api/call", req, &r)
 }
 
+func (c *Client) Dial(req map[string]any) (r struct{ Name, Brief string }, err error) {
+	return r, c.do("POST", "/api/dial", req, &r)
+}
+
+func (c *Client) Dials() (r []struct {
+	Name, Number, Brief string
+	Guest               bool
+}, err error) {
+	return r, c.do("GET", "/api/dial", nil, &r)
+}
+
 func (c *Client) Show(sid string, req map[string]any) (r struct {
 	Page    pages.Page `json:"page"`
 	Created bool       `json:"created"`

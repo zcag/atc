@@ -358,6 +358,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/whatsapp/groups", s.waGroups)
 	mux.HandleFunc("POST /api/whatsapp/groups", s.waGroups)
 	mux.HandleFunc("POST /api/call", s.call)
+	mux.HandleFunc("GET /api/dial", s.dial)
+	mux.HandleFunc("POST /api/dial", s.dial)
 	mux.HandleFunc("GET /api/call/line", s.callLine)
 	mux.HandleFunc("POST /api/call/diag", s.callDiag)
 	mux.HandleFunc("GET /api/sessions/{sid}/stream", s.hubStream)

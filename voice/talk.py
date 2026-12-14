@@ -35,6 +35,8 @@ PERSONS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "persons.json
 PHRASES = f"{MODELS}/phrases"
 CONFIG = os.environ.get("ATC_CONFIG_DIR") or (os.environ["XDG_CONFIG_HOME"] + "/atc" if os.environ.get("XDG_CONFIG_HOME") else "~/.config/atc")
 GUESTS = os.path.expanduser(f"{CONFIG}/guests")
+CALLEES = os.path.expanduser(f"{CONFIG}/callees")
+GUESTS_HOME = os.path.expanduser(os.environ.get("ATC_GUESTS_DIR") or "~/guests")
 SETTINGS = os.path.expanduser(f"{CONFIG}/settings.json")
 HIGGS_VOICES = os.path.expanduser(os.environ.get("HIGGS_VOICES") or "~/.local/share/atc/voice/audiocpp/voices")
 CPU = concurrent.futures.ThreadPoolExecutor(1)
@@ -179,7 +181,7 @@ class HubBrain:
     or "guest-call" when one of their guests is on the line."""
     def __init__(self, args, http, line=None, on_knock=None):
         self.a, self.http, self.ws, self.busy, self.events = args, http, None, False, asyncio.Queue()
-        self.channel, self.guest = "phone", None
+        self.channel, self.guest, self.brief = "phone", None, None
         self.base, self.on_knock = args.hub + (f"/lines/{line}" if line else ""), on_knock
 
     async def as_guest(self, name):
@@ -234,6 +236,8 @@ class HubBrain:
         self.busy = True
         if self.guest:
             text = f"[guest {self.guest} on the phone] {text}"
+            if self.brief:
+                text, self.brief = f"{self.brief}\n{text}", None
         await self.ws.send_str(json.dumps({"type": "message", "text": text}))
         while True:
             e = await self.events.get()
@@ -1523,13 +1527,27 @@ def allowed(number):
 
 
 def guests():
-    """atc's guest list, read fresh so `atc guest add` applies at once: (name, number, what they are called) per guest,
-    from `name number [called]` lines."""
-    try:
-        lines = open(GUESTS).read().splitlines()
-    except OSError:
-        return []
+    """atc's guest list and its callees (people `atc dial` called, until their call is done), read fresh so a change
+    applies at once: (name, number, what they are called) per person, from `name number [called]` lines."""
+    lines = []
+    for path in (GUESTS, CALLEES):
+        try:
+            with open(path) as f:
+                lines += f.read().splitlines()
+        except OSError:
+            pass
     return [(p[0], p[1], " ".join(p[2:])) for p in (line.split("#")[0].split() for line in lines) if len(p) >= 2]
+
+
+def call_brief(pack, name):
+    """What `atc dial` wrote about the open call with them, for the guests' conversation's first turn of each call."""
+    path = os.path.join(GUESTS_HOME, name, "call.md")
+    try:
+        with open(path) as f:
+            brief = f.read().strip()
+    except OSError:
+        return None
+    return fill(pack.CALL_BRIEF, file=path, brief=brief) if brief else None
 
 
 def guest_of(number):
@@ -1544,6 +1562,7 @@ def guest_called(name):
 
 async def be_guest(talk, name):
     talk.guest = name
+    talk.brain.brief = call_brief(talk.pack, name)
     await talk.brain.as_guest(name)
 
 

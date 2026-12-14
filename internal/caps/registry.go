@@ -149,6 +149,12 @@ func All() []Cap {
 			Cost:  "A Claude process per agent for the length of the call, plus plan tokens.",
 		},
 		{
+			ID: "dial", Title: "Calling someone else", Group: Calls, Optional: true, Why: "atc dial has the phone line call anyone the user asks for, a guest or not, about something; the guests' conversation talks to them with the brief and takes their call back until it ends properly.",
+			Needs: []string{"calls", "hub"},
+			Fix:   Fix{Text: "Set up calls with a phone line (a SIM or WhatsApp on the call line's device), and the hub, whose guests' conversation takes these calls.", Guide: "calls#calling-someone-else"},
+			Cost:  "A call from the line's own number, and plan tokens for the guests' conversation.",
+		},
+		{
 			ID: "call-line", Title: "Call line", Group: Calls, Optional: true, Why: "The service that carries a call's audio between your device and the talker.",
 			Fields: []Field{{Key: "ATC_CALL_LINE", Label: "Call line address", Hint: "http://127.0.0.1:8807", URL: true, Hub: true}},
 			Check:  checkCallLine,

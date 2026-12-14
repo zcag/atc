@@ -33,7 +33,7 @@ const (
 // what its brief asks of it: answering a guest or a group, the guests' folder (with the groups' notes in groups/, which
 // may be a link) and looking things up. Its edit tools can't change what decides what it may do.
 func GuestsArgs(dir string) []string {
-	allow := []string{"mcp__atc", "Bash(atc wa --to *)", "Bash(atc wa --group *)", "WebSearch", "WebFetch"}
+	allow := []string{"mcp__atc", "Bash(atc wa --to *)", "Bash(atc wa --group *)", "Bash(atc dial *)", "WebSearch", "WebFetch"}
 	own := places(dir)
 	var extra []string
 	for _, d := range append(own, places(filepath.Join(dir, "groups"))...) {
@@ -102,7 +102,7 @@ func (a Agent) autonomyOnLine(level string) []string {
 // sessions, plus how the channels work, and what the user lets it do alone, in its folder dir.
 func HubArgs(dir string) []string {
 	args := append(standingArgs(modes.Text("hub")+" "+switchboard), "--disallowedTools", "AskUserQuestion,EnterPlanMode")
-	return append(args, autonomyArgs(os.Getenv(settings.AutonomyKey), dir, "Bash(atc guest *)")...)
+	return append(args, autonomyArgs(os.Getenv(settings.AutonomyKey), dir, "Bash(atc guest *)", "Bash(atc dial *)")...)
 }
 
 // hubLink is atc's view of one of the hub's conversations (the assistant's, or the guests'): its

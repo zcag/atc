@@ -84,6 +84,27 @@ assistant's own calls come back on the channel it was busy with). `--wait` print
 retried on the phone line. `--app` and `--phone` pin one line; `--whatsapp` makes it a WhatsApp voice
 call from the bot account instead.
 
+## Calling someone else
+
+```sh
+atc dial NUMBER|NAME --reason TEXT [--name NAME] [--called NAME] [--brief TEXT|-] [--whatsapp]
+atc dial ls
+atc dial done NAME
+```
+
+has the phone line (the SIM, or WhatsApp with `--whatsapp`) call anyone, a guest or not, when the
+user asks for it. The guests' conversation takes the call. What it is about goes to
+`~/guests/NAME/call.md`: who asked, the reason and the brief (who they are, what to find out or tell
+them). The talker puts that file in front of the first turn of every call with them, so the call out
+and any call back, even after the conversation started over, know what it is about.
+
+Someone who is not a guest goes on `~/.config/atc/callees` (`name number [called]`), which the line
+reads like the guest list: their number may be dialed and is answered, for one conversation. When a
+call with them ends properly, the guests' conversation tells whoever asked how it went and runs
+`atc dial done NAME`: their number rings out again and the brief moves to `~/guests/NAME/calls/`. A
+call not picked up, cut off or dropped stays open, so their call back reaches it. A guest dialed
+stays a guest; `done` only files the brief. They get none of the guests' WhatsApp access.
+
 ## Talking to an agent
 
 The assistant answers every call. An agent with `"talk": true` in its `agent.json` can take the line from it, in

@@ -1,6 +1,7 @@
 package whatsapp
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -16,8 +17,9 @@ import (
 // fresh on every look, so adding someone takes effect at once. A line may end with what the guest is
 // called ("anne 90555... Ayla"), which the call greets them by; name stays the label everything else uses.
 type Guests struct {
-	Path string
-	mu   sync.Mutex
+	Path   string
+	Header string
+	mu     sync.Mutex
 }
 
 var (
@@ -123,7 +125,7 @@ func (g *Guests) editAll(f func(nums, called map[string]string) error) error {
 	}
 	slices.Sort(names)
 	var b strings.Builder
-	b.WriteString("# atc's WhatsApp guests: name number [what they are called] (atc guest add|rm|call)\n")
+	b.WriteString(cmp.Or(g.Header, "# atc's WhatsApp guests: name number [what they are called] (atc guest add|rm|call)") + "\n")
 	for _, n := range names {
 		if c := called[n]; c != "" {
 			fmt.Fprintf(&b, "%s %s %s\n", n, m[n], c)
