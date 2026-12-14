@@ -1571,6 +1571,11 @@ def call_over(talk):
     return fill(p.CALL_OVER_GUEST, guest=talk.guest) if talk.guest else p.CALL_OVER
 
 
+def not_picked_up(talk):
+    p = talk.pack
+    return fill(p.NOT_PICKED_UP_GUEST, guest=talk.guest) if talk.guest else p.NOT_PICKED_UP
+
+
 async def tell_brain_over(talk, note):
     for name, brain in talk.brains.items():
         if name:
@@ -1681,7 +1686,7 @@ async def phone(args):
         if not active and talk.reply and not talk.reply.done():
             talk.reply.cancel()
         talk.save()
-        await tell_brain_over(talk, call_over(talk) if active else talk.pack.NOT_PICKED_UP if talk.t0 else None)
+        await tell_brain_over(talk, call_over(talk) if active else not_picked_up(talk) if talk.t0 else None)
 
 
 async def sim(args):
