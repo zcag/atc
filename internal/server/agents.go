@@ -356,11 +356,12 @@ func (s *Server) keyLock(key string) *sync.Mutex {
 	return s.keyMu[key]
 }
 
-// agentSession is the agent's current conversation: its newest one Claude still lists.
+// agentSession is the agent's current conversation: its newest one Claude still lists, never one
+// that was continued in another, even when something outside atc brought it back.
 func agentSession(live []sessions.Session, name string) *sessions.Session {
 	var cur *sessions.Session
 	for i, x := range live {
-		if x.Agent == name && (cur == nil || x.StartedAt.After(cur.StartedAt)) {
+		if x.Agent == name && x.ContinuedAs == "" && (cur == nil || x.StartedAt.After(cur.StartedAt)) {
 			cur = &live[i]
 		}
 	}
@@ -519,6 +520,7 @@ func (s *Server) watchAgents() {
 		if err != nil {
 			continue
 		}
+		s.dropRevenants(live)
 		for _, a := range s.localAgents() {
 			cur := agentSession(live, a.Name)
 			if cur == nil || cur.State != sessions.YourTurn || !cur.Parked && s.Term.TypedSince(cur.ID, cur.Last()) {
@@ -540,6 +542,21 @@ func (s *Server) watchAgents() {
 			s.keepWarm(a, *cur)
 		}
 		s.keepSessionsWarm(live)
+	}
+}
+
+// dropRevenants takes an agent's earlier conversation off Claude's list again once it runs: atc only
+// resumes an agent's current one, so something else brought it back (a claude attach of a stopped
+// session restarts it), and it would answer from old context.
+func (s *Server) dropRevenants(live []sessions.Session) {
+	for _, x := range live {
+		if x.Agent == "" || x.ContinuedAs == "" || x.State != sessions.YourTurn {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		err := s.remove(ctx, x.ID)
+		cancel()
+		log.Printf("agent %s: took %s off the list, an earlier conversation (continued as %s) that came back outside atc: %v", x.Agent, x.ID, x.ContinuedAs, err)
 	}
 }
 

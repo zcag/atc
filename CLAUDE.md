@@ -71,3 +71,6 @@ session's `ses_…` id is keyed by its last 8 characters).
   since the socket last heard anything.
 - A session on a peer is served by that machine's atc: its server lines are in that machine's log,
   the browser lines in the one you opened.
+- To measure attach yourself, `claude attach` only a session you started for the test. Attaching a
+  stopped session starts it again from its old context, and an agent's earlier conversation brought
+  back that way answers the user from weeks ago.

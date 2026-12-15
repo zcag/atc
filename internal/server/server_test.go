@@ -39,7 +39,8 @@ func fakeClaude(t *testing.T) string {
 case "$1" in
 agents) cat "`+dir+`/agents.json" ;;
 --bg) echo "$@" >> "`+dir+`/started"; echo "backgrounded · abcd1234 · x" ;;
-attach) IFS= read -r line; printf '%s' "$line" > "`+dir+`/sent" ;;
+attach) IFS= read -r line; printf '%s' "$line" > "`+dir+`/sent"; echo "$2" > "`+dir+`/attached" ;;
+rm) echo "$2" >> "`+dir+`/removed" ;;
 esac
 `), 0o755)
 	return bin

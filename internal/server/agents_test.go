@@ -139,6 +139,19 @@ func TestAgentConversation(t *testing.T) {
 		t.Errorf("resuming a conversation the agent started over from reaches its current one, not a revived old one: %s", body)
 	}
 
+	agents(`[{"id":"abcd1234","sessionId":"m1","kind":"background","pid":1,"state":"done","startedAt":1000},
+		{"id":"0dd0dd00","sessionId":"m-old","kind":"background","pid":2,"state":"done","startedAt":5000}]`)
+	st.Update("m-old", func(m *store.Meta) { m.Agent, m.Name, m.Next = "mail", "Mail", "abcd1234" })
+	do(t, "POST", ts.URL+"/api/agents/mail/message", "tok", "after the revival")
+	if b, _ := os.ReadFile(filepath.Join(dir, "attached")); strings.TrimSpace(string(b)) != "abcd1234" {
+		t.Errorf("an earlier conversation brought back outside atc took the agent's message: %q", b)
+	}
+	live, _ := s.M.Live(context.Background())
+	s.dropRevenants(live)
+	if b, _ := os.ReadFile(filepath.Join(dir, "removed")); strings.TrimSpace(string(b)) != "0dd0dd00" {
+		t.Errorf("the revived earlier conversation goes off the list, the current one stays: %q", b)
+	}
+
 	if res, _ := do(t, "POST", ts.URL+"/api/agents/far/message", "tok", `x`); res.StatusCode != 404 {
 		t.Errorf("an agent of another machine with no peer: %d", res.StatusCode)
 	}

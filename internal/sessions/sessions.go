@@ -84,6 +84,7 @@ type Session struct {
 	Root           string           `json:"root,omitempty"`
 	ReportsTo      string           `json:"reportsTo,omitempty"`
 	Retired        bool             `json:"retired,omitempty"`
+	ContinuedAs    string           `json:"continuedAs,omitempty"`
 	Load           *resources.Load  `json:"load,omitempty"`
 	Ended          *ends.Ending     `json:"ended,omitempty"`
 }
@@ -194,7 +195,7 @@ func (m *Manager) Live(ctx context.Context) ([]Session, error) {
 		s.Title = first(meta.Name, s.Title, a.Name, base(s.Cwd))
 		s.Pinned, s.Parked, s.Engine, s.Agent = meta.Pinned, meta.Parked, meta.Engine, meta.Agent
 		s.Root, s.ReportsTo = m.lineage(a.SessionID)
-		s.Retired = RetiredHub(meta.Name)
+		s.Retired, s.ContinuedAs = RetiredHub(meta.Name), meta.Next
 		out = append(out, s)
 	}
 	all := slices.Clone(out)
