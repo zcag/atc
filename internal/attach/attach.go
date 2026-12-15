@@ -623,6 +623,20 @@ func (t *Typist) Screen() string {
 	return ansi.ReplaceAllString(t.seen.String(), " ")
 }
 
+func (t *Typist) Await(re *regexp.Regexp, limit time.Duration) bool {
+	end := time.After(limit)
+	for !re.MatchString(t.Screen()) {
+		select {
+		case <-t.out:
+		case <-end:
+			return false
+		case <-t.gone:
+			return false
+		}
+	}
+	return true
+}
+
 func (h *Hub) Drive(ctx context.Context, id string, fn func(*Typist) error) error {
 	return h.drive(ctx, id, 120, 40, fn)
 }

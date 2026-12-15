@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -269,5 +270,25 @@ done
 		if err := h.Send(context.Background(), "s"+c.takeAt+c.into, `hello "there"`); (err == nil) != c.ok {
 			t.Errorf("taken at Enter %s into %q: err %v", c.takeAt, c.into, err)
 		}
+	}
+}
+
+func TestAwaitWaitsForASlowPaint(t *testing.T) {
+	ty := &Typist{out: make(chan struct{}, 1), gone: make(chan struct{})}
+	go func() {
+		for _, s := range []string{"Attaching…", "\x1b[2J", "Do you want to proceed?\r\n❯ 1. Yes\r\n  2. No"} {
+			time.Sleep(300 * time.Millisecond)
+			ty.mu.Lock()
+			ty.seen.WriteString(s)
+			ty.mu.Unlock()
+			ty.out <- struct{}{}
+		}
+	}()
+	yes := regexp.MustCompile(`(\d)\.\s+Yes\s`)
+	if !ty.Await(yes, 5*time.Second) {
+		t.Fatalf("gave up on %q", ty.Screen())
+	}
+	if ty.Await(regexp.MustCompile(`never`), 200*time.Millisecond) {
+		t.Fatal("matched what is not there")
 	}
 }

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -569,6 +570,9 @@ type fakeTypist struct {
 }
 
 func (f *fakeTypist) Key(k string) error { f.keys = append(f.keys, k); return nil }
+func (f *fakeTypist) Await(re *regexp.Regexp, _ time.Duration) bool {
+	return len(f.screens) > 0 && re.MatchString(f.screens[0])
+}
 func (f *fakeTypist) Screen() string {
 	if len(f.screens) == 0 {
 		return ""

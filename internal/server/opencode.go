@@ -206,13 +206,20 @@ func (s *Server) answerClaude(w http.ResponseWriter, r *http.Request, sid string
 type typist interface {
 	Key(string) error
 	Screen() string
+	Await(*regexp.Regexp, time.Duration) bool
 }
 
-var yesOption = regexp.MustCompile(`(\d)\.\s+Yes\s`)
+const dialogWait = 15 * time.Second
+
+var (
+	yesOption   = regexp.MustCompile(`(\d)\.\s+Yes\s`)
+	approvalBox = regexp.MustCompile(`(?s)\d\.\s+Yes\s.*Esc to cancel`)
+)
 
 var errNoDialog = errors.New("Claude's approval prompt is not on screen")
 
 func claudeApprove(t typist, reject bool) error {
+	t.Await(approvalBox, dialogWait)
 	m := yesOption.FindAllStringSubmatch(t.Screen(), -1)
 	if len(m) == 0 {
 		return errNoDialog
@@ -223,7 +230,10 @@ func claudeApprove(t typist, reject bool) error {
 	return t.Key(m[len(m)-1][1])
 }
 
-var checkbox = regexp.MustCompile(`\[[ ✔✓x]\]`)
+var (
+	checkbox    = regexp.MustCompile(`\[[ ✔✓x]\]`)
+	firstOption = regexp.MustCompile(`❯\s*1\.`)
+)
 
 func claudeAnswer(t typist, qs []claude.Question, answers [][]string) error {
 	key := func(ks ...string) error {
@@ -234,6 +244,7 @@ func claudeAnswer(t typist, qs []claude.Question, answers [][]string) error {
 		}
 		return nil
 	}
+	t.Await(firstOption, dialogWait)
 	review := len(qs) > 1
 	for i, q := range qs {
 		labels := map[string]int{}
