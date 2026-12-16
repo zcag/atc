@@ -62,11 +62,11 @@ func hubCmd(args []string) error {
 	small := fs.Int("small", d.Small, "")
 	capQuiet := fs.Duration("cap-quiet", d.CapQuiet, "")
 	cap := fs.Int("cap", d.Cap, "")
-	warmFor := 3 * time.Hour
+	warmFor := d.Quiet
 	if v, err := time.ParseDuration(os.Getenv("ATC_HUB_KEEP_WARM")); err == nil {
 		warmFor = v
 	}
-	keepWarm := fs.Duration("keep-warm", warmFor, "keep an idle conversation's prompt cache warm for this long after its last turn, 0 for never")
+	keepWarm := fs.Duration("keep-warm", warmFor, "keep an idle conversation's prompt cache warm for this long after its last turn (by default until it would start over), 0 for never")
 	fs.Parse(args)
 	modes.Dir = filepath.Join(client.ConfigDir(), "modes")
 	bin := cmp.Or(os.Getenv("ATC_CLAUDE_BIN"), "claude")
