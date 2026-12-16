@@ -1259,7 +1259,7 @@ func (s *Server) patch(w http.ResponseWriter, r *http.Request) {
 			m.Pinned = *req.Pinned
 		}
 		if req.Parked != nil {
-			m.Parked = *req.Parked
+			m.Parked, m.Unparked = *req.Parked, !*req.Parked && s.M.Headless(r.PathValue("sid"))
 		}
 		if req.ReportsTo != nil {
 			m.ReportsTo = *req.ReportsTo

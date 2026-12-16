@@ -11,6 +11,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zcag/atc/internal/browser"
@@ -79,6 +80,7 @@ type Session struct {
 	Tabs           []browser.Tab    `json:"tabs,omitempty"`
 	Pinned         bool             `json:"pinned,omitempty"`
 	Parked         bool             `json:"parked,omitempty"`
+	Headless       bool             `json:"headless,omitempty"`
 	Compact        bool             `json:"compact,omitempty"`
 	Agent          string           `json:"agent,omitempty"`
 	Root           string           `json:"root,omitempty"`
@@ -123,7 +125,12 @@ type Manager struct {
 	Summary *summary.Summarizer
 	OC      *opencode.Backend
 	Ports   outputs.Ports
+
+	headless sync.Map
 }
+
+// Headless says a session is a `claude -p` run, parked unless the user unparked it.
+func (m *Manager) Headless(sid string) bool { _, ok := m.headless.Load(sid); return ok }
 
 func (m *Manager) Live(ctx context.Context) ([]Session, error) {
 	agents, err := m.CLI.Agents(ctx)
@@ -187,13 +194,17 @@ func (m *Manager) Live(ctx context.Context) ([]Session, error) {
 		if s.State == YourTurn && s.Summary == nil && !s.Private {
 			s.Summarizing = m.Summary.Want(byID[a.SessionID])
 		}
-		s.Cwd = first(a.Cwd, s.Cwd)
+		s.Cwd = HomePath(first(a.Cwd, s.Cwd))
 		if a.StartedAt > 0 {
 			s.StartedAt = time.UnixMilli(a.StartedAt)
 		}
 		meta := m.Store.Get(a.SessionID)
 		s.Title = first(meta.Name, s.Title, a.Name, base(s.Cwd))
-		s.Pinned, s.Parked, s.Engine, s.Agent = meta.Pinned, meta.Parked, meta.Engine, meta.Agent
+		s.Headless = a.Kind == "interactive" && claude.Headless(a.PID, a.StartedAt)
+		if s.Headless {
+			m.headless.Store(a.SessionID, true)
+		}
+		s.Pinned, s.Parked, s.Engine, s.Agent = meta.Pinned, meta.Parked || s.Headless && !meta.Unparked, meta.Engine, meta.Agent
 		s.Root, s.ReportsTo = m.lineage(a.SessionID)
 		s.Retired, s.ContinuedAs = RetiredHub(meta.Name), meta.Next
 		out = append(out, s)
@@ -255,7 +266,7 @@ func (m *Manager) History(q, dir string, limit int) []Session {
 		if s.Agent != "" && q == "" || s.Private {
 			continue
 		}
-		if dir != "" && s.StartCwd != dir && s.Cwd != dir {
+		if dir != "" && s.StartCwd != HomePath(dir) && s.Cwd != HomePath(dir) {
 			continue
 		}
 		if q != "" && !strings.Contains(strings.ToLower(s.Title+" "+s.LastPrompt+" "+s.Cwd+" "+s.SessionID), q) {
@@ -276,7 +287,7 @@ func (m *Manager) build(t history.Transcript) Session {
 		Private:   p.Ephemeral,
 		SessionID: t.SessionID, Kind: "transcript", State: Past,
 		Title: title(meta.Name, t), Name: t.AgentName,
-		Cwd: t.Cwd, StartCwd: t.StartCwd, Branch: t.Branch, Model: t.Model,
+		Cwd: HomePath(t.Cwd), StartCwd: HomePath(t.StartCwd), Branch: t.Branch, Model: t.Model,
 		PermissionMode: t.PermissionMode, LastPrompt: t.LastPrompt, LastFrom: t.LastFrom, Context: t.Context, PromptAt: t.PromptAt,
 		Activity: t.Activity, LastReply: t.LastReply, Preview: t.Preview, Summary: m.Summary.Get(t),
 		Updated: t.Updated, Pinned: meta.Pinned, Parked: meta.Parked, Engine: meta.Engine, Harness: t.Harness, Agent: meta.Agent,

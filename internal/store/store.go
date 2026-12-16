@@ -11,6 +11,7 @@ type Meta struct {
 	Name      string `json:"name,omitempty"`
 	Pinned    bool   `json:"pinned,omitempty"`
 	Parked    bool   `json:"parked,omitempty"`
+	Unparked  bool   `json:"unparked,omitempty"`
 	Engine    string `json:"engine,omitempty"`
 	Live      string `json:"live,omitempty"`
 	Agent     string `json:"agent,omitempty"`
