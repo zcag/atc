@@ -30,9 +30,13 @@ func TestPushWatchWithoutReviverTellsAtOnce(t *testing.T) {
 	if n := w.step(t0.Add(6*time.Minute), phoneDeaf(t0), nil); len(n) != 0 {
 		t.Fatalf("told twice: %+v", n)
 	}
+	alarm := n[0].text
 	n = w.step(t0.Add(7*time.Minute), nil, nil)
-	if len(n) != 1 || n[0].deaf || !strings.Contains(n[0].text, "again") {
+	if len(n) != 1 || n[0].deaf || n[0].text != "resolved: phone hasn't received atc's notifications since 03:15: it gets them again." {
 		t.Fatalf("heard again: %+v", n)
+	}
+	if a, r := strings.Fields(alarm), strings.Fields(strings.TrimPrefix(n[0].text, "resolved: ")); a[0] != r[0] || a[1] != r[1] {
+		t.Fatalf("the resolve %q doesn't start like its alarm %q", n[0].text, alarm)
 	}
 }
 
@@ -67,7 +71,7 @@ func TestPushWatchSaysWhenARestartDidNotHelp(t *testing.T) {
 		t.Fatalf("same spell, again: %+v, %d restarts", n, r.calls)
 	}
 	n = w.step(t0.Add(51*time.Minute), nil, r.revive)
-	if len(n) != 1 || n[0].deaf || !strings.Contains(n[0].text, "again (missed since 03:15)") {
+	if len(n) != 1 || n[0].deaf || n[0].text != "resolved: phone hasn't received atc's notifications since 03:15: it gets them again." {
 		t.Fatalf("heard at last: %+v", n)
 	}
 }

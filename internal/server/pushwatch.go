@@ -133,7 +133,7 @@ func (w *pushWatch) step(now time.Time, deaf []push.Deaf, revive func(push.Deaf)
 		case !sp.revived.IsZero() && !sp.told:
 			notes = append(notes, pushNote{false, fmt.Sprintf("%s stopped getting atc's notifications at %s; atc restarted its push app and it gets them again.", sp.name, sp.since.Format("15:04"))})
 		case sp.told:
-			notes = append(notes, pushNote{false, fmt.Sprintf("%s gets atc's notifications again (missed since %s).", sp.name, sp.since.Format("15:04"))})
+			notes = append(notes, pushNote{false, fmt.Sprintf("resolved: %s hasn't received atc's notifications since %s: it gets them again.", sp.name, sp.since.Format("15:04"))})
 		}
 	}
 	return notes
