@@ -7,7 +7,7 @@ import (
 )
 
 func TestLinkedPaths(t *testing.T) {
-	root := t.TempDir()
+	root, _ := filepath.EvalSymlinks(t.TempDir())
 	home, out := filepath.Join(root, "home"), filepath.Join(root, "pool")
 	for _, d := range []string{home + "/proj/shop/a", home + "/notes", out + "/shop/wt-fix/app", out + "/deep/x"} {
 		os.MkdirAll(d, 0o755)

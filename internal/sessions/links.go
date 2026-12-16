@@ -59,6 +59,10 @@ func linked(p string, to map[string]string) string {
 
 func walkLinks(home string, depth int) map[string]string {
 	to := map[string]string{}
+	real, err := filepath.EvalSymlinks(home)
+	if err != nil {
+		return to
+	}
 	var walk func(dir string, left int)
 	walk = func(dir string, left int) {
 		entries, _ := os.ReadDir(dir)
@@ -70,7 +74,7 @@ func walkLinks(home string, depth int) map[string]string {
 			switch {
 			case e.Type()&os.ModeSymlink != 0:
 				target, err := filepath.EvalSymlinks(p)
-				if fi, serr := os.Stat(target); err != nil || serr != nil || !fi.IsDir() || target == home || strings.HasPrefix(target, home+"/") {
+				if fi, serr := os.Stat(target); err != nil || serr != nil || !fi.IsDir() || target == real || strings.HasPrefix(target, real+"/") {
 					continue
 				}
 				if cur, ok := to[target]; !ok || len(p) < len(cur) {
