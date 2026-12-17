@@ -169,6 +169,7 @@ html.pal-bar .tx .toc { top: calc(104px + var(--pal-bar-h, 0px)); }
 .xp .xrates th { padding-right: var(--s3); font-weight: 500; color: var(--faint); text-align: left; white-space: nowrap; }
 .xp .xrates td { padding-right: var(--s3); white-space: nowrap; }
 .xp .xrates td:last-child { padding-right: 0; }
+.xp .xrates .even > * { color: var(--faint); }
 .xp .xnote { color: var(--faint); }
 .xp .xrates small { margin-left: var(--s2); font-size: inherit; color: var(--faint); }
 .xp:has(.xrates) { max-width: 380px; }
