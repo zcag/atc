@@ -441,19 +441,31 @@ func (g *group) apply() {
 var landWait = 5 * time.Second
 
 func (h *Hub) Send(ctx context.Context, id, text string) error {
+	start := time.Now()
+	keys := []string{"\x1b[200~" + text + "\x1b[201~", "\r"}
 	took := h.watch(id, text)
-	if err := h.Keys(ctx, id, "\x1b[200~"+text+"\x1b[201~", "\r"); err != nil || took == nil || took(landWait) {
+	if took == nil {
+		err := h.Keys(ctx, id, keys...)
+		log.Printf("send %s: typed in %s, unchecked: %v", id, time.Since(start).Round(time.Millisecond), err)
 		return err
 	}
-	log.Printf("send %s: the message is typed in but Claude did not take the Enter, pressing it again", id)
-	if err := h.untilAnswered(ctx, id); err != nil {
-		return err
-	}
-	if err := h.Keys(ctx, id, "\r"); err != nil || took(landWait) {
-		return err
-	}
-	log.Printf("send %s: Claude did not take the message", id)
-	return errors.New("the message is typed into the session's input box, but Claude did not take it: press Enter there")
+	var typed time.Duration
+	err := h.press(ctx, id, keys, func(again func(string) error) error {
+		typed = time.Since(start)
+		if took(landWait) {
+			return nil
+		}
+		log.Printf("send %s: the message is typed in but Claude did not take the Enter, pressing it again", id)
+		if err := h.untilAnswered(ctx, id); err != nil {
+			return err
+		}
+		if err := again("\r"); err != nil || took(landWait) {
+			return err
+		}
+		return errors.New("the message is typed into the session's input box, but Claude did not take it: press Enter there")
+	})
+	log.Printf("send %s: typed in %s, landed %s after: %v", id, typed.Round(time.Millisecond), (time.Since(start) - typed).Round(time.Millisecond), err)
+	return err
 }
 
 func (h *Hub) watch(id, text string) func(time.Duration) bool {
@@ -510,6 +522,12 @@ func (h *Hub) watch(id, text string) func(time.Duration) bool {
 const keyGap = 1200 * time.Millisecond
 
 func (h *Hub) Keys(ctx context.Context, id string, keys ...string) error {
+	return h.press(ctx, id, keys, nil)
+}
+
+// press types keys a key gap apart. A then, when given, runs right after the last key, still attached instead of
+// waiting for the screen to go quiet (it never does once Claude starts working), and can press more keys there.
+func (h *Hub) press(ctx context.Context, id string, keys []string, then func(again func(string) error) error) error {
 	t := h.typist(id)
 	t.Lock()
 	defer t.Unlock()
@@ -522,15 +540,25 @@ func (h *Hub) Keys(ctx context.Context, id string, keys ...string) error {
 		}
 		live, cols, rows := h.owner(id)
 		if live == nil {
-			return h.typeIn(ctx, id, cols, rows, keys[i:])
+			return h.typeIn(ctx, id, cols, rows, keys[i:], then)
 		}
 		if _, err := live.Write([]byte(k)); errors.Is(err, os.ErrClosed) {
-			return h.typeIn(ctx, id, cols, rows, keys[i:])
+			return h.typeIn(ctx, id, cols, rows, keys[i:], then)
 		} else if err != nil {
 			return err
 		}
 	}
-	return nil
+	if then == nil {
+		return nil
+	}
+	return then(func(k string) error {
+		live, cols, rows := h.owner(id)
+		if live == nil {
+			return h.typeIn(ctx, id, cols, rows, []string{k}, nil)
+		}
+		_, err := live.Write([]byte(k))
+		return err
+	})
 }
 
 func (h *Hub) typist(id string) *sync.Mutex {
@@ -554,19 +582,28 @@ func (h *Hub) owner(id string) (*os.File, uint16, uint16) {
 	return nil, 120, 40
 }
 
-func (h *Hub) typeIn(ctx context.Context, id string, cols, rows uint16, keys []string) error {
-	return h.drive(ctx, id, cols, rows, func(t *Typist) error {
+func (h *Hub) typeIn(ctx context.Context, id string, cols, rows uint16, keys []string, then func(again func(string) error) error) error {
+	return h.drive(ctx, id, cols, rows, then == nil, func(t *Typist) error {
 		for i, k := range keys {
 			if i > 0 {
 				if err := h.untilAnswered(ctx, id); err != nil {
 					return err
 				}
 			}
+			if then != nil && i == len(keys)-1 {
+				if _, err := t.f.Write([]byte(k)); err != nil {
+					return err
+				}
+				continue
+			}
 			if err := t.Key(k); err != nil {
 				return err
 			}
 		}
-		return nil
+		if then == nil {
+			return nil
+		}
+		return then(func(k string) error { _, err := t.f.Write([]byte(k)); return err })
 	})
 }
 
@@ -638,10 +675,10 @@ func (t *Typist) Await(re *regexp.Regexp, limit time.Duration) bool {
 }
 
 func (h *Hub) Drive(ctx context.Context, id string, fn func(*Typist) error) error {
-	return h.drive(ctx, id, 120, 40, fn)
+	return h.drive(ctx, id, 120, 40, true, fn)
 }
 
-func (h *Hub) drive(ctx context.Context, id string, cols, rows uint16, fn func(*Typist) error) error {
+func (h *Hub) drive(ctx context.Context, id string, cols, rows uint16, settleAfter bool, fn func(*Typist) error) error {
 	cmd := exec.CommandContext(ctx, h.Bin, "attach", id)
 	cmd.Env = append(termEnv(), h.env(id)...)
 	f, err := pty.StartWithSize(cmd, &pty.Winsize{Cols: cols, Rows: rows})
@@ -677,6 +714,8 @@ func (h *Hub) drive(ctx context.Context, id string, cols, rows uint16, fn func(*
 	if err := fn(t); err != nil {
 		return err
 	}
-	t.settle(time.Second, 4*time.Second)
+	if settleAfter {
+		t.settle(time.Second, 4*time.Second)
+	}
 	return nil
 }

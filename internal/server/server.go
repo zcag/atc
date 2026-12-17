@@ -1124,15 +1124,20 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 		s.done(w, id, nil)
 		return
 	}
+	unparked := make(chan struct{})
 	if req.From == "" {
-		s.unparkOnInput(r.Context(), id)
+		go func() { s.unparkOnInput(context.WithoutCancel(r.Context()), id); close(unparked) }()
 	} else if s.asking(id) {
 		s.queue(id, req.Text)
 		s.refresh()
 		reply(w, map[string]any{"id": id, "held": true})
 		return
+	} else {
+		close(unparked)
 	}
-	s.done(w, id, s.Term.Send(context.WithoutCancel(r.Context()), id, req.Text))
+	err := s.Term.Send(context.WithoutCancel(r.Context()), id, req.Text)
+	<-unparked
+	s.done(w, id, err)
 }
 
 const claudeSendNow = "\x18\x13"

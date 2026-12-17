@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/zcag/atc/internal/claude"
 	"github.com/zcag/atc/internal/history"
 	"github.com/zcag/atc/internal/hub"
 	"github.com/zcag/atc/internal/pages"
@@ -501,7 +502,7 @@ func (s *Server) until(ctx context.Context, id string, limit time.Duration, ok f
 // unparkOnInput brings an agent back into the list when the user types to it: active work with
 // them. Messages from other sessions and wake-ups leave it parked.
 func (s *Server) unparkOnInput(ctx context.Context, id string) {
-	agents, err := s.M.CLI.Agents(ctx)
+	agents, err := s.M.CLI.Agents(claude.MayReuse(ctx))
 	if err != nil {
 		return
 	}
