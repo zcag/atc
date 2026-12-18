@@ -20,8 +20,9 @@ you were in which bay, your stretches and how often you switched sessions in the
 time beside what Claude spent in it. Pick a day or a bay and the rest narrows to it.
 
 The page counts 5-second ticks while it is visible and focused, for the session that is open, or for the screen (the board,
-pages, settings) when none is. Typing, clicking, scrolling, touching or moving the mouse, also inside a page a session showed
-you, keeps it counting for 30 seconds; a longer pause counts its first 30 seconds only, even when you come back, since nothing
+pages, settings) when none is. Typing, clicking, scrolling or touching, also inside a page a session showed you, keeps it
+counting for 30 seconds. Moving the mouse doesn't, nor does the click or key that opened what is open, so a quick look counts
+nothing. A longer pause counts its first 30 seconds only, even when you come back, since nothing
 tells reading from being away. Two devices at once count once, and atc open in a session's browser
 tab doesn't count. Ticks that couldn't be sent go out with the next ones, up to 14 minutes later.
 

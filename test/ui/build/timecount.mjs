@@ -55,6 +55,7 @@ const flush = async (p) => { await p.clock.runFor(31000); await p.waitForTimeout
 // steps of 5 s, calling act(i) before each; i counts 5-second steps
 async function steps(p, n, act) { for (let i = 0; i < n; i++) { if (act) await act(i); await p.clock.runFor(5000); } }
 const wiggle = (p) => { let k = 0; return () => p.mouse.move(200 + (k++ % 50) * 3, 300); };
+const press = (p) => () => p.keyboard.press("Shift");
 
 const results = [];
 async function scenario(name, expect, run, owner) {
@@ -71,7 +72,7 @@ browser = await chromium.launch({ executablePath: process.env.CHROME_BIN, args: 
 const near = (want, slack = 10) => (g) => typeof g === "number" && Math.abs(g - want) <= slack;
 
 await scenario("input every 10 s for 2 min, then 2 min idle", near(150), async (s) => {
-  const p = await page(); const w = wiggle(p);
+  const p = await page(); const w = press(p);
   await steps(p, 24, (i) => i % 2 === 0 && w());
   await steps(p, 24); await flush(p); await p.context().close();
   return { got: total(counted(s.home)) };
@@ -84,7 +85,25 @@ await scenario("one click, then 2 min idle", near(32, 6), async (s) => {
   return { got: total(counted(s.home)) };
 });
 
-await scenario("mouse events at the same spot for 2 min", near(32, 6), async (s) => {
+await scenario("mouse moving around for 2 min, nothing else", near(0, 0), async (s) => {
+  const p = await page(); const w = wiggle(p);
+  await steps(p, 24, () => w()); await flush(p); await p.context().close();
+  return { got: total(counted(s.home)) };
+});
+
+await scenario("open a screen with a click and leave it, then a quick look elsewhere", near(0, 0), async (s) => {
+  const p = await page();
+  await p.mouse.click(5, 5);
+  await p.evaluate(() => { location.hash = "#/"; }); await p.clock.runFor(100);
+  await steps(p, 12);
+  await p.keyboard.press("Shift");
+  await p.evaluate(() => { location.hash = "#/time"; }); await p.clock.runFor(2000);
+  await p.evaluate(() => { location.hash = "#/"; }); await p.clock.runFor(100);
+  await steps(p, 12); await flush(p); await p.context().close();
+  return { got: total(counted(s.home)) };
+});
+
+await scenario("mouse events at the same spot for 2 min", near(0, 0), async (s) => {
   const p = await page();
   await p.mouse.move(300, 300);
   await steps(p, 24, () => p.evaluate(() => window.dispatchEvent(new MouseEvent("mousemove", { screenX: 300, screenY: 300 }))));
@@ -127,7 +146,8 @@ await scenario("input only inside a shown page (iframe) for 2 min", near(150), a
   await p.evaluate(() => { const f = document.createElement("iframe"); f.srcdoc = '<script src="/atc.js"></script><div style="height:3000px">page</div>'; f.style = "position:fixed;left:0;top:0;width:900px;height:700px;z-index:99999;background:white"; document.body.append(f); });
   await p.clock.runFor(1000); await p.waitForTimeout(500);
   let k = 0;
-  await steps(p, 24, (i) => i % 2 === 0 && p.mouse.move(100 + (k++ % 40) * 5, 200));
+  await p.mouse.move(300, 200);
+  await steps(p, 24, (i) => i % 2 === 0 && p.mouse.wheel(0, 40 + (k++ % 2)));
   await steps(p, 24);
   const inFrame = await p.evaluate(() => document.activeElement?.tagName);
   await flush(p); await p.context().close();
@@ -137,7 +157,7 @@ await scenario("input only inside a shown page (iframe) for 2 min", near(150), a
 await scenario("server unreachable for the first 90 s of 2 min of input", near(150), async (s) => {
   const p = await page();
   await p.route("**/api/time", (r) => r.abort());
-  const w = wiggle(p);
+  const w = press(p);
   await steps(p, 18, (i) => i % 2 === 0 && w());
   await p.unroute("**/api/time");
   await steps(p, 6, (i) => i % 2 === 0 && w());
@@ -149,7 +169,7 @@ await scenario("two devices active at the same time for 2 min", near(150), async
   const a = await page(), b = await page();
   const t0 = await a.evaluate(() => Date.now());
   await b.clock.setSystemTime(t0);
-  const wa = wiggle(a), wb = wiggle(b);
+  const wa = press(a), wb = press(b);
   for (let i = 0; i < 48; i++) {
     if (i < 24 && i % 2 === 0) { await wa(); await wb(); }
     await a.clock.runFor(5000); await b.clock.runFor(5000);
@@ -161,7 +181,7 @@ await scenario("two devices active at the same time for 2 min", near(150), async
 await scenario("1 min on the board, then 1 min on Time, input throughout", (g) => g && Math.abs(g["screen:board"] - 60) <= 10 && Math.abs(g["screen:time"] - 90) <= 10, async (s) => {
   const p = await page();
   await p.evaluate(() => { location.hash = "#/"; }); await p.clock.runFor(1000);
-  const w = wiggle(p);
+  const w = press(p);
   await steps(p, 12, (i) => i % 2 === 0 && w());
   await p.evaluate(() => { location.hash = "#/time"; }); await p.clock.runFor(100);
   await steps(p, 12, (i) => i % 2 === 0 && w());
@@ -178,7 +198,7 @@ await scenario("1 min on the board, then 1 min on Time, input throughout", (g) =
     await q.clock.install({ time: Date.now() - 12 * 60000 });
     await q.goto(`${URL0}/?token=t#/time`);
     await q.clock.runFor(5000);
-    const w = wiggle(q);
+    const w = press(q);
     await steps(q, 24, (i) => i % 2 === 0 && w()); await flush(q);
     const present = await (await fetch(`${URL0}/api/presence?local=1`, { headers: { Authorization: "Bearer t" } })).json();
     return { got: total(counted(s.home)), note: `(presence active: ${present.active})` };

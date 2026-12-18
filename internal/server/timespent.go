@@ -25,7 +25,7 @@ const (
 	runDays   = 92
 	// timeRule is what the page counts by (RULE in web/attention.js). Ticks counted by another rule are refused, so a
 	// tab left open from before a change can't mix its time in.
-	timeRule   = 2
+	timeRule   = 3
 	timeScreen = "screen:"
 )
 

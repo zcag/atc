@@ -739,7 +739,9 @@ function App() {
   const sel = route && (all.find((s) => s.id === route || s.sessionId === route) || past[route]);
   const assistView = assisting || isAssistant(sel);
   const screen = assistView ? "assistant" : route || shellAt ? "session" : pagesAt ? "pages" : scr || "board";
+  const wasOn = TIME_ON?.sessionId;
   TIME_ON = openNow({ sel: alone ? all.find((x) => x.sessionId === alone.sid) : assistView || shellAt || settings ? null : sel, screen: alone ? "pages" : settings ? "settings" : shellAt ? "shell" : screen });
+  if (TIME_ON?.sessionId !== wasOn) touchedAt = 0;
   const bays = baysOf(live, only);
   PANES = { panes, wide, toggle: togglePane, allBays: () => BAY.set(only === null ? bays[0]?.name || null : null) };
   const inBay = (live || []).filter((x) => x.state !== "stopped" && (only ? bayOf(x) === only : !homeless(x))).length;
@@ -3148,7 +3150,7 @@ let mouseAt = "";
 addEventListener("mousemove", (e) => {
   if (!e.isTrusted) return;
   const at = `${e.screenX},${e.screenY}`;
-  if (at !== mouseAt) lastInput = touchedAt = Date.now();
+  if (at !== mouseAt) lastInput = Date.now();
   mouseAt = at;
 }, { passive: true, capture: true });
 addEventListener("message", (e) => { if (e.data?.atc === 1 && e.data.op === "active") acted({}); });
@@ -4468,7 +4470,7 @@ function UsageTabs({ at, accounts, on, onPick }) {
     <span class="seg" role="group" aria-label="Spend or time">${view("usage", "Spend", USAGE)}${view("time", "Time", TIME)}</span></span>`;
 }
 
-const TIME_HOW = "Counted in 5-second ticks while atc is the visible, focused window, for what is open in it. Input keeps it counting for 30 seconds; a longer pause counts its first 30 seconds only. Two devices at once count once. Left out: other apps, a terminal attached with atc attach, voice calls, and anything another session or a schedule typed.";
+const TIME_HOW = "Counted in 5-second ticks while atc is the visible, focused window, for what is open in it. Typing, clicking, scrolling or touching keeps it counting for 30 seconds (moving the mouse and the click that opened it don't); a longer pause counts its first 30 seconds only. Two devices at once count once. Left out: other apps, a terminal attached with atc attach, voice calls, and anything another session or a schedule typed.";
 const TIME_RANGES = [["1", "Today", "today", "yesterday"], ["7", "7d", "the last 7 days", "the 7 days before"], ["30", "30d", "the last 30 days", "the 30 days before"], ["all", "All", "all time"]];
 const TIME_COLS = [["title", "Session", ""], ["bay", "Bay", "c-bay"], ["count", "Days", "n c-st"], ["secs", "Time", "n"], ["share", "Share", "c-sh"], ["spend", "Spend", "n c-m"], ["last", "Last", "n"]];
 const TIME_SERIES = 5;
@@ -4612,7 +4614,7 @@ function TimePage({ live, onOpen }) {
         : !data.range ? html`<${Empty}>No time counted for ${def[2]}${account ? ` on the ${account} account` : ""} yet.</${Empty}>`
         : html`
           <div class="ukpis">${kpis.map((k) => html`<${Kpi} k=${k} xp=${xp} />`)}</div>
-          ${looser && html`<p class="ufloor">${ruleFrom ? `Counted this way since ${whenAt(ruleFrom)}.` : "Nothing is counted this way yet."} Earlier time was counted more loosely (a minute or more after the last input), so it reads higher and is not compared.</p>`}
+          ${looser && html`<p class="ufloor">${ruleFrom ? `Counted this way since ${whenAt(ruleFrom)}.` : "Nothing is counted this way yet."} Earlier time was counted more loosely (mouse moves and opening a session counted), so it reads higher and is not compared.</p>`}
           ${days.length > 1 && html`<${UsageBars} days=${days} data=${bars} models=${data.bays.filter((b) => topBays.includes(b.name))} sel=${sel} on=${sel.bay} partial=${today} as=${barsAs}
             onPick=${(d) => pick({ bucket: d })} onPickModel=${(b) => pick({ bay: b })} />`}
           ${data.runs.length > 0 ? html`<${DayLine} runs=${data.runs} color=${color} what=${chips.length ? chips.map((c) => c[1]).join(", ") : def[2]} />`
