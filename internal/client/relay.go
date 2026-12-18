@@ -48,12 +48,16 @@ type Delivered struct {
 func (c *Client) Deliver(ctx context.Context, x sessions.Session, text string, report, wake, approved bool) (d Delivered, err error) {
 	live, _ := c.Live()
 	me, isSession := Self(live)
-	if x.Retired {
+	if agent := standing(x); agent != "" {
+		if isSession && me.Agent == agent {
+			return d, fmt.Errorf("that is an earlier conversation of this agent, @%s", agent)
+		}
 		signed, err := Signed(live, Sign{Report: report, Approved: approved}, text)
 		if err != nil {
 			return d, err
 		}
-		d.ID, err = c.Message(HubAgent, signed)
+		d.ID, err = c.Message(agent, signed)
+		d.Resumed = err == nil && d.ID != x.ID
 		return d, err
 	}
 	switch {
@@ -85,6 +89,16 @@ func (c *Client) Deliver(ctx context.Context, x sessions.Session, text string, r
 		c.Patch(x.Lineage(), map[string]any{"reportsTo": me.Lineage()})
 	}
 	return d, nil
+}
+
+func standing(x sessions.Session) string {
+	switch {
+	case x.Retired:
+		return HubAgent
+	case x.Agent != "" && !x.Attachable:
+		return x.Agent
+	}
+	return ""
 }
 
 func (c *Client) Until(ctx context.Context, key string, limit time.Duration, ok func(sessions.Session) bool) error {

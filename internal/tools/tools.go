@@ -270,7 +270,7 @@ func Run(ctx context.Context, c *client.Client) error {
 			return nil, out, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "read", Description: "Read a session (open or past): its last reply in short, one line per turn (what was asked, files changed, tests, commits, pushes, deploys, failures), then the last messages in full."}, t.read)
-	mcp.AddTool(s, &mcp.Tool{Name: "send", Description: "Send a message to a session, signed with a last line saying it comes from you and whether to answer (report). A stopped or past session is resumed first, but only when it is waiting on your report or the user asked for the message (wake). Returns right away; use wait for the answer."}, t.send)
+	mcp.AddTool(s, &mcp.Tool{Name: "send", Description: "Send a message to a session, signed with a last line saying it comes from you and whether to answer (report). A stopped or past session is resumed first, but only when it is waiting on your report or the user asked for the message (wake); a past conversation of an agent goes to that agent's current one. Returns right away; use wait for the answer."}, t.send)
 	mcp.AddTool(s, &mcp.Tool{Name: "report", Description: "Report to the assistant (the session the user talks to by phone, WhatsApp and atc): " +
 		"what you did, what came out of it and anything it must decide. It reaches only the assistant, so it works where send is not allowed."}, t.report)
 	mcp.AddTool(s, &mcp.Tool{Name: "wait", Description: "Wait until a session finishes its turn or needs the user, then return its reply in short and the start of the reply itself."}, t.wait)
