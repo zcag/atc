@@ -551,7 +551,14 @@ async def read_control():
 
 async def pump():
     audio["w"] = None
-    r, w = await asyncio.open_connection("127.0.0.1", AUDIO_PORT)
+    try:
+        await adb("forward", f"tcp:{AUDIO_PORT}", "localabstract:delta-call-audio")
+        r, w = await asyncio.open_connection("127.0.0.1", AUDIO_PORT)
+    except OSError as e:
+        audio.clear()
+        print(f"audio: no stream, the call has no sound either way ({e!r})", flush=True)
+        await broadcast({"event": "error", "error": f"audio stream: {e!r}"}, "device")
+        return
     audio["w"] = w
     print("audio: stream open", flush=True)
     try:
