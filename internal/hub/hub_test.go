@@ -488,6 +488,49 @@ func TestAgentReportReachesNoOne(t *testing.T) {
 	}
 }
 
+func TestReportJoiningAReplyLeavesItWithTheUser(t *testing.T) {
+	r := newRig(t, CallConfig{})
+	var mu sync.Mutex
+	var written []string
+	in := r.h.in
+	r.h.mu.Lock()
+	r.h.in = writerFunc(func(b []byte) (int, error) {
+		mu.Lock()
+		written = append(written, string(b))
+		mu.Unlock()
+		return in.Write(b)
+	})
+	r.h.mu.Unlock()
+	wa, all := r.dial("whatsapp"), r.dial("")
+	wa.send("message", "TOOL check the phone")
+	wa.until("tool")
+	r.h.Say(Agent, "report: adb is back")
+	for {
+		if e := all.until("joined"); e[len(e)-1].Channel == Agent {
+			break
+		}
+	}
+	wa.send("message", "and the toggle?")
+	wa.until("read")
+	r.h.Say(Agent, "report: drift-watch live")
+	r.finishTool()
+	es := wa.until("done")
+	if got := said(es); !strings.Contains(got, "done report: adb is back+and the toggle?+report: drift-watch live") {
+		t.Fatalf("whatsapp got %q", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	notes := 0
+	for _, w := range written {
+		if strings.Contains(w, "report: ") && strings.Contains(w, "in the middle of a reply to the user on whatsapp") {
+			notes++
+		}
+	}
+	if notes != 2 {
+		t.Fatalf("%d of 2 reports told they join the reply: %v", notes, written)
+	}
+}
+
 func TestInterruptByPhoneOnlyWhenItsOwn(t *testing.T) {
 	r := newRig(t, CallConfig{})
 	atc := r.dial("atc")

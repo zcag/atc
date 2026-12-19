@@ -427,6 +427,9 @@ func (h *Hub) asideNote(ch string) string {
 	if h.home != "" {
 		where += "; the user last wrote from " + h.home
 	}
+	if t := h.turn; t != nil && t.toUser() {
+		where += ". You are in the middle of a reply to the user on " + t.route + " and this message joins it: unlike a report on its own, what you write in this turn reaches them there"
+	}
 	return note + "[now: " + where + "]\n[message]\n"
 }
 
@@ -689,7 +692,15 @@ func (h *Hub) take(ch string) {
 		h.turn.channels = append(h.turn.channels, ch)
 		h.emit(Event{Type: "joined", Channel: ch})
 	}
-	h.turn.route = ch
+	if !aside(ch) || !h.turn.toUser() {
+		h.turn.route = ch
+	}
+}
+
+// toUser is whether the turn's text goes to the user: a report or a guest's message joining it
+// doesn't take that away, since its own reply would reach no one.
+func (t *turn) toUser() bool {
+	return t.route != "" && !aside(t.route) && t.route != warm && t.route != reset
 }
 
 func (h *Hub) stream(l line) {
