@@ -24,6 +24,9 @@ func TestCost(t *testing.T) {
 		want    float64
 	}{
 		{"claude-opus-5-5", 0, false, 4 + 20 + 0.2 + 5},
+		{"claude-opus-5-6", 0, false, 4 + 20 + 0.2 + 5},
+		{"claude-fable-5-2", 0, false, 8 + 40 + 0.2 + 10},
+		{"claude-sonnet-5-6", 0, false, 2 + 10 + 0.1 + 2.5},
 		{"claude-opus-5-5", 1_000_000, false, 4 + 20 + 0.2 + 8},
 		{"claude-opus-5-5", 0, true, 2 * (4 + 20 + 0.2 + 5)},
 		{"claude-opus-4-8", 0, false, 5 + 25 + 0.5 + 6.25},

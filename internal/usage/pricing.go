@@ -2,7 +2,7 @@ package usage
 
 import "strings"
 
-const PricesAsOf = "October 2026"
+const PricesAsOf = "December 2026"
 
 type price struct {
 	in, out, read float64
@@ -13,15 +13,20 @@ var prices = []struct {
 	prefix string
 	p      price
 }{
+	{"claude-fable-5-2", price{8, 40, 0.2, false}},
+	{"claude-mythos-5-2", price{8, 40, 0.2, false}},
 	{"claude-fable-5-1", price{10, 50, 0.25, false}},
 	{"claude-mythos-5-1", price{10, 50, 0.25, false}},
 	{"claude-fable-5", price{10, 50, 1, false}},
 	{"claude-mythos-5", price{10, 50, 1, false}},
+	{"claude-opus-5-6", price{4, 20, 0.2, false}},
 	{"claude-opus-5-5", price{4, 20, 0.2, false}},
 	{"claude-opus-5", price{5, 25, 0.5, false}},
 	{"claude-opus-4-1", price{15, 75, 1.5, false}},
 	{"claude-opus-4-2", price{15, 75, 1.5, false}},
 	{"claude-opus-4", price{5, 25, 0.5, false}},
+	{"claude-sonnet-5-6", price{2, 10, 0.1, false}},
+	{"claude-sonnet-5-5", price{2, 10, 0.1, false}},
 	{"claude-sonnet-5", price{2, 10, 0.2, false}},
 	{"claude-sonnet-4", price{3, 15, 0.3, false}},
 	{"claude-haiku-5-5", price{0.1, 0.5, 0.01, true}},
