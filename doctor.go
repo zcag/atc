@@ -70,6 +70,8 @@ func statusWord(r caps.Row) string {
 		return "ok"
 	case r.Status == caps.Broken:
 		return "broken"
+	case r.Status == caps.Unknown:
+		return "no answer"
 	case r.Optional:
 		return "not set up"
 	}
@@ -116,7 +118,7 @@ func printDoctor(rep server.CapsReport) {
 		}
 	}
 	var sum []string
-	for _, w := range []string{"broken", "needed", "not set up", "ok"} {
+	for _, w := range []string{"broken", "needed", "no answer", "not set up", "ok"} {
 		if counts[w] > 0 {
 			sum = append(sum, fmt.Sprintf("%d %s", counts[w], w))
 		}
@@ -128,7 +130,7 @@ func printDoctor(rep server.CapsReport) {
 
 func unticked(s string) string { return strings.ReplaceAll(s, "`", "") }
 
-var statusColor = map[string]string{"ok": "32", "broken": "31;1", "needed": "33;1", "not set up": "2"}
+var statusColor = map[string]string{"ok": "32", "broken": "31;1", "needed": "33;1", "no answer": "33", "not set up": "2"}
 
 func printRow(r caps.Row, tw int, paint func(code, s string) string) {
 	pad := strings.Repeat(" ", 2+10+2)

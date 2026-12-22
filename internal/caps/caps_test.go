@@ -255,8 +255,47 @@ func TestChecksNeverBlockTheList(t *testing.T) {
 	if time.Since(start) > 2*time.Second {
 		t.Fatalf("took %v", time.Since(start))
 	}
-	if r := rowOf(t, rows, "browser"); r.Status != Broken {
+	if r := rowOf(t, rows, "browser"); r.Status != Broken && r.Status != Unknown {
 		t.Fatal(r.Status, r.Detail)
+	}
+}
+
+func TestNoAnswerNeverAsksForAttention(t *testing.T) {
+	defer func(d time.Duration) { Timeout = d }(Timeout)
+	Timeout = 300 * time.Millisecond
+	ctx, core := context.Background(), func(x Cap) bool { return x.Group == Core }
+	ok := `case "$1" in --version) echo "2.1.318 (Claude Code)";; agents) echo '[]';; auth) echo '{"loggedIn":true,"authMethod":"claude.ai"}';; esac`
+	slow := script(t, "sleep 2")
+
+	for _, id := range []string{"claude", "signin"} {
+		r := rowOf(t, new(Runner).Rows(ctx, envOf(slow, nil), core), id)
+		if r.Status != Unknown || r.Warn || len(Failing([]Row{r})) > 0 {
+			t.Errorf("%s with no answer and none before: %s %v %q", id, r.Status, r.Warn, r.Detail)
+		}
+	}
+
+	var rn Runner
+	rn.Rows(ctx, envOf(script(t, ok), nil), core)
+	rn.mu.Lock()
+	rn.cache = map[string]cached{}
+	rn.mu.Unlock()
+	r := rowOf(t, rn.Rows(ctx, envOf(slow, nil), core), "claude")
+	if r.Status != OK || r.Warn || !strings.Contains(r.Detail, "2.1.318") || !strings.Contains(r.Detail, "no answer") {
+		t.Errorf("no answer after an OK one should keep it: %s %q", r.Status, r.Detail)
+	}
+	rn.Forget()
+	if r := rowOf(t, rn.Rows(ctx, envOf(slow, nil), core), "claude"); r.Status != Unknown {
+		t.Errorf("a changed setting drops the kept answer: %s %q", r.Status, r.Detail)
+	}
+}
+
+func TestDerivedFromNoAnswer(t *testing.T) {
+	c := Cap{Needs: []string{"claude", "signin"}}
+	if r := derived(c, map[string]Result{"claude": {Status: Unknown}, "signin": {Status: OK}}); r.Status != Unknown {
+		t.Errorf("%s %q", r.Status, r.Detail)
+	}
+	if r := derived(c, map[string]Result{"claude": {Status: Unknown}, "signin": {Status: Broken}}); r.Status != Broken {
+		t.Errorf("broken wins: %s %q", r.Status, r.Detail)
 	}
 }
 

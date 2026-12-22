@@ -1,8 +1,8 @@
 import { html, useState, useEffect, useCallback } from "./vendor/preact-htm.js";
 
 export const slug = (g) => g.toLowerCase().replace(/\s+/g, "-");
-const word = (r) => (r.status === "ok" ? "Working" : r.status === "broken" ? "Stopped working" : r.optional ? "Not set up" : "Needed");
-const tone = (r) => (r.status === "ok" ? "ok" : r.status === "broken" || r.warn ? (r.optional ? "warn" : "bad") : "off");
+const word = (r) => (r.status === "ok" ? "Working" : r.status === "broken" ? "Stopped working" : r.status === "unknown" ? "No answer" : r.optional ? "Not set up" : "Needed");
+const tone = (r) => (r.status === "ok" ? "ok" : r.status === "unknown" ? "warn" : r.status === "broken" || r.warn ? (r.optional ? "warn" : "bad") : "off");
 
 /** Where the page is pointing inside Settings: #/settings#calls is the Calls section, #/settings#talker one row. */
 const anchorNow = () => (location.hash.match(/^#\/settings#(.+)$/) || [])[1] || "";
@@ -104,7 +104,7 @@ function Row({ r: live, host, ui, reload, canStart, open: opened }) {
     <p class="capd">${tested && html`<span class="tag">Tested now</span> `}${r.detail}</p>
     ${open && html`<div class="capbody">
       ${r.why && html`<p>${r.why}</p>`}
-      ${needs.length > 0 && html`<p class="capneeds">Needs ${needs.map((n, i) => html`${i > 0 && ", "}<a href=${`#/settings#${n.id}`} class=${n.status === "ok" ? "" : "unmet"}>${n.title}</a>${n.status !== "ok" && " (not yet)"}`)}</p>`}
+      ${needs.length > 0 && html`<p class="capneeds">Needs ${needs.map((n, i) => html`${i > 0 && ", "}<a href=${`#/settings#${n.id}`} class=${n.status === "ok" ? "" : "unmet"}>${n.title}</a>${n.status === "unknown" ? " (no answer)" : n.status !== "ok" && " (not yet)"}`)}</p>`}
       ${r.status !== "ok" && html`<${Fix} r=${r} ui=${ui} />`}
       ${r.cost && html`<p class="capcost">Costs: ${r.cost}</p>`}
       ${(r.fields || []).length > 0 && html`<${Fields} r=${r} host=${host} ui=${ui} reload=${reload} onTested=${setTested} />`}

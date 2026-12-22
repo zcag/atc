@@ -17,6 +17,9 @@ const (
 	OK      Status = "ok"
 	Missing Status = "missing"
 	Broken  Status = "broken"
+	// Unknown is a check that gave no answer in time: on a busy machine that says nothing about the thing itself, so it
+	// never asks for attention.
+	Unknown Status = "unknown"
 )
 
 type Result struct {
@@ -87,7 +90,7 @@ type FieldState struct {
 }
 
 // Row is a Cap with how it stands now. Warn is what deserves attention: something required that is not ok, or something
-// set up that stopped working. Optional and never set up is quiet.
+// set up that stopped working. Optional and never set up is quiet, and so is a check that got no answer.
 type Row struct {
 	ID       string       `json:"id"`
 	Title    string       `json:"title"`
@@ -105,14 +108,18 @@ type Row struct {
 }
 
 // Timeout bounds one check, so the list never waits longer than this for anything.
-const Timeout = 8 * time.Second
+var Timeout = 8 * time.Second
 
 const ttl = 15 * time.Second
 
+// answerKept is how long a check's last real answer stands in for one that got no answer.
+const answerKept = 10 * time.Minute
+
 // Runner runs checks concurrently and keeps their results briefly; the zero value is ready.
 type Runner struct {
-	mu    sync.Mutex
-	cache map[string]cached
+	mu       sync.Mutex
+	cache    map[string]cached
+	answered map[string]cached
 }
 
 type cached struct {
@@ -128,7 +135,7 @@ func (c Cap) run(ctx context.Context, env Env) (r Result) {
 	select {
 	case r = <-done:
 	case <-ctx.Done():
-		r = Result{Broken, "The check got no answer in time."}
+		r = Result{Unknown, fmt.Sprintf("The check got no answer within %s; the machine may be busy.", Timeout)}
 	}
 	return r
 }
@@ -150,17 +157,12 @@ func (rn *Runner) results(ctx context.Context, env Env, list []Cap, fresh func(C
 		}
 		wg.Go(func() {
 			r := c.run(ctx, env)
+			if keep {
+				r = rn.settle(c.ID, r)
+			}
 			mu.Lock()
 			out[c.ID] = r
 			mu.Unlock()
-			if keep {
-				rn.mu.Lock()
-				if rn.cache == nil {
-					rn.cache = map[string]cached{}
-				}
-				rn.cache[c.ID] = cached{r, time.Now()}
-				rn.mu.Unlock()
-			}
 		})
 	}
 	wg.Wait()
@@ -172,14 +174,33 @@ func (rn *Runner) results(ctx context.Context, env Env, list []Cap, fresh func(C
 	return out
 }
 
+// settle caches r, and when it is no answer stands the last real answer in for it while that is recent.
+func (rn *Runner) settle(id string, r Result) Result {
+	rn.mu.Lock()
+	defer rn.mu.Unlock()
+	if rn.cache == nil {
+		rn.cache, rn.answered = map[string]cached{}, map[string]cached{}
+	}
+	now := time.Now()
+	if r.Status != Unknown {
+		rn.answered[id] = cached{r, now}
+	} else if a, ok := rn.answered[id]; ok && now.Sub(a.at) < answerKept {
+		r = Result{a.r.Status, fmt.Sprintf("%s (As of %s ago: the latest check got no answer in time.)", a.r.Detail, now.Sub(a.at).Round(time.Second))}
+	}
+	rn.cache[id] = cached{r, now}
+	return r
+}
+
 func derived(c Cap, got map[string]Result) Result {
-	var missing, broken []string
+	var missing, broken, silent []string
 	for _, id := range c.Needs {
 		switch got[id].Status {
 		case Broken:
 			broken = append(broken, byID(id).Title)
 		case Missing:
 			missing = append(missing, byID(id).Title)
+		case Unknown:
+			silent = append(silent, byID(id).Title)
 		}
 	}
 	switch {
@@ -187,6 +208,8 @@ func derived(c Cap, got map[string]Result) Result {
 		return Result{Broken, strings.Join(broken, ", ") + " stopped working."}
 	case len(missing) > 0:
 		return Result{Missing, "Still needs " + strings.Join(missing, ", ") + "."}
+	case len(silent) > 0:
+		return Result{Unknown, "No answer yet from " + strings.Join(silent, ", ") + "."}
 	}
 	return Result{OK, "Everything it needs is working."}
 }
@@ -269,7 +292,7 @@ func rows(list []Cap, got map[string]Result, env Env) []Row {
 // Forget drops the cached results, after a setting changed.
 func (rn *Runner) Forget() {
 	rn.mu.Lock()
-	rn.cache = nil
+	rn.cache, rn.answered = nil, nil
 	rn.mu.Unlock()
 }
 
