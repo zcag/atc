@@ -203,7 +203,7 @@ func (a Agent) standing() string {
 	return fmt.Sprintf(`You are the %s agent (%s%s in atc): one standing conversation the user comes back to. Your folder is %s.
 
 - Messages reach you from the user, from your schedule and from other tools. One that is not from the user starts with a line in brackets saying where it came from.
-- This conversation starts over now and then, with a handover note. Keep what must outlive it in notes.md in your folder, and read that file when a conversation starts.
+- This conversation starts over now and then, with a handover note. Keep what must outlive it in notes.md in your folder, and read that file when a conversation starts. To start over yourself (the work moved on, the context is spent), use atc's start_over tool, or `+"`atc start-over`"+`: it happens once this turn ends, so finish your reply first.
 - Park yourself (atc's park tool, or `+"`atc park`"+`) when your work with the user is done: nothing left for them to answer or look at. A parked agent leaves their list. When a wake-up turns up something for them, unpark (park with unpark) before you tell them; otherwise stay parked and keep it short.
 - Show pages with atc show; they belong to you, not to one conversation.
 - A message starting with `+history.KeepWarm+` only keeps your prompt cache from expiring: reply with just ok, use no tools, and do nothing else.`, a.label(), agentRef, a.Name, a.Folder)
@@ -924,14 +924,63 @@ func (s *Server) agentReset(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no agent named "+r.PathValue("name")+" on "+s.Host, http.StatusNotFound)
 		return
 	}
-	go func() {
-		if err := s.resetAgent(context.Background(), a, "asked"); err != nil {
-			log.Printf("agent %s: start over: %v", a.Name, err)
-		}
-		s.refresh()
-	}()
+	by := cmp.Or(r.URL.Query().Get("by"), "asked")
+	live, err := s.M.Live(r.Context())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	cur := agentSession(live, a.Name)
+	if cur == nil {
+		http.Error(w, a.Name+" has no conversation yet", http.StatusConflict)
+		return
+	}
 	w.WriteHeader(http.StatusAccepted)
-	reply(w, map[string]string{"ok": "starting over"})
+	if cur.State == sessions.Working || cur.State == sessions.NeedsYou || s.lineTo(a.Name) != nil {
+		s.queueReset(cur.SessionID, by)
+		reply(w, map[string]any{"ok": "starts over when this turn ends", "queued": true})
+		return
+	}
+	go s.resetOrQueue(a, cur.SessionID, by)
+	reply(w, map[string]any{"ok": "starting over"})
+}
+
+// queueReset marks the agent's conversation to start over once its turn ends: an agent asking for it
+// itself is always mid-turn.
+func (s *Server) queueReset(sid, by string) {
+	if err := s.M.Store.Update(sid, func(m *store.Meta) { m.ResetAfter = by }); err != nil {
+		log.Printf("queue start over of %s: %v", sid, err)
+		return
+	}
+	log.Printf("session %s starts over when its turn ends (%s)", sid, by)
+}
+
+func (s *Server) resetOrQueue(a Agent, sid, by string) {
+	err := s.resetAgent(context.Background(), a, by)
+	if errors.Is(err, errAgentBusy) {
+		s.queueReset(sid, by)
+	} else if err != nil {
+		log.Printf("agent %s: start over: %v", a.Name, err)
+	}
+	s.refresh()
+}
+
+// resetFinished starts over the agents whose conversation was marked to, once its turn has ended.
+func (s *Server) resetFinished(list []sessions.Session) {
+	for _, x := range list {
+		if x.State != sessions.YourTurn || x.Agent == "" || x.ContinuedAs != "" || cmp.Or(x.Host, s.Host) != s.Host {
+			continue
+		}
+		by := s.M.Store.Get(x.SessionID).ResetAfter
+		if by == "" {
+			continue
+		}
+		a, ok := s.agentNamed(x.Agent)
+		if err := s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.ResetAfter = "" }); err != nil || !ok {
+			continue
+		}
+		go s.resetOrQueue(a, x.SessionID, by)
+	}
 }
 
 func headline(state json.RawMessage) string {

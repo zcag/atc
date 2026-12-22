@@ -160,7 +160,10 @@ new conversation with that note as its first message, parked only if the old one
 old one off Claude's list under a dated name, its transcript kept. A conversation that was not parked
 opens by telling you where things stand: what is open, what waits on you, what it was in the middle of. A conversation with nothing in it since it
 started over is left alone, so an idle agent never starts over twice. **Start over** in its menu does
-it now. The notes are in `agents/<name>/` in atc's config folder. This is the assistant's rule too
+it now. An agent can start itself over with atc's `start_over` tool or `atc start-over` (`atc
+start-over @name` for another): since it is mid-turn when it asks, atc marks the conversation and
+starts it over once that turn ends, so its reply lands first. A Start over asked while the agent works,
+waits on a question or is on a call waits the same way. The notes are in `agents/<name>/` in atc's config folder. This is the assistant's rule too
 (`internal/startover`).
 
 ### Keeping its cache warm

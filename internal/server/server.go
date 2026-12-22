@@ -1480,6 +1480,7 @@ func (s *Server) poll(ctx context.Context) {
 func (s *Server) watch(list []sessions.Session) {
 	s.trackResources(list)
 	s.stopFinished(list)
+	s.resetFinished(list)
 	if s.rv == nil {
 		return
 	}

@@ -142,7 +142,7 @@ var sections = []struct {
 	title string
 	cmds  []string
 }{
-	{"Sessions", []string{"ls", "attach", "new", "send", "resume", "stop", "rm", "rename", "pin", "unpin", "park", "unpark", "backlog", "history", "summary", "outputs", "mcp"}},
+	{"Sessions", []string{"ls", "attach", "new", "send", "resume", "stop", "rm", "rename", "pin", "unpin", "park", "unpark", "start-over", "backlog", "history", "summary", "outputs", "mcp"}},
 	{"Pages and boards", []string{"show", "pages", "board", "open", "state", "browser"}},
 	{"Phone, messages and calls", []string{"notify", "wa", "guest", "group", "call", "dial", "hub", "voice", "app"}},
 	{"Usage and machines", []string{"usage", "limits", "top", "why", "profile"}},
@@ -306,6 +306,12 @@ session is resumed for it only when it waits on its report, or with --wake. ` + 
 		usage:    []string{"[session]"},
 		examples: []string{"atc park 7", "atc park 'Fix flaky upload test'"},
 		more:     "Inside a session, without one, it parks that session. " + sessionArg,
+	},
+	"start-over": {
+		what:     "start an agent's conversation over: a handover note, then a new conversation from it.",
+		usage:    []string{"[agent]"},
+		examples: []string{"atc start-over @tracker", "atc start-over"},
+		more:     "Inside an agent's session, without one, it starts that agent over. While the agent's turn runs it happens once the turn ends, so an agent can ask for itself.",
 	},
 	"unpark": {
 		what:     "bring a parked session back to the list.",

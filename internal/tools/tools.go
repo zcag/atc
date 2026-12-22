@@ -166,6 +166,10 @@ type stopIn struct {
 	Session string `json:"session,omitempty" jsonschema:"a session ref or title; default this session"`
 }
 
+type startOverIn struct {
+	Agent string `json:"agent,omitempty" jsonschema:"the agent's name; default the agent this session is"`
+}
+
 type shelveIn struct {
 	Session string `json:"session" jsonschema:"a session ref or title"`
 	Title   string `json:"title,omitempty" jsonschema:"the backlog item's title; default the session's"`
@@ -304,6 +308,9 @@ func Run(ctx context.Context, c *client.Client) error {
 	mcp.AddTool(s, &mcp.Tool{Name: "park", Description: "Park a session (default: this one): it leaves the user's list and sends no pushes until it needs them " +
 		"(a question or a permission brings it back). An agent parks itself when its work with the user is done, and unparks when it has something for them. " +
 		"Parking is not an ending: a worker whose job is over stops itself (stop), or is removed with `atc rm` once nothing will resume it, never left parked."}, t.park)
+	mcp.AddTool(s, &mcp.Tool{Name: "start_over", Description: "Start an agent's conversation over (default: this one, when it is an agent): " +
+		"it writes a handover note and a new conversation starts from it, the old one kept. While its turn runs, which it always is when " +
+		"an agent asks for itself, it happens once that turn ends: finish your reply first. Returns at once."}, t.startOver)
 	mcp.AddTool(s, &mcp.Tool{Name: "shelve", Description: "Send a session to the backlog: it stops (its memory freed; a working one at the end of its turn), " +
 		"leaves the user's list, and becomes a backlog item that resumes the same conversation where it left off when started. " +
 		"For sessions the user won't come back to for a while; park keeps one warm instead. Only on the user's word."}, t.shelve)
@@ -611,6 +618,19 @@ func (t *tools) park(ctx context.Context, _ *mcp.CallToolRequest, in parkIn) (*m
 	}
 	state := map[bool]string{true: "unparked", false: "parked"}[in.Unpark]
 	return nil, done{Ref: x.SessionID, Title: x.Title, State: state}, t.c.Patch(x.SessionID, map[string]any{"parked": !in.Unpark})
+}
+
+func (t *tools) startOver(ctx context.Context, _ *mcp.CallToolRequest, in startOverIn) (*mcp.CallToolResult, done, error) {
+	live, _ := t.c.Live()
+	me, _ := client.Self(live)
+	agent := strings.TrimPrefix(in.Agent, "@")
+	if agent == "" {
+		if agent = me.Agent; agent == "" {
+			return nil, done{}, fmt.Errorf("this session is not an agent; name one with agent")
+		}
+	}
+	state, err := t.c.StartOver(agent, cmp.Or(me.Title, "an agent"))
+	return nil, done{Title: "@" + agent, State: state}, err
 }
 
 func (t *tools) send(ctx context.Context, _ *mcp.CallToolRequest, in sendIn) (*mcp.CallToolResult, done, error) {

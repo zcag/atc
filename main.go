@@ -177,6 +177,8 @@ func main() {
 		err = showWhy(args)
 	case "backlog":
 		err = backlogCmd(args)
+	case "start-over":
+		err = startOver(args)
 	case "resume", "stop", "rm", "rename", "pin", "unpin", "park", "unpark":
 		err = act(cmd, args)
 	case "-h", "--help", "help":
@@ -507,6 +509,29 @@ func tildePWD() string {
 		return "~/" + rel
 	}
 	return wd
+}
+
+func startOver(args []string) error {
+	if len(args) > 1 || len(args) == 1 && strings.HasPrefix(args[0], "-") {
+		return usageErr("start-over")
+	}
+	c := client.Load()
+	me, inside := client.Self(live(c))
+	agent, by := "", "cli"
+	if inside {
+		agent, by = me.Agent, me.Title
+	}
+	if len(args) == 1 {
+		agent = strings.TrimPrefix(args[0], "@")
+	}
+	if agent == "" {
+		return usageErr("start-over")
+	}
+	state, err := c.StartOver(agent, by)
+	if err == nil {
+		fmt.Printf("@%s %s.\n", agent, state)
+	}
+	return err
 }
 
 func act(cmd string, args []string) error {

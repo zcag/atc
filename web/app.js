@@ -2632,7 +2632,7 @@ function sessionActions(s, say, { rename, open, after, leave, delKey = "delete" 
     items.push({ label: "Resume", icon: "play", run: run(() => resumeSession(s), (r) => go(r.id)) });
   if (!s.private) items.push({ label: "Put on the backlog", icon: "inbox", title: "Stop it and take it off the list; its backlog item resumes the same conversation. A working session stops when its turn ends", run: () => putAside(s, say).then(() => after && after()) });
   if (compactable(s)) items.push({ label: "Compact…", icon: "compact", sub: s.context > 0 ? `${Math.round(s.context / 1000)}k context` : "", title: "Claude Code sums up the conversation into a small context of its own, in this same session", run: () => compactSession(s, say) });
-  if (s.agent && s.state !== "past") items.push({ label: "Start over", icon: "refresh", title: "It writes a handover note and a new conversation starts from it", run: run(() => agentApi(s.agent, "reset"), () => say(`${s.title} is starting over.`)) });
+  if (s.agent && s.state !== "past") items.push({ label: "Start over", icon: "refresh", title: "It writes a handover note and a new conversation starts from it", run: run(() => agentApi(s.agent, "reset"), (r) => say(r && r.queued ? `${s.title} starts over when its turn ends.` : `${s.title} is starting over.`)) });
   items.push("-");
   if (s.attachable) items.push({ label: "Stop", icon: "stop", run: run(() => api(`/api/sessions/${s.id}/stop?device=${encodeURIComponent(DEVICE)}`, { method: "POST" }), () => say("Stopped. Resume it any time.")) });
   if (s.id && s.private)
@@ -6067,7 +6067,7 @@ function AgentPane({ a, run, lookingUp, live, say, reload, panes, togglePane }) 
   const woke = run?.startedAt || a.last;
   const menu = [
     run && { label: run.parked ? "Unpark" : "Park", icon: "park", run: () => api(`/api/sessions/${run.sessionId}`, { method: "PATCH", body: { parked: !run.parked } }).then(() => { reload(); say(run.parked ? `Unparked ${title}.` : `Parked ${title}.`); }, (e) => say(e.message)) },
-    run && run.state !== "past" && { label: "Start over", icon: "refresh", run: () => agentApi(a.name, "reset").then(() => { reload(); say(`${title} is starting over.`); }, (e) => say(e.message)) },
+    run && run.state !== "past" && { label: "Start over", icon: "refresh", run: () => agentApi(a.name, "reset").then((r) => { reload(); say(r && r.queued ? `${title} starts over when its turn ends.` : `${title} is starting over.`); }, (e) => say(e.message)) },
     a.talk && { label: "Call", icon: "phone", run: () => callAgent(a.name, say) },
     page && { label: "Open the page alone", icon: "page", run: () => (location.hash = aloneLink(page.session, page.name)) },
   ].filter(Boolean);

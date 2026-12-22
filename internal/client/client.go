@@ -295,6 +295,12 @@ func (c *Client) Resume(sid string) (string, error) {
 }
 
 // Message wakes an agent with text: its conversation, resumed or started as needed.
+// StartOver starts an agent's conversation over, or, while its turn runs, once it ends: what atc says it does.
+func (c *Client) StartOver(agent, by string) (string, error) {
+	var r struct{ OK string }
+	return r.OK, c.do("POST", "/api/agents/"+url.PathEscape(agent)+"/reset?by="+url.QueryEscape(by), nil, &r)
+}
+
 func (c *Client) Message(agent, text string) (string, error) {
 	var r struct{ ID string }
 	return r.ID, c.do("POST", "/api/agents/"+url.PathEscape(agent)+"/message", map[string]string{"text": text}, &r)
