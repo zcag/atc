@@ -5489,7 +5489,7 @@ function PageThumb({ p }) {
     : html`<span class="ext">${(p.path.split(".").pop() || "").slice(0, 4)}</span>`;
 }
 
-function PageCard({ p, onOpen, bay, sub, onDown }) {
+function PageCard({ p, onOpen, bay, sub, onDown, downLabel = "Take down" }) {
   const st = pageStatus(p);
   return html`
     <div class="card pcard ${p.kind} ${st || ""}">
@@ -5498,7 +5498,7 @@ function PageCard({ p, onOpen, bay, sub, onDown }) {
         <span class="n">${st && html`<i class="nd" aria-label=${st === "unseen" ? "Unseen" : "Updated"}></i>`}${pageTitle(p)}</span>
         <span class="m">${bay && html`<${IdTick} name=${bay} />`}<span>${p.gone ? "file is gone" : [bay || sub, age(p.updated || p.shown)].filter(Boolean).join(" · ")}</span></span>
       </button>
-      ${onDown && html`<button class="icon down" title="Take down" aria-label="Take down" onClick=${onDown}>${ICON.x}</button>`}
+      ${onDown && html`<button class="icon down" title=${downLabel} aria-label=${`${downLabel} “${pageTitle(p)}”`} onClick=${onDown}>${ICON.x}</button>`}
     </div>`;
 }
 
@@ -5686,7 +5686,10 @@ function PagesView({ at, live, hide, bays, say, index }) {
     ${list && html`<button class="kb" onClick=${back}>Every page in ${at.bay || "every bay"}</button>`}</div>`;
   const quiet = names.filter((b) => !rows.some((x) => x.bay === b));
   const open = (x) => (location.hash = pagesHash(at.bay, x.p.session, x.p.name));
-  const card = (x, sub) => html`<${PageCard} key=${pkey(x.p)} p=${x.p} bay=${x.bay} sub=${sub} onOpen=${() => open(x)} />`;
+  const remove = (x) => (!isPin(x.p) ? askTakeDown(x.p) : x.p.unpinned ? askDeletePin(x.p)
+    : api(`/api/pins/${encodeURIComponent(pinOf(x.p))}/unpin`, { method: "POST" }).then(() => true, (e) => (say(e.message), false))).then((ok) => ok && load());
+  const card = (x, sub) => html`<${PageCard} key=${pkey(x.p)} p=${x.p} bay=${x.bay} sub=${sub} onOpen=${() => open(x)} onDown=${() => remove(x)}
+    downLabel=${!isPin(x.p) ? "Take down" : x.p.unpinned ? "Delete" : "Unpin"} />`;
   const recent = more ? scoped : scoped.slice(0, 24);
   if (!at.sid) return html`
     <div class="pggal">
