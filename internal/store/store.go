@@ -17,6 +17,7 @@ type Meta struct {
 	Agent     string `json:"agent,omitempty"`
 	ReportsTo string `json:"reportsTo,omitempty"`
 	Next      string `json:"next,omitempty"`
+	StopAfter string `json:"stopAfter,omitempty"`
 }
 
 const (

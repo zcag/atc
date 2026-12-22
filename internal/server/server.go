@@ -1252,6 +1252,7 @@ func (s *Server) patch(w http.ResponseWriter, r *http.Request) {
 		Pinned    *bool   `json:"pinned"`
 		Parked    *bool   `json:"parked"`
 		ReportsTo *string `json:"reportsTo"`
+		StopAfter *string `json:"stopAfter"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1269,6 +1270,9 @@ func (s *Server) patch(w http.ResponseWriter, r *http.Request) {
 		}
 		if req.ReportsTo != nil {
 			m.ReportsTo = *req.ReportsTo
+		}
+		if req.StopAfter != nil {
+			m.StopAfter = *req.StopAfter
 		}
 	})
 	s.done(w, r.PathValue("sid"), err)
@@ -1475,6 +1479,7 @@ func (s *Server) poll(ctx context.Context) {
 
 func (s *Server) watch(list []sessions.Session) {
 	s.trackResources(list)
+	s.stopFinished(list)
 	if s.rv == nil {
 		return
 	}

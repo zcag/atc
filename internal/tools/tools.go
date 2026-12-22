@@ -162,6 +162,10 @@ type parkIn struct {
 	Session string `json:"session,omitempty" jsonschema:"a session ref or title; default this session"`
 }
 
+type stopIn struct {
+	Session string `json:"session,omitempty" jsonschema:"a session ref or title; default this session"`
+}
+
 type shelveIn struct {
 	Session string `json:"session" jsonschema:"a session ref or title"`
 	Title   string `json:"title,omitempty" jsonschema:"the backlog item's title; default the session's"`
@@ -284,7 +288,9 @@ func Run(ctx context.Context, c *client.Client) error {
 				Presets []client.Preset `json:"presets"`
 			}{ps}, err
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "stop", Description: "Stop a running session. Its conversation is kept and can be resumed."}, t.stop)
+	mcp.AddTool(s, &mcp.Tool{Name: "stop", Description: "Stop a running session. Its conversation is kept and can be resumed. " +
+		"Leave session empty to stop this one: it stops once this turn ends, so finish your last message first. " +
+		"A worker whose job is done and reported stops itself this way."}, t.stop)
 	mcp.AddTool(s, &mcp.Tool{Name: "outputs", Description: "What a session produced: servers it started (with links), pages it published, files it wrote with links to open them, links from its replies."}, t.outputs)
 	mcp.AddTool(s, &mcp.Tool{Name: "state", Description: "Read what agents keep track of in their page state. With no agent: the agents that share " +
 		"state, each with what it holds, its headline, badge and top-level keys with their sizes. With an agent: its state as JSON " +
@@ -297,7 +303,7 @@ func Run(ctx context.Context, c *client.Client) error {
 		"A session started from the backlog marks its own item: done when the work has shipped, blocked when it cannot go on without something."}, t.mark)
 	mcp.AddTool(s, &mcp.Tool{Name: "park", Description: "Park a session (default: this one): it leaves the user's list and sends no pushes until it needs them " +
 		"(a question or a permission brings it back). An agent parks itself when its work with the user is done, and unparks when it has something for them. " +
-		"Parking is not an ending: a worker whose job is over is stopped, or removed with `atc rm` once nothing will resume it, never left parked."}, t.park)
+		"Parking is not an ending: a worker whose job is over stops itself (stop), or is removed with `atc rm` once nothing will resume it, never left parked."}, t.park)
 	mcp.AddTool(s, &mcp.Tool{Name: "shelve", Description: "Send a session to the backlog: it stops (its memory freed; a working one at the end of its turn), " +
 		"leaves the user's list, and becomes a backlog item that resumes the same conversation where it left off when started. " +
 		"For sessions the user won't come back to for a while; park keeps one warm instead. Only on the user's word."}, t.shelve)
@@ -308,15 +314,6 @@ func Run(ctx context.Context, c *client.Client) error {
 
 type tools struct {
 	c *client.Client
-}
-
-func (t *tools) isSelf(x sessions.Session) bool {
-	live, err := t.c.Live()
-	if err != nil {
-		return false
-	}
-	me, ok := client.Self(live)
-	return ok && me.SessionID == x.SessionID
 }
 
 func asking(x sessions.Session) []Ask {
@@ -826,22 +823,24 @@ func empty(v any) bool {
 	return false
 }
 
-func (t *tools) stop(ctx context.Context, _ *mcp.CallToolRequest, in ref) (*mcp.CallToolResult, done, error) {
-	x, err := t.find(in.Session, false)
-	if err != nil {
-		return nil, done{}, err
+func (t *tools) stop(ctx context.Context, _ *mcp.CallToolRequest, in stopIn) (*mcp.CallToolResult, done, error) {
+	live, _ := t.c.Live()
+	me, inside := client.Self(live)
+	x := me
+	if in.Session != "" {
+		var err error
+		if x, err = t.find(in.Session, false); err != nil {
+			return nil, done{}, err
+		}
+	} else if !inside {
+		return nil, done{}, fmt.Errorf("not inside a session atc knows; name one with session")
 	}
 	if !x.Attachable {
 		return nil, done{}, fmt.Errorf("%q is not running in the background", x.Title)
 	}
-	if t.isSelf(x) {
-		return nil, done{}, fmt.Errorf("that is this session itself")
-	}
-	by := "an agent"
-	if live, err := t.c.Live(); err == nil {
-		if me, ok := client.Self(live); ok {
-			by = cmp.Or(me.Title, by)
-		}
+	by := cmp.Or(me.Title, "an agent")
+	if inside && me.SessionID == x.SessionID {
+		return nil, done{Ref: x.ID, Title: x.Title, State: "stops when this turn ends"}, t.c.Patch(x.SessionID, map[string]any{"stopAfter": by})
 	}
 	return nil, done{Ref: x.ID, Title: x.Title, State: "stopped"}, t.c.Stop(x.ID, "session", by)
 }

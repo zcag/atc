@@ -126,6 +126,36 @@ func (s *Server) stopFor(ctx context.Context, id, why string) error {
 	return err
 }
 
+// stopFinished stops the sessions that asked to stop themselves, once the turn they asked in has ended.
+func (s *Server) stopFinished(list []sessions.Session) {
+	for _, x := range list {
+		if x.State != sessions.YourTurn || !x.Attachable || x.ID == "" || cmp.Or(x.Host, s.Host) != s.Host {
+			continue
+		}
+		who := s.M.Store.Get(x.SessionID).StopAfter
+		if who == "" {
+			continue
+		}
+		if err := s.M.Store.Update(x.SessionID, func(m *store.Meta) { m.StopAfter = "" }); err != nil {
+			log.Printf("stop %s after its turn: %v", x.ID, err)
+			continue
+		}
+		go func(id string) {
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			if s.rv != nil {
+				s.rv.stopping(id)
+			}
+			if err := s.stop(ctx, id); err != nil {
+				log.Printf("stop %s after its turn: %v", id, err)
+				return
+			}
+			s.Ends.Stopped(ends.Stop{ID: id, By: ends.Session, Who: who})
+			s.refresh()
+		}(x.ID)
+	}
+}
+
 func (s *Server) stop(ctx context.Context, id string) error {
 	if l := s.linkOf(id); l != nil {
 		_, err := l.c.Interrupt(ctx, "atc")
