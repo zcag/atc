@@ -26,6 +26,7 @@ ENGINES = {
     "ahenk": {"pip": TORCH + ["ema-lightning==1.1.2", "trnorm @ https://github.com/ozguradmin/ahenk-turkish-tts/archive/8981df9354a6dc95a3a2b4730b7fbff196dda219.tar.gz"]},
     "higgs": {},
     "remote": {},
+    "elevenlabs": {},
 }
 FILES = {"silero_vad.onnx": "https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx"}
 
@@ -64,7 +65,7 @@ def venv(engines):
         subprocess.run(["uv", "venv", "--python", "3.12", VENV], check=True)
     pip = list(dict.fromkeys(a for e in engines for a in ENGINES[e].get("pip", [])))
     subprocess.run(["uv", "pip", "install", "--python", python, *pip, "soxr", "aiohttp", "numpy"], check=True)
-    local = [e for e in engines if e not in ("higgs", "remote")]
+    local = [e for e in engines if e not in ("higgs", "remote", "elevenlabs")]
     if local:
         print(f"loading {','.join(local)} once, which fetches its weights", flush=True)
         env = {**os.environ, "HF_HOME": os.path.expanduser(os.environ.get("TTS_HF_HOME") or "~/.cache/atc/voice/hf"), "TALK_MODELS": MODELS}
