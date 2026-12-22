@@ -115,11 +115,15 @@ const ttl = 15 * time.Second
 // answerKept is how long a check's last real answer stands in for one that got no answer.
 const answerKept = 10 * time.Minute
 
+// brokenAfter is how many broken answers in a row it takes before a check that worked is shown broken.
+const brokenAfter = 3
+
 // Runner runs checks concurrently and keeps their results briefly; the zero value is ready.
 type Runner struct {
 	mu       sync.Mutex
 	cache    map[string]cached
 	answered map[string]cached
+	fails    map[string]int
 }
 
 type cached struct {
@@ -152,7 +156,9 @@ func (rn *Runner) results(ctx context.Context, env Env, list []Cap, fresh func(C
 		hit, ok := rn.cache[c.ID]
 		rn.mu.Unlock()
 		if ok && keep && !fresh(c) && time.Since(hit.at) < ttl {
+			mu.Lock()
 			out[c.ID] = hit.r
+			mu.Unlock()
 			continue
 		}
 		wg.Go(func() {
@@ -174,17 +180,27 @@ func (rn *Runner) results(ctx context.Context, env Env, list []Cap, fresh func(C
 	return out
 }
 
-// settle caches r, and when it is no answer stands the last real answer in for it while that is recent.
+// settle caches r. When it is no answer, the last real answer stands in for it while that is recent; when a check that
+// worked fails, it stays working, with a note, until it has failed brokenAfter times in a row.
 func (rn *Runner) settle(id string, r Result) Result {
 	rn.mu.Lock()
 	defer rn.mu.Unlock()
 	if rn.cache == nil {
-		rn.cache, rn.answered = map[string]cached{}, map[string]cached{}
+		rn.cache, rn.answered, rn.fails = map[string]cached{}, map[string]cached{}, map[string]int{}
 	}
 	now := time.Now()
+	a, seen := rn.answered[id]
+	if r.Status == Broken && seen && a.r.Status == OK {
+		if rn.fails[id]++; rn.fails[id] < brokenAfter {
+			r = Result{OK, fmt.Sprintf("%s (As of %s ago: the latest check failed: %s)", a.r.Detail, now.Sub(a.at).Round(time.Second), r.Detail)}
+			rn.cache[id] = cached{r, now}
+			return r
+		}
+	}
 	if r.Status != Unknown {
+		rn.fails[id] = 0
 		rn.answered[id] = cached{r, now}
-	} else if a, ok := rn.answered[id]; ok && now.Sub(a.at) < answerKept {
+	} else if seen && now.Sub(a.at) < answerKept {
 		r = Result{a.r.Status, fmt.Sprintf("%s (As of %s ago: the latest check got no answer in time.)", a.r.Detail, now.Sub(a.at).Round(time.Second))}
 	}
 	rn.cache[id] = cached{r, now}
@@ -292,7 +308,7 @@ func rows(list []Cap, got map[string]Result, env Env) []Row {
 // Forget drops the cached results, after a setting changed.
 func (rn *Runner) Forget() {
 	rn.mu.Lock()
-	rn.cache, rn.answered = nil, nil
+	rn.cache, rn.answered, rn.fails = nil, nil, nil
 	rn.mu.Unlock()
 }
 

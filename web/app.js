@@ -354,6 +354,7 @@ function App() {
   const hub = runs?.find(isAssistant);
   const [agents, setAgents] = useState(null);
   const [off, setOff] = useState(0);
+  const [claudeStale, setClaudeStale] = useState(null);
   const [link, relink] = useState(0);
   const [past, setPast] = useState({});
   const [creating, setCreating] = useState(false);
@@ -431,6 +432,7 @@ function App() {
       SHOW_LIVE();
       hear();
     });
+    es.addEventListener("stale", (e) => { const s = JSON.parse(e.data); setClaudeStale(s.since ? s : null); });
     es.addEventListener("look", (e) => LOOK.adopt(JSON.parse(e.data)));
     es.addEventListener("seen", (e) => syncEvent("seen", JSON.parse(e.data)));
     es.addEventListener("drafts", (e) => syncEvent("drafts", JSON.parse(e.data)));
@@ -757,7 +759,7 @@ function App() {
   return html`
     <div class="app ${assistView ? "assisting" : ""} ${phone && screen === "session" ? "insession" : ""}">
     <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} peek=${peek} onPeek=${setPeek} />
-    <${StaleLines} off=${off} down=${down} live=${all} retry=${retry} retryPeer=${retryPeer} />
+    <${StaleLines} off=${off} down=${down} stale=${claudeStale} live=${all} retry=${retry} retryPeer=${retryPeer} />
     ${peek && html`<${BayPeek} key=${peek} bay=${peek} live=${live} hist=${hist} more=${canMore && moreHist} sel=${sel} say=${say} onClose=${() => setPeek(null)} />`}
     ${settings ? html`<main class="shell scr"><${SettingsPage} me=${me} say=${say} onClose=${closeSettings} /></main>`
     : assistView ? html`<${AssistantView} hub=${hub} live=${all} loaded=${!!runs} say=${say} panes=${panes} togglePane=${togglePane} />`
@@ -960,13 +962,13 @@ function StaleLine({ children, retry }) {
     ${retry && html`<button class="btn sm" aria-busy=${busy} onClick=${run}>${ICON.refresh}Retry</button>`}</div>`;
 }
 
-function StaleLines({ off, down, live, retry, retryPeer }) {
+function StaleLines({ off, down, stale, live, retry, retryPeer }) {
   return html`<div class="staleslot">${off
     ? html`<${StaleLine} retry=${retry}>Offline since <span class="tm">${hhmm(off)}</span>. Showing what was there.<//>`
-    : down.map((p) => {
+    : [stale && html`<${StaleLine} key=" claude">Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`, ...down.map((p) => {
       const at = STALE.hosts[p.name], kept = live.some((s) => s.host === p.name);
       return html`<${StaleLine} key=${p.name} retry=${() => retryPeer(p.name)}>${p.since ? html`${p.name} hasn't answered since <span class="tm">${hhmm(at)}</span>.` : `${p.name} isn't answering.`}${kept && " Its sessions show what was there then."}<//>`;
-    })}</div>`;
+    })]}</div>`;
 }
 
 function MemMeter() {

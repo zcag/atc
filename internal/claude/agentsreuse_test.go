@@ -16,11 +16,24 @@ func reuseRig(t *testing.T) (c CLI, personal, work string, spawns func(string) i
 	personal = filepath.Join(home, ".claude")
 	old := agentsGate
 	agentsGate = &gate{last: map[string]gateRun{}}
-	t.Cleanup(func() { agentsGate = old })
+	oldKeep := agentsKeep
+	agentsKeep = newKeeper()
+	t.Cleanup(func() {
+		for deadline := time.Now().Add(5 * time.Second); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+			agentsKeep.mu.Lock()
+			n := len(agentsKeep.flights)
+			agentsKeep.mu.Unlock()
+			if n == 0 {
+				break
+			}
+		}
+		agentsGate, agentsKeep = old, oldKeep
+	})
 	bin := filepath.Join(t.TempDir(), "claude")
 	os.WriteFile(bin, []byte(`#!/bin/sh
 dir=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 echo x >> "$dir/spawns"
+while [ -e "$dir/hang" ]; do sleep 0.02; done
 [ -e "$dir/fail" ] && { echo broken; exit 1; }
 cat "$dir/out.json"
 `), 0o755)
@@ -111,16 +124,22 @@ func TestPollSpawnsOnceTheListIsOld(t *testing.T) {
 	}
 }
 
-func TestAFailedSpawnIsNotCoveredByAnOlderList(t *testing.T) {
+func TestAFailedSpawnAnswersWithTheLastListMarkedStale(t *testing.T) {
 	c, personal, work, spawns := reuseRig(t)
 	ctx := MayReuse(context.Background())
-	c.Agents(ctx)
-	write(t, filepath.Join(personal, "fail"), "")
-	if _, err := c.Agents(context.Background()); err == nil {
-		t.Fatal("the default profile's failure was hidden")
+	first, _ := c.Agents(ctx)
+	if !Stale().IsZero() {
+		t.Fatal("stale right after a good list")
 	}
-	if _, err := c.Agents(ctx); err == nil {
-		t.Fatal("a list from before the failure answered for the broken daemon")
+	write(t, filepath.Join(personal, "fail"), "")
+	for _, ctx := range []context.Context{context.Background(), ctx} {
+		as, err := c.Agents(ctx)
+		if err != nil || fmt.Sprint(as) != fmt.Sprint(first) {
+			t.Fatalf("a failed run dropped the list: %+v %v", as, err)
+		}
+	}
+	if Stale().IsZero() {
+		t.Fatal("the list kept after a failure is not marked stale")
 	}
 	if spawns(personal) != 3 || spawns(work) != 2 {
 		t.Fatalf("spawns %d %d: after a failure the profile must spawn again, the other may reuse", spawns(personal), spawns(work))
@@ -128,6 +147,81 @@ func TestAFailedSpawnIsNotCoveredByAnOlderList(t *testing.T) {
 	os.Remove(filepath.Join(personal, "fail"))
 	if as, err := c.Agents(ctx); err != nil || len(as) != 2 {
 		t.Fatalf("%+v %v", as, err)
+	}
+	if !Stale().IsZero() {
+		t.Fatal("still stale after Claude answered again")
+	}
+}
+
+func TestAHangingRunAnswersWithTheLastListAndIsShared(t *testing.T) {
+	c, personal, _, spawns := reuseRig(t)
+	first, _ := c.Agents(context.Background())
+	write(t, filepath.Join(personal, "hang"), "")
+	var wg sync.WaitGroup
+	for range 10 {
+		wg.Go(func() {
+			ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+			defer cancel()
+			t0 := time.Now()
+			as, err := c.Agents(ctx)
+			if err != nil || fmt.Sprint(as) != fmt.Sprint(first) {
+				t.Errorf("a caller whose deadline passed got %+v %v", as, err)
+			}
+			if d := time.Since(t0); d > 2*time.Second {
+				t.Errorf("waited %v past its own deadline", d)
+			}
+		})
+	}
+	wg.Wait()
+	if n := spawns(personal); n != 2 {
+		t.Fatalf("%d runs: callers asking while one runs must share it", n)
+	}
+	agentsKeep.mu.Lock()
+	agentsKeep.flights[c.Bin+"\x00personal"].at = time.Now().Add(-time.Minute)
+	agentsKeep.mu.Unlock()
+	if Stale().IsZero() {
+		t.Fatal("an overdue run does not mark the list stale")
+	}
+	write(t, filepath.Join(personal, "out.json"), `[]`)
+	os.Remove(filepath.Join(personal, "hang"))
+	deadline := time.Now().Add(5 * time.Second)
+	for !Stale().IsZero() && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
+	if as, err := c.Agents(context.Background()); err != nil || len(as) != 1 || !Stale().IsZero() {
+		t.Fatalf("after the run finished: %+v %v stale=%v", as, err, Stale())
+	}
+}
+
+func TestACallerWithNoDeadlineIsNotHeldByAHangingRun(t *testing.T) {
+	c, personal, _, _ := reuseRig(t)
+	first, _ := c.Agents(context.Background())
+	write(t, filepath.Join(personal, "hang"), "")
+	defer os.Remove(filepath.Join(personal, "hang"))
+	t0 := time.Now()
+	as, err := c.Agents(context.Background())
+	if d := time.Since(t0); d > overdue+2*time.Second {
+		t.Fatalf("held %v by a run that hangs", d)
+	}
+	if err != nil || fmt.Sprint(as) != fmt.Sprint(first) || Stale().IsZero() {
+		t.Fatalf("%+v %v stale=%v", as, err, Stale())
+	}
+}
+
+func TestAMissingBinaryIsAnErrorEvenWithAList(t *testing.T) {
+	c, _, _, _ := reuseRig(t)
+	c.Agents(context.Background())
+	os.Remove(c.Bin)
+	if _, err := c.Agents(context.Background()); err == nil {
+		t.Fatal("a removed claude binary was hidden behind the old list")
+	}
+}
+
+func TestAFailureWithNoListEverIsAnError(t *testing.T) {
+	c, personal, _, _ := reuseRig(t)
+	write(t, filepath.Join(personal, "fail"), "")
+	if _, err := c.Agents(context.Background()); err == nil {
+		t.Fatal("no list was ever seen, so a failure must be an error")
 	}
 }
 

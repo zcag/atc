@@ -289,6 +289,32 @@ func TestNoAnswerNeverAsksForAttention(t *testing.T) {
 	}
 }
 
+func TestACheckThatWorkedShowsBrokenOnlyAfterFailingThreeTimesInARow(t *testing.T) {
+	var rn Runner
+	answers := []Result{{OK, "fine"}, {Unknown, "no answer"}, {Broken, "boom"}, {Broken, "boom"}, {Unknown, "no answer"}, {Broken, "boom"}}
+	want := []Status{OK, OK, OK, OK, OK, Broken}
+	for i, a := range answers {
+		c := Cap{ID: "x", Check: func(context.Context, Env) Result { return a }}
+		got := rn.results(context.Background(), Env{}, []Cap{c}, func(Cap) bool { return true }, true)["x"]
+		if got.Status != want[i] {
+			t.Fatalf("answer %d (%s): shown %s %q, want %s", i, a.Status, got.Status, got.Detail, want[i])
+		}
+		if i > 0 && got.Status == OK && !strings.Contains(got.Detail, "As of") {
+			t.Fatalf("answer %d: a kept answer does not say it is kept: %q", i, got.Detail)
+		}
+	}
+}
+
+func TestAMissingClaudeShowsAtOnceEvenAfterItWorked(t *testing.T) {
+	var rn Runner
+	for i, a := range []Result{{OK, "fine"}, {Missing, "Not installed"}} {
+		c := Cap{ID: "x", Check: func(context.Context, Env) Result { return a }}
+		if got := rn.results(context.Background(), Env{}, []Cap{c}, func(Cap) bool { return true }, true)["x"]; got.Status != a.Status {
+			t.Fatalf("answer %d: %s", i, got.Status)
+		}
+	}
+}
+
 func TestDerivedFromNoAnswer(t *testing.T) {
 	c := Cap{Needs: []string{"claude", "signin"}}
 	if r := derived(c, map[string]Result{"claude": {Status: Unknown}, "signin": {Status: OK}}); r.Status != Unknown {

@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 )
 
 type Agent struct {
@@ -71,6 +72,9 @@ func (c CLI) run(ctx context.Context, p Profile, dir string, args ...string) (st
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir, cmd.Env = dir, append(Env(dir), p.Env()...)
+	if args[0] != "--bg" {
+		cmd.WaitDelay = 5 * time.Second
+	}
 	var out bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &out
 	err := cmd.Run()
@@ -121,18 +125,20 @@ func (c CLI) listAgents(ctx context.Context, p Profile) ([]Agent, error) {
 			return as, nil
 		}
 	}
-	g := agentsGate.begin(p)
-	out, err := c.run(ctx, p, "", "agents", "--json", "--all")
-	var as []Agent
-	if err == nil {
-		err = json.Unmarshal([]byte(out), &as)
-	}
-	if err != nil {
-		agentsGate.forget(key)
-		return as, err
-	}
-	agentsGate.end(key, p, g, as)
-	return as, nil
+	return agentsKeep.list(ctx, key, func(ctx context.Context) ([]Agent, error) {
+		g := agentsGate.begin(p)
+		out, err := c.run(ctx, p, "", "agents", "--json", "--all")
+		var as []Agent
+		if err == nil {
+			err = json.Unmarshal([]byte(out), &as)
+		}
+		if err != nil {
+			agentsGate.forget(key)
+			return nil, err
+		}
+		agentsGate.end(key, p, g, as)
+		return as, nil
+	})
 }
 
 // Start starts a background session in dir as the profile named profile, or the one dir's rules pick when it is "".

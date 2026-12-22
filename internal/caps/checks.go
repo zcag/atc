@@ -70,6 +70,9 @@ func checkClaude(ctx context.Context, env Env) Result {
 	if notInstalled(err) {
 		return Result{Missing, fmt.Sprintf("Not installed: %s was not found on this machine's PATH.", env.Bin)}
 	}
+	if ctx.Err() != nil {
+		return Result{Unknown, "claude --version got no answer in time."}
+	}
 	if err != nil {
 		return Result{Broken, "claude --version failed: " + firstLine(out)}
 	}
@@ -77,7 +80,12 @@ func checkClaude(ctx context.Context, env Env) Result {
 	if v != "" && older(v, MinClaude) {
 		return Result{Broken, fmt.Sprintf("Version %s is too old: atc needs background sessions, which start at %s.", v, MinClaude)}
 	}
-	if out, err := command(ctx, env.Bin, "agents", "--json"); err != nil {
+	if claude.Answered(time.Minute) {
+		return Result{OK, "Version " + v + "."}
+	}
+	if out, err := command(ctx, env.Bin, "agents", "--json"); ctx.Err() != nil {
+		return Result{Unknown, "claude agents got no answer in time."}
+	} else if err != nil {
 		return Result{Broken, "claude agents failed, so atc can't list sessions: " + firstLine(out)}
 	}
 	return Result{OK, "Version " + v + "."}

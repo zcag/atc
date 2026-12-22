@@ -146,6 +146,7 @@ type Server struct {
 	subs          map[chan []byte]bool
 	last          []byte
 	lastAt        time.Time
+	stale         []byte
 	kick          chan struct{}
 	seen          map[string]string
 	shown         map[string]time.Time
@@ -1353,7 +1354,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan []byte, 4)
 	s.mu.Lock()
 	s.subs[ch] = true
-	last := s.last
+	last, stale := s.last, s.stale
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.subs, ch); s.mu.Unlock() }()
 	s.refresh()
@@ -1363,6 +1364,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return err == nil
 	}
 	if last != nil && !send(frame("sessions", last)) {
+		return
+	}
+	if stale != nil && !send(frame("stale", stale)) {
 		return
 	}
 	ping := time.NewTicker(15 * time.Second)
@@ -1381,6 +1385,15 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+}
+
+// staleOf says since when this machine's sessions are the last list Claude Code gave, while it has not answered since.
+func staleOf(host string) map[string]any {
+	since := claude.Stale()
+	if since.IsZero() {
+		return map[string]any{}
+	}
+	return map[string]any{"host": host, "since": since}
 }
 
 func frame(event string, data []byte) []byte {
@@ -1466,13 +1479,17 @@ func (s *Server) poll(ctx context.Context) {
 			go s.Hub.Notice(context.Background())
 		}
 		b, _ := json.Marshal(list)
+		st, _ := json.Marshal(staleOf(s.Host))
 		s.mu.Lock()
 		s.lastAt = time.Now()
-		changed := !bytes.Equal(b, s.last)
-		s.last = b
+		changed, staleChanged := !bytes.Equal(b, s.last), !bytes.Equal(st, s.stale)
+		s.last, s.stale = b, st
 		s.mu.Unlock()
 		if changed {
 			s.broadcast("sessions", b)
+		}
+		if staleChanged {
+			s.broadcast("stale", st)
 		}
 	}
 }
