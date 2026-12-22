@@ -417,6 +417,7 @@ function App() {
     SHOW_LIVE = () => {
       LIVE = DOOMED.size ? raw.filter((x) => !doomed(x)) : raw;
       LIVE_NAMES = LIVE.map((x) => `${keyOf(x)}:${x.title}:${x.agent || ""}`).join("|");
+      OWN_BAYS = new Set(LIVE.filter(ownsBay).map(projectOf));
       setLive(LIVE);
       dispatchEvent(new Event("atc-live"));
     };
@@ -2545,15 +2546,14 @@ function projectTabs(live, keep) {
     const cut = cutOff(x);
     if (((x.state === "past" || x.state === "stopped") && !cut) || homeless(x)) continue;
     const n = projectOf(x);
-    if (!by.has(n)) by.set(n, { name: n, pips: [], own: false, n: 0, resting: 0, cut: 0 });
+    if (!by.has(n)) by.set(n, { name: n, pips: [], n: 0, resting: 0, cut: 0 });
     const t = by.get(n);
-    t.own ||= !x.agent || cut;
     if (cut) { t.cut++; continue; }
     t.n++;
     if (away(x)) t.resting++;
     if (!away(x) && RANK[x.state] !== undefined) t.pips.push(x.state);
   }
-  const tabs = [...by.values()].filter((t) => t.own || t.name === keep);
+  const tabs = [...by.values()].filter((t) => OWN_BAYS.has(t.name) || t.name === keep);
   if (keep && !by.has(keep)) tabs.push({ name: keep, pips: [], cut: 0 });
   for (const t of tabs) {
     t.pips.sort((a, b) => RANK[a] - RANK[b]);
@@ -5953,9 +5953,10 @@ function BacklogRow({ it, stage, run, sel, tag, chip, select, primary, done, blo
     </div>`;
 }
 
-let AGENT_INFO = {};
+let AGENT_INFO = {}, OWN_BAYS = new Set();
+const ownsBay = (x) => cutOff(x) || (!x.agent && x.state !== "past" && x.state !== "stopped");
 const away = (s) => !!s.parked && s.state !== "needs-you" && !agentAtWork(s);
-const homeless = (s) => !!s.agent && !AGENT_INFO[s.agent]?.dir;
+const homeless = (s) => !!s.agent && (!AGENT_INFO[s.agent]?.dir || !OWN_BAYS.has(projectOf(s)));
 const GUESTS = "guests";
 const guestWork = (s) => s.agent === GUESTS || project(s.cwd).name === GUESTS;
 const isAssistant = (s) => s?.kind === "hub" && s.agent === "assistant";
