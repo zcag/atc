@@ -243,7 +243,7 @@ const dialogWait = 15 * time.Second
 
 var (
 	yesOption   = regexp.MustCompile(`(\d)\.\s+Yes\s`)
-	approvalBox = regexp.MustCompile(`(?s)\d\.\s+Yes\s.*Esc to cancel`)
+	approvalBox = regexp.MustCompile(`(?s)\d\.\s+Yes\s.*(?i:esc to cancel)`)
 )
 
 var errNoDialog = errors.New("Claude's approval prompt is not on screen")

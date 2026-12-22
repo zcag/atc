@@ -20,7 +20,7 @@ import (
 
 // sharedConfig is what a profile links from the default Claude folder: everything that is how you work, nothing that
 // is one account's (sign-in, transcripts, history, the daemon).
-var sharedConfig = []string{"CLAUDE.md", "settings.json", "settings.local.json", "keybindings.json", "skills", "commands", "agents", "plugins", "hooks", "output-styles"}
+var sharedConfig = []string{"CLAUDE.md", "settings.json", "settings.local.json", "keybindings.json", "skills", "commands", "agents", "plugins", "hooks", "output-styles", "rules"}
 
 // sharedState is what a profile's .claude.json takes from the default one.
 var sharedState = append([]string{"mcpServers"}, claude.Onboarding...)
