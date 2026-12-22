@@ -541,9 +541,10 @@ class Talk:
         (TOPIC): 95% of delta's pauses were 0.6 s or less, so a new topic sounded like the next clause."""
         return bool(self.a.topic_pause_ms) and ("\n\n" in before + text[:2] or bool(self.pack.TOPIC.match(text.lstrip())))
 
-    async def tts(self, text, lang=None, voice=None, rate=None):
+    async def tts(self, text, lang=None, voice=None, rate=None, spoke=None):
         """Speech for text, as PCM chunks the moment the TTS server sends them. A request that fails before any audio
-        (a reused keep-alive connection the server had already closed) is tried once more."""
+        (a reused keep-alive connection the server had already closed) is tried once more. spoke, a dict, gets the
+        engine that really spoke ("engine"), which differs from the asked one when ttsd fell back."""
         rate = rate or self.rate
         if rate == self.rate and text in self.cache:
             yield self.cache[text]
@@ -553,6 +554,8 @@ class Talk:
         for attempt in range(2):
             try:
                 async with self.http.post(TTS_URL, json=body) as r:
+                    if spoke is not None:
+                        spoke["engine"] = r.headers.get("x-engine", body["engine"])
                     async for chunk in r.content.iter_any():
                         got = True
                         yield chunk
@@ -1348,8 +1351,11 @@ class Talk:
             if not ahead and t in self.cache:
                 continue
             voice, engine = voices[lang], self.engine(lang)
+            asked = engine
             if engine == "remote":
                 engine += os.environ.get("TTS_REMOTE_URL", "")
+            if engine == "elevenlabs":
+                engine += os.environ.get("TTS_ELEVEN_MODEL", "") + os.environ.get("TTS_ELEVEN_VOICES", "")
             made = [os.stat(f).st_mtime_ns for f in (f"{HIGGS_VOICES}/{voice}.wav", f"{HIGGS_VOICES}/prompt_text") if os.path.exists(f)]
             if voice in shipped_voices():
                 made.append(os.stat(PERSONS).st_mtime_ns)
@@ -1359,9 +1365,12 @@ class Talk:
                 pcm = open(path, "rb").read()
             elif idle and await self.until_idle(voices) is False:
                 return
-            elif pcm := b"".join([c async for c in self.tts(t, lang, voice, rate)]):
-                open(path + ".tmp", "wb").write(pcm)
-                os.replace(path + ".tmp", path)
+            else:
+                spoke = {}
+                pcm = b"".join([c async for c in self.tts(t, lang, voice, rate, spoke)])
+                if pcm and spoke.get("engine", asked) == asked:
+                    open(path + ".tmp", "wb").write(pcm)
+                    os.replace(path + ".tmp", path)
             if self.voices is not voices or rate != self.rate:
                 if ahead:
                     continue

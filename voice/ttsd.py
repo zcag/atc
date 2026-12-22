@@ -9,7 +9,8 @@ kokoro-onnx), piper (English, CPU, piper-tts), ahenk (Turkish, CPU, Ahenk Cep, o
 so a long one goes a sentence at a time and the first audio leaves after its first sentence), higgs (Higgs TTS 3 on the GPU, served by delta-higgs / audio.cpp on :8841,
 voice = a cloned reference in its voice_dir; it speaks whatever language the text is in, and voices named en_* are the
 English ones), remote (any server with OpenAI's POST /v1/audio/speech and raw PCM: TTS_REMOTE_URL, and TTS_REMOTE_MODEL,
-TTS_REMOTE_VOICE, TTS_REMOTE_RATE, TTS_REMOTE_KEY). fetch.py installs what each needs into the venv this runs from.
+TTS_REMOTE_VOICE, TTS_REMOTE_RATE, TTS_REMOTE_KEY), elevenlabs (ElevenLabs' streaming endpoint: TTS_ELEVEN_KEY_FILE or
+TTS_ELEVEN_KEY, TTS_ELEVEN_MODEL, TTS_ELEVEN_VOICES as "name=voice_id ..."; it costs credits per character). fetch.py installs what each needs into the venv this runs from.
 A server sometimes never ends a line (Higgs ran on for 72 s of near-silence after an 8 s sentence), so what comes from one
 stops after 1.5 s of near-silence, and in any case at 0.2 s per character plus 2 s, about three times normal speech. A
 server that is down doesn't stop this process: requests get no audio until it is back.
@@ -24,9 +25,12 @@ It also answers atc's voice picker (ATC_CALL_VOICES): GET /api/voices lists each
 /api/voices {"lang", "voice"} picks one into voice.json, which the talker reads before each reply, and GET
 /api/voices/sample?lang&voice&text renders a wav once and keeps it, answering 409 for a new one while a call is on.
 
+TTS_FALLBACK names an engine that speaks a text when the asked one fails before its first audio (see speak()); the
+response's x-engine header says which one spoke, so a client caching a line can tell a stand-in from the real voice.
+
 One request is synthesised at a time.
 """
-import argparse, asyncio, hashlib, http.client, json, os, re, sys, threading, urllib.request, wave
+import argparse, asyncio, hashlib, http.client, json, os, re, sys, threading, time, urllib.request, wave
 import numpy as np
 import soxr
 from aiohttp import web
@@ -41,6 +45,7 @@ LANGS = [os.environ.get("TALK_LANG") or "en", *(os.environ.get("TALK_ALSO") or "
 SAMPLE_RATE = 24000
 SPEAKS = {"pocket-en": "en", "kokoro": "en", "piper": "en", "pocket": "tr", "ahenk": "tr"}
 AHENK_REPO, AHENK_REVISION = "ozgurguler/ahenk-cep-tr", "345c4cbb934815fa96ffd0d5061fd913237544bc"
+DOWN = {}
 SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
 POCKET_EN_VOICES = "alba", "anna", "azelma", "charles", "cosette", "eponine", "fantine", "george", "javert", "jean", "marius", "paul", "vera"
 with open(f"{HERE}/persons.json", encoding="utf-8") as f:
@@ -75,6 +80,8 @@ def engine(name, threads):
         picked = os.environ.get("TTS_REMOTE_VOICE")
         return speech_server(url, int(os.environ.get("TTS_REMOTE_RATE") or 24000), {"model": os.environ.get("TTS_REMOTE_MODEL") or "tts-1"},
                              {"authorization": f"Bearer {key}"} if key else {}, lambda: [picked] if picked else server_voices(url, key))
+    if name == "elevenlabs":
+        return elevenlabs()
     if name == "kokoro":
         from kokoro_onnx import Kokoro
         os.environ["ONNX_NUM_THREADS"] = str(threads)
@@ -155,27 +162,54 @@ def speech_server(url, rate, body, headers, voices, warm="Hello, how are you?"):
     @native(rate, warm)
     def gen(text, voice):
         ask = {**body, "input": text, "voice": voice or voices()[0], "response_format": "pcm", "stream_format": "audio"}
-        r = urllib.request.urlopen(urllib.request.Request(speech_url(url), json.dumps(ask).encode(),
-                                                          {"content-type": "application/json", **headers}), timeout=60)
-        odd, left = b"", int((2 + 0.2 * len(text)) * rate * 2)
-        quiet = []
-        try:
-            while left > 0 and (chunk := r.read1(1 << 14)):
-                left -= len(chunk)
-                chunk, odd = odd + chunk, b""
-                if len(chunk) % 2:
-                    chunk, odd = chunk[:-1], chunk[-1:]
-                out = np.frombuffer(chunk, "<i2").astype(np.float32) / 32768
-                if len(out) and np.sqrt(np.mean(out ** 2)) < 0.01:
-                    quiet.append(out)
-                    if sum(map(len, quiet)) > 1.5 * rate:
-                        break
-                    continue
-                yield np.concatenate(quiet + [out])
-                quiet = []
-        finally:
-            r.close()
+        yield from guarded(urllib.request.urlopen(urllib.request.Request(speech_url(url), json.dumps(ask).encode(),
+                                                                         {"content-type": "application/json", **headers}), timeout=60), rate, text)
     gen.voices, gen.remote = voices, True
+    return gen
+
+
+def guarded(r, rate, text):
+    """A server's s16le stream as float chunks, cut after 1.5 s of near-silence or at 0.2 s per character plus 2 s."""
+    odd, left = b"", int((2 + 0.2 * len(text)) * rate * 2)
+    quiet = []
+    try:
+        while left > 0 and (chunk := r.read1(1 << 14)):
+            left -= len(chunk)
+            chunk, odd = odd + chunk, b""
+            if len(chunk) % 2:
+                chunk, odd = chunk[:-1], chunk[-1:]
+            out = np.frombuffer(chunk, "<i2").astype(np.float32) / 32768
+            if len(out) and np.sqrt(np.mean(out ** 2)) < 0.01:
+                quiet.append(out)
+                if sum(map(len, quiet)) > 1.5 * rate:
+                    break
+                continue
+            yield np.concatenate(quiet + [out])
+            quiet = []
+    finally:
+        r.close()
+
+
+def elevenlabs():
+    """ElevenLabs' streaming endpoint. TTS_ELEVEN_VOICES names its voices ("podcast_m=<voice id> en_x=<id>"), so a voice
+    keeps its name across engines; the first is the default. A first byte later than TTS_ELEVEN_WAIT seconds is an error,
+    for speak() to fall back on."""
+    key = os.environ.get("TTS_ELEVEN_KEY") or next((line.split("=", 1)[1].strip() for line in open(os.path.expanduser(os.environ["TTS_ELEVEN_KEY_FILE"]))
+                                                    if line.startswith("ELEVENLABS_API_KEY=")), None)
+    model = os.environ.get("TTS_ELEVEN_MODEL") or "eleven_flash_v2_5"
+    named = dict(v.split("=", 1) for v in (os.environ.get("TTS_ELEVEN_VOICES") or "").split())
+    base = os.environ.get("TTS_ELEVEN_URL") or "https://api.elevenlabs.io"
+
+    @native(SAMPLE_RATE, "Merhaba, nasılsın?")
+    def gen(text, voice):
+        voice = voice if voice in named else next(iter(named))
+        ask = {"text": text, "model_id": model}
+        if model.startswith("eleven_flash"):
+            ask["language_code"] = "en" if voice.startswith("en_") else LANGS[0]
+        yield from guarded(urllib.request.urlopen(urllib.request.Request(
+            f"{base}/v1/text-to-speech/{named[voice]}/stream?output_format=pcm_{SAMPLE_RATE}", json.dumps(ask).encode(),
+            {"content-type": "application/json", "xi-api-key": key}), timeout=float(os.environ.get("TTS_ELEVEN_WAIT") or 1.5)), SAMPLE_RATE, text)
+    gen.voices, gen.remote = lambda: list(named), True
     return gen
 
 
@@ -228,7 +262,7 @@ def lang_engine(lang):
 def lang_voices(lang):
     name = lang_engine(lang)
     own = ENGINES[name].voices() if hasattr(ENGINES[name], "voices") else []
-    if name == "higgs":
+    if name in ("higgs", "elevenlabs"):
         own = [v for v in own if v.startswith("en_") == (lang == "en")]
     return list(dict.fromkeys([*SHIPPED, *own]))
 
@@ -302,10 +336,32 @@ async def voice_sample(request):
     return web.FileResponse(path, headers={"content-type": "audio/wav"})
 
 
+def speak(name, voice, text, rate):
+    """(engine, chunk) pairs. An engine that fails or stays silent before its first audio hands the text to TTS_FALLBACK
+    (same voice name), and is skipped for a while after: 15 min when it refused (out of credits, a bad key), 2 min else."""
+    backup = os.environ.get("TTS_FALLBACK")
+    backup = backup if backup in ENGINES and backup != name else None
+    if backup and time.monotonic() < DOWN.get(name, 0):
+        name = backup
+    got, why, refused = False, "no audio", False
+    try:
+        for b in pcm(ENGINES[name], text, voice, rate):
+            got = True
+            yield name, b
+        if got or not backup or name == backup:
+            return
+    except Exception as e:
+        if got or not backup or name == backup:
+            raise
+        why, refused = repr(e), getattr(e, "code", 0) in (401, 402, 403, 429)
+    DOWN[name] = time.monotonic() + (900 if refused else 120)
+    print(f"{name} failed before any audio ({why}), so {backup} speaks for {'15' if refused else '2'} min", flush=True)
+    for b in pcm(ENGINES[backup], text, voice, rate):
+        yield backup, b
+
+
 async def speech(request):
     body = await request.json()
-    resp = web.StreamResponse(headers={"content-type": "audio/pcm"})
-    await resp.prepare(request)
     loop, q, gone = asyncio.get_running_loop(), asyncio.Queue(), threading.Event()
 
     def run():
@@ -313,17 +369,21 @@ async def speech(request):
             with LOCK:
                 name = body.get("engine") if body.get("engine") in ENGINES else NAMES[0]
                 name, voice = as_engine(body.get("voice"), name)
-                for b in pcm(ENGINES[name], body["input"], voice, int(body.get("sample_rate") or 16000)):
+                for got in speak(name, voice, body["input"], int(body.get("sample_rate") or 16000)):
                     if gone.is_set():
                         break
-                    loop.call_soon_threadsafe(q.put_nowait, b)
+                    loop.call_soon_threadsafe(q.put_nowait, got)
         finally:
             loop.call_soon_threadsafe(q.put_nowait, None)
 
     threading.Thread(target=run, daemon=True).start()
+    got = await q.get()
+    resp = web.StreamResponse(headers={"content-type": "audio/pcm", **({"x-engine": got[0]} if got else {})})
     try:
-        while (b := await q.get()) is not None:
-            await resp.write(b)
+        await resp.prepare(request)
+        while got is not None:
+            await resp.write(got[1])
+            got = await q.get()
         await resp.write_eof()
     finally:
         gone.set()

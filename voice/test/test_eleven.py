@@ -1,0 +1,100 @@
+#!/usr/bin/env -S uv run --script
+# /// script
+# dependencies = ["aiohttp", "numpy", "soxr"]
+# ///
+"""ttsd's elevenlabs engine against a fake server, and speak()'s fallback to another engine when one fails or stays silent
+before its first audio."""
+import json, os, sys, threading, time, unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import numpy as np
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+import ttsd
+
+TONE = (np.sin(np.arange(24000) * 2 * np.pi * 440 / 24000) * 12000).astype("<i2").tobytes()
+
+
+class Fake(BaseHTTPRequestHandler):
+    asked, status, delay = [], 200, 0
+
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        Fake.asked.append((self.path, self.headers.get("xi-api-key"), json.loads(self.rfile.read(int(self.headers["content-length"])))))
+        time.sleep(Fake.delay)
+        self.send_response(Fake.status)
+        self.end_headers()
+        if Fake.status == 200:
+            self.wfile.write(TONE)
+
+
+def stand_in(text, voice):
+    yield np.full(240, .5, np.float32)
+stand_in.rate = 24000
+
+
+class Eleven(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.server = ThreadingHTTPServer(("127.0.0.1", 0), Fake)
+        threading.Thread(target=cls.server.serve_forever, daemon=True).start()
+        os.environ.update(TTS_ELEVEN_URL=f"http://127.0.0.1:{cls.server.server_port}", TTS_ELEVEN_KEY="k", TTS_ELEVEN_WAIT=".5",
+                          TTS_ELEVEN_VOICES="podcast_m=ID1 en_x=ID2", TTS_ELEVEN_MODEL="eleven_flash_v2_5", TTS_FALLBACK="higgs")
+        ttsd.LANGS[:] = ["tr", "en"]
+
+    def setUp(self):
+        Fake.asked, Fake.status, Fake.delay = [], 200, 0
+        ttsd.DOWN.clear()
+        ttsd.ENGINES = {"elevenlabs": ttsd.engine("elevenlabs", 1), "higgs": stand_in}
+
+    def said(self):
+        return [(e, len(b)) for e, b in ttsd.speak("elevenlabs", "podcast_m", "a line long enough for a second", 16000)]
+
+    def test_asks_by_the_voices_id_with_the_key_and_language(self):
+        pcm = b"".join(b for _, b in ttsd.speak("elevenlabs", "en_x", "a line long enough for a second", 16000))
+        path, key, body = Fake.asked[0]
+        self.assertEqual((path, key), ("/v1/text-to-speech/ID2/stream?output_format=pcm_24000", "k"))
+        self.assertEqual(body, {"text": "a line long enough for a second", "model_id": "eleven_flash_v2_5", "language_code": "en"})
+        self.assertAlmostEqual(len(pcm) / 2 / 16000, 1, delta=.05)
+        self.assertEqual(ttsd.ENGINES["elevenlabs"].voices(), ["podcast_m", "en_x"])
+
+    def test_a_refusal_falls_back_and_skips_it_for_a_while(self):
+        Fake.status = 401
+        self.assertEqual({e for e, _ in self.said()}, {"higgs"})
+        Fake.status, n = 200, len(Fake.asked)
+        self.assertEqual({e for e, _ in self.said()}, {"higgs"})
+        self.assertEqual(len(Fake.asked), n, "asked again while down")
+        self.assertGreater(ttsd.DOWN["elevenlabs"] - time.monotonic(), 600)
+
+    def test_a_slow_first_byte_falls_back(self):
+        Fake.delay = 1
+        self.assertEqual({e for e, _ in self.said()}, {"higgs"})
+        self.assertLess(ttsd.DOWN["elevenlabs"] - time.monotonic(), 200)
+
+    def test_it_speaks_when_well(self):
+        self.assertEqual({e for e, _ in self.said()}, {"elevenlabs"})
+
+    def test_without_a_fallback_the_error_stands(self):
+        del os.environ["TTS_FALLBACK"]
+        try:
+            Fake.status = 500
+            with self.assertRaises(Exception):
+                self.said()
+        finally:
+            os.environ["TTS_FALLBACK"] = "higgs"
+
+    def test_lists_voices_per_language(self):
+        ttsd.NAMES = ["elevenlabs"]
+        os.environ["TALK_TTS_ENGINE"] = "elevenlabs"
+        try:
+            self.assertEqual(ttsd.lang_voices("tr")[-1:], ["podcast_m"])
+            self.assertNotIn("podcast_m", ttsd.lang_voices("en"))
+        finally:
+            del os.environ["TALK_TTS_ENGINE"]
+
+
+if __name__ == "__main__":
+    unittest.main()
