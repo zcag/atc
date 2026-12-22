@@ -265,6 +265,29 @@ func TestAgentPersonKeepsTheRestOfAgentJSON(t *testing.T) {
 	rig.do(t, "POST", "/api/agents/focus/person", `{"background":"../night.jpg"}`, 400)
 }
 
+func TestAgentOpensWritesOnlyItsKey(t *testing.T) {
+	rig := newPersonsRig(t)
+	rig.AgentsDir = t.TempDir()
+	rig.Host = "here"
+	folder := filepath.Join(rig.AgentsDir, "focus")
+	os.MkdirAll(folder, 0o755)
+	file := filepath.Join(folder, "agent.json")
+	os.WriteFile(file, []byte(`{"host":"here","talk":true}`), 0o644)
+	rig.mux.HandleFunc("POST /api/agents/{name}/opens", rig.agentOpensSet)
+	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":"sideways"}`, 400)
+	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":"conversation"}`, 200)
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"opens": "conversation"`) || !strings.Contains(string(b), `"talk": true`) {
+		t.Fatal(string(b))
+	}
+	if a, _ := rig.agentNamed("focus"); a.Opens != "conversation" || a.Err != "" {
+		t.Fatalf("%+v", a)
+	}
+	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":""}`, 200)
+	if b, _ := os.ReadFile(file); strings.Contains(string(b), "opens") {
+		t.Fatal(string(b))
+	}
+}
+
 func TestNoPersonsYetStillDraws(t *testing.T) {
 	rec := httptest.NewRecorder()
 	newPersonsRig(t).callPersons(rec, httptest.NewRequest("GET", "/api/call/persons", nil))

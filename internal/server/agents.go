@@ -13,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -55,8 +56,10 @@ type Agent struct {
 	Person     string `json:"person,omitempty"`
 	Background string `json:"background,omitempty"`
 	// WhatsApp gives it a WhatsApp group of its own with the user, where they write to it and it writes to them.
-	WhatsApp bool   `json:"whatsapp,omitempty"`
-	Err      string `json:"error,omitempty"`
+	WhatsApp bool `json:"whatsapp,omitempty"`
+	// Opens is what its conversation shows when opened: "" its first page beside it, "page" that page alone, "conversation" no page.
+	Opens string `json:"opens,omitempty"`
+	Err   string `json:"error,omitempty"`
 }
 
 // share names the page whose state the agent keeps for other sessions to read, and what it holds.
@@ -114,6 +117,9 @@ func (a Agent) valid() error {
 	}
 	if _, err := a.warmFor(); err != nil {
 		return err
+	}
+	if !slices.Contains(agentOpens, a.Opens) {
+		return errors.New(`opens is "page", "conversation" or left out (its page beside the conversation)`)
 	}
 	_, err := a.policy()
 	return err
@@ -952,4 +958,51 @@ func badge(state json.RawMessage) json.RawMessage {
 		}
 	}
 	return nil
+}
+
+// setAgentFields writes these keys into the agent's agent.json, leaving every other key as it was; an empty value removes its key.
+func setAgentFields(a Agent, set map[string]string) error {
+	file := filepath.Join(a.Folder, "agent.json")
+	raw, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return err
+	}
+	for key, value := range set {
+		if value == "" {
+			delete(fields, key)
+		} else {
+			fields[key], _ = json.Marshal(value)
+		}
+	}
+	out, err := json.MarshalIndent(fields, "", "  ")
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(file, append(out, '\n'), 0o644)
+}
+
+var agentOpens = []string{"", "page", "conversation"}
+
+// agentOpensSet sets what its conversation shows when opened (Agent.Opens).
+func (s *Server) agentOpensSet(w http.ResponseWriter, r *http.Request) {
+	a, ok := s.agentNamed(r.PathValue("name"))
+	if !ok || a.Folder == "" {
+		http.Error(w, "no such agent", http.StatusNotFound)
+		return
+	}
+	var b struct{ Opens string }
+	if !decodeOr400(w, r, &b, `{opens: "" | "page" | "conversation"}`, func() bool { return slices.Contains(agentOpens, b.Opens) }) {
+		return
+	}
+	s.prefMu.Lock()
+	defer s.prefMu.Unlock()
+	if err := setAgentFields(a, map[string]string{"opens": b.Opens}); err != nil {
+		fail(w, err)
+		return
+	}
+	reply(w, map[string]string{"opens": b.Opens})
 }

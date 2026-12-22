@@ -314,6 +314,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/call/backgrounds", s.callBackgroundAdd)
 	mux.HandleFunc("DELETE /api/call/backgrounds/{file}", s.callBackgroundDelete)
 	mux.HandleFunc("POST /api/agents/{name}/person", s.agentPerson)
+	mux.HandleFunc("POST /api/agents/{name}/opens", s.agentOpensSet)
 	mux.HandleFunc("GET /api/call/persons", s.callPersons)
 	mux.HandleFunc("POST /api/call/persons", s.callPersonSave)
 	mux.HandleFunc("POST /api/call/persons/pick", s.callPersonPick)

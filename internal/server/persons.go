@@ -225,29 +225,7 @@ func (s *Server) agentPerson(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such person", http.StatusNotFound)
 		return
 	}
-	file := filepath.Join(a.Folder, "agent.json")
-	raw, err := os.ReadFile(file)
-	if err != nil {
-		fail(w, err)
-		return
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &fields); err != nil {
-		fail(w, err)
-		return
-	}
-	for key, value := range map[string]string{"person": b.Person, "background": b.Background} {
-		if value == "" {
-			delete(fields, key)
-		} else {
-			fields[key], _ = json.Marshal(value)
-		}
-	}
-	out, err := json.MarshalIndent(fields, "", "  ")
-	if err == nil {
-		err = os.WriteFile(file, append(out, '\n'), 0o644)
-	}
-	if err != nil {
+	if err := setAgentFields(a, map[string]string{"person": b.Person, "background": b.Background}); err != nil {
 		fail(w, err)
 		return
 	}
