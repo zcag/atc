@@ -275,8 +275,13 @@ func TestAgentOpensWritesOnlyItsKey(t *testing.T) {
 	os.WriteFile(file, []byte(`{"host":"here","talk":true}`), 0o644)
 	rig.mux.HandleFunc("POST /api/agents/{name}/opens", rig.agentOpensSet)
 	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":"sideways"}`, 400)
+	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":"page","page":"../x"}`, 400)
+	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":"page","page":"findings"}`, 200)
+	if a, _ := rig.agentNamed("focus"); a.Opens != "page" || a.OpenPage != "findings" {
+		t.Fatalf("%+v", a)
+	}
 	rig.do(t, "POST", "/api/agents/focus/opens", `{"opens":"conversation"}`, 200)
-	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"opens": "conversation"`) || !strings.Contains(string(b), `"talk": true`) {
+	if b, _ := os.ReadFile(file); !strings.Contains(string(b), `"opens": "conversation"`) || strings.Contains(string(b), "openPage") || !strings.Contains(string(b), `"talk": true`) {
 		t.Fatal(string(b))
 	}
 	if a, _ := rig.agentNamed("focus"); a.Opens != "conversation" || a.Err != "" {

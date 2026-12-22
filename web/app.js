@@ -2695,7 +2695,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) 
   const shown = usePages(s);
   const [kept] = useState(() => { const n = !auto.current && !routePage() && stored(SESSION_PAGE, {})[s.sessionId]; return n && shown.some((p) => p.name === n) ? n : null; });
   const opens = AGENT_INFO[s.agent]?.opens;
-  const agentPage = !pageTab && !auto.current && !routePage() && !kept && !!s.agent && opens !== "conversation" && shown[0]?.name;
+  const agentPage = !pageTab && !auto.current && !routePage() && !kept && !!s.agent && opens !== "conversation" && agentOpenPage(AGENT_INFO[s.agent], shown)?.name;
   const [mode, setMode] = useState(() => { AUTO_PANE = null; return auto.current || (routePage() || kept || agentPage ? "page" : paneFor(s)); });
   const [pg, setPg] = useState(() => splitRef(routePage())[0] || kept || agentPage);
   const [at, setAt] = useState(() => atOf(routePage()));
@@ -6052,7 +6052,7 @@ const agentNext = (a) => a.home ? "doesn't wake" : a.next ? `next ${soon(a.next)
 const AGENT_TAB = {};
 
 function AgentPane({ a, run, lookingUp, live, say, reload, panes, togglePane }) {
-  const page = a.pages?.[0];
+  const page = agentOpenPage(a, a.pages || []);
   const [tab, setTab] = useState(() => AGENT_TAB[a.name] || (page && a.opens !== "conversation" ? "page" : run && a.opens === "conversation" ? "chat" : "about"));
   const pick = (t) => { AGENT_TAB[a.name] = t; setTab(t); };
   const shown = tab === "page" && !page ? "about" : tab;
@@ -6104,6 +6104,7 @@ function AgentDetail({ a, live, say, reload, sheet, bare, onClose }) {
   };
   const conv = x || a.sessionId ? () => { onClose?.(); go(x ? keyOf(x) : a.sessionId); } : act(() => agentApi(a.name, "message"), (r) => { onClose?.(); go(r.id); });
   const keeps = agentKeeps(a);
+  const setOpens = (opens, page) => act(() => api(`/api/agents/${encodeURIComponent(a.name)}/opens`, { method: "POST", body: { opens: opens || "", page: page || "" } }));
   const said = oneLine(x?.summary?.status || x?.preview || x?.lastReply);
   const rule = a.rule && `${spanOf(a.rule.Quiet)} quiet past ${ktok(a.rule.Small)} tokens, or ${spanOf(a.rule.CapQuiet)} quiet past ${ktok(a.rule.Cap)}`;
   const status = a.error ? `Can't start: ${a.error}` : a.home ? "Can't start: Claude Code won't run a background session in your home folder. Give it a dir in agent.json." : x ? `${WORD[x.state] || x.state}${x.parked ? ", parked" : ""}${x.state === "working" && x.activity ? `: ${oneLine(x.activity)}` : ""}` : "No conversation running";
@@ -6119,7 +6120,9 @@ function AgentDetail({ a, live, say, reload, sheet, bare, onClose }) {
     ["Wakes", agentWakes(a)],
     a.next && ["Next", soon(a.next)],
     a.check && ["Only if", html`<code>${a.check}</code> prints something`],
-    a.name !== "assistant" && a.name !== "guests" && ["Opens on", html`<span class="seg" role="group" aria-label="Opens on">${AGENT_OPENS.map(([k, n, t]) => html`<button aria-pressed=${(a.opens || "") === k} title=${t} disabled=${busy} onClick=${act(() => api(`/api/agents/${encodeURIComponent(a.name)}/opens`, { method: "POST", body: { opens: k } }))}>${n}</button>`)}</span>`],
+    a.name !== "assistant" && a.name !== "guests" && ["Opens on", html`<span class="opens"><span class="seg" role="group" aria-label="Opens on">${AGENT_OPENS.map(([k, n, t]) => html`<button aria-pressed=${(a.opens || "") === k} title=${t} disabled=${busy} onClick=${setOpens(k, a.openPage)}>${n}</button>`)}</span>
+      ${a.opens !== "conversation" && a.pages?.length > 1 && html`<select aria-label="Which page" value=${a.openPage || ""} disabled=${busy} onChange=${(e) => setOpens(a.opens, e.target.value)()}>
+        <option value="">${a.share?.page ? `Its shared page (${a.share.page})` : "Its latest page"}</option>${[...new Set(a.pages.map((p) => p.name))].map((n) => html`<option value=${n}>${n}</option>`)}</select>`}</span>`],
     a.name !== "assistant" && a.name !== "guests" && ["On a call", a.talk ? "Can take the line" : html`Off. <code>"talk": true</code> in its agent.json lets you talk to it`],
     a.prompt && ["Prompt", a.prompt],
     rule && ["Starts over", rule],
@@ -6156,6 +6159,7 @@ function AgentDetail({ a, live, say, reload, sheet, bare, onClose }) {
     </section>`;
 }
 
+const agentOpenPage = (a, pages) => pages.find((p) => p.name === a?.openPage) || pages.find((p) => p.name === a?.share?.page) || pages[0];
 const AGENT_OPENS = [["", "Page beside", "Its first page next to the conversation"], ["page", "Page", "Its first page alone"], ["conversation", "Conversation", "No page until you open one"]];
 
 function AgentUsage({ name, onClose }) {

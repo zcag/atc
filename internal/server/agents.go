@@ -57,9 +57,11 @@ type Agent struct {
 	Background string `json:"background,omitempty"`
 	// WhatsApp gives it a WhatsApp group of its own with the user, where they write to it and it writes to them.
 	WhatsApp bool `json:"whatsapp,omitempty"`
-	// Opens is what its conversation shows when opened: "" its first page beside it, "page" that page alone, "conversation" no page.
-	Opens string `json:"opens,omitempty"`
-	Err   string `json:"error,omitempty"`
+	// Opens is what its conversation shows when opened: "" its page beside it, "page" that page alone, "conversation" no page.
+	// OpenPage names that page; left out, it is the page it shares, else its latest.
+	Opens    string `json:"opens,omitempty"`
+	OpenPage string `json:"openPage,omitempty"`
+	Err      string `json:"error,omitempty"`
 }
 
 // share names the page whose state the agent keeps for other sessions to read, and what it holds.
@@ -994,15 +996,17 @@ func (s *Server) agentOpensSet(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no such agent", http.StatusNotFound)
 		return
 	}
-	var b struct{ Opens string }
-	if !decodeOr400(w, r, &b, `{opens: "" | "page" | "conversation"}`, func() bool { return slices.Contains(agentOpens, b.Opens) }) {
+	var b struct{ Opens, Page string }
+	if !decodeOr400(w, r, &b, `{opens: "" | "page" | "conversation", page}`, func() bool {
+		return slices.Contains(agentOpens, b.Opens) && len(b.Page) <= 80 && !strings.ContainsAny(b.Page, "/\\")
+	}) {
 		return
 	}
 	s.prefMu.Lock()
 	defer s.prefMu.Unlock()
-	if err := setAgentFields(a, map[string]string{"opens": b.Opens}); err != nil {
+	if err := setAgentFields(a, map[string]string{"opens": b.Opens, "openPage": b.Page}); err != nil {
 		fail(w, err)
 		return
 	}
-	reply(w, map[string]string{"opens": b.Opens})
+	reply(w, map[string]string{"opens": b.Opens, "page": b.Page})
 }
