@@ -2,9 +2,12 @@ package claude
 
 import (
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
+	"time"
 )
 
 func Forks() map[string]string {
@@ -15,8 +18,27 @@ func Forks() map[string]string {
 	return out
 }
 
+type rosterForks struct {
+	size   int64
+	mod    time.Time
+	parent map[string]string
+}
+
+var forksRead sync.Map
+
 func forks(p Profile, out map[string]string) {
-	b, err := os.ReadFile(filepath.Join(p.Home(), "daemon", "roster.json"))
+	path := filepath.Join(p.Home(), "daemon", "roster.json")
+	st, err := os.Stat(path)
+	if err != nil {
+		return
+	}
+	if c, ok := forksRead.Load(path); ok {
+		if c := c.(rosterForks); c.size == st.Size() && c.mod.Equal(st.ModTime()) {
+			maps.Copy(out, c.parent)
+			return
+		}
+	}
+	b, err := os.ReadFile(path)
 	if err != nil {
 		return
 	}
@@ -34,11 +56,14 @@ func forks(p Profile, out map[string]string) {
 	if json.Unmarshal(b, &r) != nil {
 		return
 	}
+	parent := map[string]string{}
 	for _, w := range r.Workers {
 		if l := w.Dispatch.Launch; l.Mode == "resume" && l.SessionID != "" && l.SessionID != w.SessionID {
-			out[w.SessionID] = l.SessionID
+			parent[w.SessionID] = l.SessionID
 		}
 	}
+	forksRead.Store(path, rosterForks{st.Size(), st.ModTime(), parent})
+	maps.Copy(out, parent)
 }
 
 func jobState(id string) ([]byte, error) {

@@ -316,18 +316,15 @@ func (rd *reader) results(m rawMsg) bool {
 	for _, b := range blocks {
 		if i, ok := rd.tools[b.ToolUseID]; ok && b.Type == "tool_result" {
 			x := &rd.msgs[i]
-			x.Out = output(b, m.ToolUseResult)
+			x.Out = output(b, m.ToolUseResult, rd.noImages)
 			x.Out.Time = m.Timestamp
 			x.Badge, x.Look = classify(*x)
-			if rd.noImages {
-				x.Out.Images = nil
-			}
 		}
 	}
 	return true
 }
 
-func output(b block, result json.RawMessage) *Output {
+func output(b block, result json.RawMessage, noImages bool) *Output {
 	o := &Output{Error: b.IsError}
 	var texts []string
 	var s string
@@ -338,6 +335,8 @@ func output(b block, result json.RawMessage) *Output {
 		for _, p := range parts {
 			if p.Type == "text" {
 				texts = append(texts, p.Text)
+			} else if noImages {
+				continue
 			} else if img := image(p); img != "" {
 				o.Images = append(o.Images, img)
 			}
@@ -345,13 +344,13 @@ func output(b block, result json.RawMessage) *Output {
 	}
 	o.Text, o.More, o.Tail = clipOutput(strings.TrimRight(strings.Join(texts, "\n"), "\n"), maxOutLines)
 	o.Meta = meta(result)
-	sent(o, result)
+	sent(o, result, noImages)
 	return o
 }
 
 // sent keeps what Claude handed the user with SendUserFile. Its result holds only paths, so a small image is read from
 // disk now, while it is still there; anything else stays a path to open.
-func sent(o *Output, raw json.RawMessage) {
+func sent(o *Output, raw json.RawMessage, noImages bool) {
 	var r struct {
 		Caption     string `json:"caption"`
 		Attachments []struct {
@@ -367,6 +366,9 @@ func sent(o *Output, raw json.RawMessage) {
 	for _, a := range r.Attachments {
 		if a.IsImage && strings.HasPrefix(a.MediaType, "image/") {
 			if st, err := os.Stat(a.Path); err == nil && st.Size() <= maxSentImage {
+				if noImages {
+					continue
+				}
 				if b, err := os.ReadFile(a.Path); err == nil {
 					if img := dataURL(a.MediaType, b); img != "" {
 						o.Images = append(o.Images, img)

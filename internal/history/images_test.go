@@ -3,6 +3,7 @@ package history
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	img "image"
 	"image/png"
 	"math/rand"
@@ -33,5 +34,15 @@ func TestDataURLShrinksLargeImage(t *testing.T) {
 	}
 	if small := dataURL("image/png", []byte("tiny")); small != "data:image/png;base64,dGlueQ==" {
 		t.Fatalf("small image changed: %q", small)
+	}
+}
+
+func TestOutputLeavesImagesOutWhenAsked(t *testing.T) {
+	b := block{Content: json.RawMessage(`[{"type":"text","text":"shot"},{"type":"image","source":{"type":"base64","media_type":"image/png","data":"dGlueQ=="}}]`)}
+	if o := output(b, nil, false); len(o.Images) != 1 || o.Text != "shot" {
+		t.Fatalf("with images: %+v", o)
+	}
+	if o := output(b, nil, true); len(o.Images) != 0 || o.Text != "shot" {
+		t.Fatalf("without images: %+v", o)
 	}
 }

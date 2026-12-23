@@ -1,6 +1,11 @@
 package claude
 
-import "testing"
+import (
+	"maps"
+	"os"
+	"path/filepath"
+	"testing"
+)
 
 func TestAskingOnlyForAnOpenDialog(t *testing.T) {
 	pending := map[string]string{
@@ -26,5 +31,31 @@ func TestAskingOnlyForAnOpenDialog(t *testing.T) {
 	q := asking([]byte(`{"tempo":"blocked","needs":"Which one?","block":{"questions":[{"question":"Which one?"}]}}`), false)
 	if len(q.Questions) != 1 {
 		t.Errorf("questions: %+v", q)
+	}
+}
+
+func TestForksFollowTheRoster(t *testing.T) {
+	home := t.TempDir()
+	os.MkdirAll(filepath.Join(home, "daemon"), 0o755)
+	write := func(child string) {
+		b := `{"workers":{"w":{"sessionId":"` + child + `","dispatch":{"launch":{"mode":"resume","sessionId":"parent"}}}}}`
+		if err := os.WriteFile(filepath.Join(home, "daemon", "roster.json"), []byte(b), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	read := func() map[string]string {
+		out := map[string]string{}
+		forks(Profile{Name: "x", Dir: home}, out)
+		return out
+	}
+	write("one")
+	first := read()
+	first["mine"] = "changed"
+	if got := read(); !maps.Equal(got, map[string]string{"one": "parent"}) {
+		t.Fatalf("second read: %v", got)
+	}
+	write("second")
+	if got := read(); !maps.Equal(got, map[string]string{"second": "parent"}) {
+		t.Fatalf("after a change: %v", got)
 	}
 }
