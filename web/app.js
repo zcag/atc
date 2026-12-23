@@ -2690,27 +2690,40 @@ function scrollWhenThere(sel, tries = 20) {
   else if (tries > 0) setTimeout(() => scrollWhenThere(sel, tries - 1), 100);
 }
 
-function Session({ s, say, live, panes, togglePane, back = backHome, pageTab }) {
+function Session({ s, say, live, panes, togglePane, back = backHome }) {
   const canAttach = s.attachable;
   const hasTerm = s.kind !== "hub";
   const auto = useRef(AUTO_PANE);
-  const shown = usePages(s);
-  const [kept] = useState(() => { const n = !auto.current && !routePage() && stored(SESSION_PAGE, {})[s.sessionId]; return n && shown.some((p) => p.name === n) ? n : null; });
-  const opens = AGENT_INFO[s.agent]?.opens;
-  const agentPage = !pageTab && !auto.current && !routePage() && !kept && !!s.agent && opens !== "conversation" && agentOpenPage(AGENT_INFO[s.agent], shown)?.name;
-  const [mode, setMode] = useState(() => { AUTO_PANE = null; return auto.current || (routePage() || kept || agentPage ? "page" : paneFor(s)); });
-  const [pg, setPg] = useState(() => splitRef(routePage())[0] || kept || agentPage);
+  const [shown, pagesIn] = usePages(s);
+  const undecided = useRef(!!s.agent && !auto.current && !routePage());
+  const [born] = useState(Date.now);
+  const [kept] = useState(() => { const n = !s.agent && !auto.current && !routePage() && stored(SESSION_PAGE, {})[s.sessionId]; return n && shown.some((p) => p.name === n) ? n : null; });
+  const [mode, setMode] = useState(() => { AUTO_PANE = null; return auto.current || (routePage() || kept ? "page" : paneFor(s)); });
+  const [pg, setPg] = useState(() => splitRef(routePage())[0] || kept);
   const [at, setAt] = useState(() => atOf(routePage()));
-  const [split, setSplitRaw] = useState(() => { const v = AUTO_SPLIT || (agentPage ? opens !== "page" : stored(PAGE_SPLIT, true)); AUTO_SPLIT = false; return v; });
-  const setSplit = (v) => { setSplitRaw(v); store(PAGE_SPLIT, v); };
+  const [split, setSplitRaw] = useState(() => { const v = AUTO_SPLIT || (s.agent ? AGENT_INFO[s.agent]?.opens !== "page" : stored(PAGE_SPLIT, true)); AUTO_SPLIT = false; return v; });
+  const setSplit = (v) => { setSplitRaw(v); if (!s.agent) store(PAGE_SPLIT, v); };
   const body = useRef();
   const wideNow = useRoomy(body, 760);
+  useLayoutEffect(() => {
+    const a = AGENT_INFO[s.agent];
+    if (mode !== "chat" || LAST_KEY > born) undecided.current = false;
+    if (!undecided.current || !a || !pagesIn) return;
+    undecided.current = false;
+    const p = a.opens !== "conversation" && agentOpenPage(a, shown);
+    if (!p || (a.opens !== "page" && body.current.getBoundingClientRect().width < 760)) return;
+    setSplitRaw(a.opens !== "page");
+    setPg(p.name);
+    setMode("page");
+  });
   const sideBySide = mode === "page" && split && wideNow;
   const onPage = mode === "page" && shown.length > 0;
   const [pageZen, setPageZen] = usePageZen(onPage, ".ppane iframe:not(.next)");
   const zen = onPage ? () => (!sideBySide || document.activeElement?.closest?.(".ppane") ? setPageZen(true) : TX_API?.zen()) : null;
   const base = () => location.hash.replace(/\/p\/.*$/, "");
   const keep = (name) => {
+    undecided.current = false;
+    if (s.agent) return;
     const m = stored(SESSION_PAGE, {});
     delete m[s.sessionId];
     if (name) m[s.sessionId] = name;
@@ -5169,7 +5182,7 @@ function usePages(s) {
   }, [s.sessionId, past]);
   const list = past ? got || [] : s.shown || [];
   const b = browserPage(s);
-  return b ? [...list, b] : list;
+  return [b ? [...list, b] : list, !past || !!got];
 }
 
 const askTakeDown = (p) => ask({ title: `Take down “${pageTitle(p)}”?`, body: p.pin ? "It leaves this session's pages and stays pinned." : "It leaves atc's pages. The file stays where it is.",
@@ -6055,17 +6068,16 @@ function AgentsPage({ name, agents, live, past, remember, say, reload, panes, to
 }
 
 const agentNext = (a) => a.home ? "doesn't wake" : a.next ? `next ${soon(a.next)}${a.every ? `, every ${a.every}` : ""}` : a.every ? `every ${a.every}` : "when messaged";
-const AGENT_TAB = {};
 
 function AgentPane({ a, run, lookingUp, live, say, reload, panes, togglePane }) {
-  const page = agentOpenPage(a, a.pages || []);
-  const [tab, setTab] = useState(() => AGENT_TAB[a.name] || (page && a.opens !== "conversation" ? "page" : run && a.opens === "conversation" ? "chat" : "about"));
-  const pick = (t) => { AGENT_TAB[a.name] = t; setTab(t); };
-  const shown = tab === "page" && !page ? "about" : tab;
-  const onSend = useMemo(() => page && ((t) => sendNote(run || ownerStub(page), page, t, say)), [page && pkey(page), run?.id]);
+  const pages = a.pages || [];
+  const [tab, setTab] = useState("chat");
+  const [pg, setPg] = useState(null);
+  const page = pages.find((p) => p.name === pg) || agentOpenPage(a, pages);
+  const shown = tab === "chat" && !run && !page && !lookingUp ? "about" : tab;
   const title = `@${a.name}`;
   const said = oneLine(run?.summary?.status || run?.preview || run?.lastReply);
-  const conv = () => (run ? pick("chat") : agentApi(a.name, "message").then((r) => { reload(); go(r.id); }, (e) => say(e.message)));
+  const conv = () => (run ? setTab("chat") : agentApi(a.name, "message").then((r) => { reload(); go(r.id); }, (e) => say(e.message)));
   const woke = run?.startedAt || a.last;
   const menu = [
     run && { label: run.parked ? "Unpark" : "Park", icon: "park", run: () => api(`/api/sessions/${run.sessionId}`, { method: "PATCH", body: { parked: !run.parked } }).then(() => { reload(); say(run.parked ? `Unparked ${title}.` : `Parked ${title}.`); }, (e) => say(e.message)) },
@@ -6074,9 +6086,8 @@ function AgentPane({ a, run, lookingUp, live, say, reload, panes, togglePane }) 
     page && { label: "Open the page alone", icon: "page", run: () => (location.hash = aloneLink(page.session, page.name)) },
   ].filter(Boolean);
   const tabs = html`<span class="seg" role="group" aria-label="Show">
-    ${page && html`<button aria-pressed=${shown === "page"} onClick=${() => pick("page")}>${ICON.page}Page</button>`}
-    <button aria-pressed=${shown === "chat"} onClick=${() => (run ? pick("chat") : conv())} aria-keyshortcuts="Enter" title="Its conversation (enter)">Conversation</button>
-    <button aria-pressed=${shown === "about"} onClick=${() => pick("about")}>Details</button></span>`;
+    ${(run || page) && html`<button aria-pressed=${shown === "chat"} onClick=${() => setTab("chat")} aria-keyshortcuts=${run ? "Enter" : null}>${run ? "Conversation" : "Pages"}</button>`}
+    <button aria-pressed=${shown === "about"} onClick=${() => setTab("about")}>Details</button></span>`;
   return html`
     <section class="agd agp">
       <header class="phd">
@@ -6085,15 +6096,16 @@ function AgentPane({ a, run, lookingUp, live, say, reload, panes, togglePane }) 
         <span class="where">${[a.host, woke && `woke ${hhmm(woke)}, ${age(woke)} ago`].filter(Boolean).join(" · ")}</span>
         ${tabs}
         <span class="r">
+          ${!run && !lookingUp && html`<button class="btn quiet sm" onClick=${conv} aria-keyshortcuts="Enter" title="Start its conversation (enter)">Start</button>`}
           ${a.prompt && run && html`<button class="btn quiet sm" disabled=${run.state === "working"} title=${a.prompt} onClick=${() => agentApi(a.name, "message").then(() => { reload(); say(`Woke ${title}.`); }, (e) => say(e.message))}>${ICON.refresh}Wake now</button>`}
           ${menu.length > 0 && html`<${Menu} items=${menu} cls="btn quiet sm icon" aria=${`More for ${title}`} />`}
         </span>
       </header>
-      ${shown === "chat" && run ? html`<section class="agv"><${Session} key=${run.sessionId} s=${run} say=${say} live=${live} panes=${panes} togglePane=${togglePane} back=${() => (location.hash = AGENTS_ROUTE)} pageTab=${!!page} /></section>`
-        : shown === "chat" ? html`<div class="blank">${lookingUp ? "Opening…" : "No conversation yet."}</div>`
-        : shown === "page" ? html`<div class="agpage"><${PageBody} key=${pkey(page)} p=${page} onSend=${onSend} say=${say} /></div>`
+      ${shown === "chat" && run ? html`<section class="agv"><${Session} key=${run.sessionId} s=${run} say=${say} live=${live} panes=${panes} togglePane=${togglePane} back=${() => (location.hash = AGENTS_ROUTE)} /></section>`
+        : shown === "chat" && lookingUp ? html`<div class="blank">Opening…</div>`
+        : shown === "chat" ? html`<div class="agpage"><${PagePane} s=${ownerStub(page)} list=${pages} cur=${page.name} pick=${setPg} say=${say} /></div>`
         : html`<${AgentDetail} a=${a} live=${live} say=${say} reload=${reload} bare />`}
-      ${shown !== "chat" && (said || run) && html`<footer class="agsaid"><span class="l">Last said${run ? `, ${ago(run)}` : ""}</span><span class="t">${said || "Nothing yet."}</span>
+      ${shown !== "chat" && run && html`<footer class="agsaid"><span class="l">Last said${run ? `, ${ago(run)}` : ""}</span><span class="t">${said || "Nothing yet."}</span>
         <button class="btn quiet sm" onClick=${conv}>Open conversation</button></footer>`}
     </section>`;
 }
@@ -6165,8 +6177,8 @@ function AgentDetail({ a, live, say, reload, sheet, bare, onClose }) {
     </section>`;
 }
 
-const agentOpenPage = (a, pages) => pages.find((p) => p.name === a?.openPage) || pages.find((p) => p.name === a?.share?.page) || pages[0];
-const AGENT_OPENS = [["", "Page beside", "Its first page next to the conversation"], ["page", "Page", "Its first page alone"], ["conversation", "Conversation", "No page until you open one"]];
+const agentOpenPage = (a, all) => { const pages = all.filter((p) => !p.gone && p.kind !== "browser"); return pages.find((p) => p.name === a.openPage) || pages.find((p) => p.name === a.share?.page) || pages[0]; };
+const AGENT_OPENS = [["", "Page beside", "Its page next to the conversation; where there is no room for both, the conversation, with the page a tap away"], ["page", "Page", "Its page alone"], ["conversation", "Conversation", "No page until you open one"]];
 
 function AgentUsage({ name, onClose }) {
   const use = useUsage(`/api/agents/${encodeURIComponent(name)}/usage`, 15000);

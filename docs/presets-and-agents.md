@@ -185,8 +185,11 @@ An agent's conversation is a session like any other, under the agent's title and
 tab (the robot icon next to All in the project tabs) lists them the way a project tab lists its
 sessions, parked ones included, with the same dots; agents with no conversation yet are listed below
 by name. An agent with a `dir` also shows in that project's tab; the rest stay out of the project
-tabs. Picking an agent on the Agents screen opens its conversation beside the list, with its page if it
-has one, the stopped conversation if none is running. An agent's tag, in place of the project tag,
+tabs. Picking an agent on the Agents screen opens its conversation beside the list, the stopped one
+if none is running. **Opens on** in its details says what comes up, there and everywhere else its conversation opens: its page beside the
+conversation (the default; the conversation alone where there is no room for both), the page alone, or the conversation alone, and which
+page. It is saved as `opens` (`"page"` or `"conversation"`) and `openPage` in `agent.json`; with no `openPage` it is the page it shares,
+else its latest. It wins over whatever you last had open there. An agent's tag, in place of the project tag,
 and **Agent details** in the session's menu open its details: what it is doing, when it wakes and when next, its check and prompt, when it starts over and last
 did, its pages and folder, with Open (or Start), Wake, Park and Start over. The assistant (the hub's
 conversation, see [The assistant](assistant.md)) is listed there too, with its own reset rule and no
