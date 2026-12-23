@@ -122,7 +122,7 @@ def replying(events, wait_ms=0):
     t.unfinished = t.opened = t.heard = None
     t.cut, t.moving, t.opening, t.holding, t.leaving = False, True, False, False, False
     t.line_check, t.rate, t.app, t.a.prebuffer, t.a.topic_pause_ms, t.a.chunk_sentences = lambda _: False, talk.RATE, False, 0, 0, 2
-    t.show = lambda **kw: None
+    t.show = t.revoice = lambda **kw: None
     t.log, t.cmds = lambda **kw: None, []
 
     async def speak_all(sentence, rate):
@@ -151,6 +151,21 @@ class HangUp(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(t.said, ["Tamamdır, WhatsApp'tan yazarım.", "Görüşürüz."])
         self.assertEqual(t.brain.taken, 2)
         self.assertFalse(t.brain.interrupted)
+
+    async def test_a_voice_picked_mid_reply_speaks_the_rest_of_it(self):
+        t = replying([("text", "Bakıyorum şimdi hemen. "), ("tool", "Bash"), ("tool_done", ""), ("text", "Nasıl, böyle daha mı iyi? "), ("text", "[KAPAT]"), ("tool", "Bash")])
+        now = {"tr": "old"}
+        t.voices, t.render_after, t.cache, t.a.lang, by = dict(now), 0, {"a filler": b"old"}, "tr", []
+        t.picked, t.revoice, t.phrases = lambda: dict(now), lambda: talk.Talk.revoice(t), lambda: []
+
+        async def tts(sentence, rate):
+            by.append(t.voices["tr"])
+            now["tr"] = "new"
+            yield b""
+        t.tts = tts
+        await self.run_reply(t)
+        self.assertEqual((by, t.cache), (["old", "new"], {}))
+        self.assertGreater(t.render_after, time.monotonic() + 50)
 
     async def test_a_reply_without_the_tag_keeps_the_call(self):
         t = replying([("text", "Bakıyorum."), ("tool", "Bash")])

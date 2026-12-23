@@ -24,6 +24,13 @@ ATC_CALL_NUMBER=+15550100                # optional: the number atc call rings, 
 ATC_CALL_LINE_NUMBER=+15550101           # optional: the assistant's own number, shown in the phone's call log
 ```
 
+## Changing the voice
+
+Ask for another voice on a call ("something calmer, a woman") and the assistant looks some up, tells you about them and
+switches; its next sentence is in the new voice. It runs `atc voice find` and `atc voice use`, which you can run too, on
+the machine that runs the calls. Searching needs the `elevenlabs` engine ([settings](../voice/README.md#settings-configatcvoiceenv));
+with any other, `atc voice use` picks among that engine's voices.
+
 ## Your own voice server
 
 The voice can come from a server of yours instead of an engine on this machine: a GPU box with Higgs or Kokoro, or a hosted

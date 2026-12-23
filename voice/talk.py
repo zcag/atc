@@ -17,6 +17,7 @@ Every call leaves <out>/talk-<time>/: call.wav (left caller, right voice), turns
 import argparse, asyncio, concurrent.futures, difflib, hashlib, io, json, os, random, re, time, wave
 import aiohttp
 import soxr, numpy as np, onnxruntime
+import eleven
 from langpack import Pack, agreement, fill, first_language, hangup_tags, like, saved_names
 from picker import FALLBACK, Picker, Wording, bank_lines
 
@@ -44,6 +45,7 @@ LANG_TAG = re.compile(r"\[LANG:([a-z]{2,3})\]\s*")
 LINE_TAG = re.compile(r"\[LINE:@?([\w.-]+)\]\s*")
 ASSISTANT = "assistant"
 BACK_WORDS = 6
+VOICE_STAYS = 60
 SAME_SPEECH = .5
 
 
@@ -284,7 +286,7 @@ class Talk:
         self.stt = once(("stt", args.gain_db), lambda: StreamSTT(args.gain_db, args.packs)) if args.stt == "stream" else None
         if self.stt:
             self.stt.s, self.stt.heard = {}, {}
-        self.voices = voices(args)
+        self.voices, self.render_after = voices(args), 0
         self.history = []
         self.outbox: asyncio.Queue = asyncio.Queue()
         self.speaking, self.spoken = [], []   # [text, frames left, made, leftover(, "canned")] queued for the uplink / texts fully sent this reply
@@ -550,7 +552,7 @@ class Talk:
             yield self.cache[text]
             return
         lang, got = lang or self.lang, False
-        body = {"voice": voice or self.voices[lang], "input": text, "engine": self.engine(lang), "response_format": "pcm", "sample_rate": rate}
+        body = {"voice": voice or self.voices[lang], "input": text, "lang": lang, "engine": self.engine(lang), "response_format": "pcm", "sample_rate": rate}
         for attempt in range(2):
             try:
                 async with self.http.post(TTS_URL, json=body) as r:
@@ -881,10 +883,7 @@ class Talk:
 
     async def respond(self, utt, ended, text=None, voiced_ms=0):
         self.moving = False
-        if (picked := self.picked()) != self.voices:
-            self.voices, self.cache = picked, {}
-            self.log(event="voice", voices=picked)
-            asyncio.create_task(self.render(self.phrases()))
+        self.revoice()
         timing = {"speech_end": round(ended - self.t0, 3), "utt_s": round(len(utt) / 2 / RATE, 2)}
         mark = lambda k: timing.__setitem__(k, round(time.time() - ended, 3))
         if text is None:
@@ -966,6 +965,7 @@ class Talk:
                     await self.may_speak.wait()
                     self.went_live()
                     first = False
+                self.revoice()
                 item, head, rate = [sentence, 0, False, b""], b"", self.rate
                 self.speaking.append(item)
                 if gap:
@@ -1087,6 +1087,15 @@ class Talk:
             return False
         words = [w for w in re.findall(r"\w+", heard.lower()) if w not in self.pack.BACKCHANNEL and not self.pack.BYE.fullmatch(w)]
         return len(words) >= self.a.barge_words
+
+    def revoice(self):
+        """A voice picked since the last sentence speaks from this one on, also in the middle of a reply, so the assistant
+        can switch its own voice and be heard in it at once. Phrases it has no copies of render in the pauses, and only
+        once it has stayed VOICE_STAYS seconds: trying five voices in a row shouldn't pay for five sets."""
+        if (picked := self.picked()) != self.voices:
+            self.voices, self.cache, self.render_after = picked, {}, time.monotonic() + VOICE_STAYS
+            self.log(event="voice", voices=picked)
+            asyncio.create_task(self.render(self.phrases(), idle=True))
 
     def picked(self):
         return {**voices(self.a), **self.line_voices}
@@ -1350,12 +1359,15 @@ class Talk:
                 return
             if not ahead and t in self.cache:
                 continue
-            voice, engine = voices[lang], self.engine(lang)
+            voice = voices[lang]
+            engine = "elevenlabs" if eleven.is_id(voice) else self.engine(lang)
             asked = engine
             if engine == "remote":
                 engine += os.environ.get("TTS_REMOTE_URL", "")
             if engine == "elevenlabs":
-                engine += os.environ.get("TTS_ELEVEN_MODEL", "") + os.environ.get("TTS_ELEVEN_VOICES", "")
+                engine += os.environ.get("TTS_ELEVEN_MODEL", "") + os.environ.get("TTS_ELEVEN_VOICES", "") * (not eleven.is_id(voice))
+                if fields := eleven.fields(voice):
+                    engine += json.dumps(fields, sort_keys=True)
             made = [os.stat(f).st_mtime_ns for f in (f"{HIGGS_VOICES}/{voice}.wav", f"{HIGGS_VOICES}/prompt_text") if os.path.exists(f)]
             if voice in shipped_voices():
                 made.append(os.stat(PERSONS).st_mtime_ns)
@@ -1380,7 +1392,7 @@ class Talk:
 
     async def until_idle(self, voices):
         """Rendering a new voice's phrases must not hold up the words of the call: one request is voiced at a time."""
-        while self.speaking or self.in_speech or (self.reply and not self.reply.done()):
+        while time.monotonic() < self.render_after or self.speaking or self.in_speech or (self.reply and not self.reply.done()):
             await asyncio.sleep(0.3)
             if self.voices is not voices:
                 return False

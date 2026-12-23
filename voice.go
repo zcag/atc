@@ -63,6 +63,10 @@ func voiceCmd(args []string) error {
 		return voiceInstall(args[1:])
 	case "status":
 		return voiceStatus()
+	case "find":
+		return voiceFind(args[1:])
+	case "use":
+		return voiceUse(args[1:])
 	case "uninstall":
 		return voiceUninstall(args[1:])
 	case "unit":
@@ -594,7 +598,14 @@ func voiceStatus() error {
 		return nil
 	}
 	env := readEnvFile(path)
-	fmt.Printf("settings   %s\nfiles      %s\nlanguage   %s %s\nvoice      %s %s\n", path, voiceDir(env), env["TALK_LANG"], env["TALK_ALSO"], env["TALK_TTS_ENGINE"], env["TALK_TTS_VOICE"])
+	fmt.Printf("settings   %s\nfiles      %s\nlanguage   %s %s\n", path, voiceDir(env), env["TALK_LANG"], env["TALK_ALSO"])
+	voices := map[string]langVoices{}
+	if err := voiceAPI("GET", "/api/voices", nil, &voices); err != nil {
+		fmt.Println("voice     ", err)
+	}
+	for l, v := range voices {
+		fmt.Printf("voice      %s: %s\n", l, v.now())
+	}
 	for _, u := range voiceUnits(env) {
 		fmt.Printf("%-16s %s\n", u, voiceUnitState(u))
 	}

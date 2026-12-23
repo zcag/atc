@@ -25,15 +25,21 @@ It also answers atc's voice picker (ATC_CALL_VOICES): GET /api/voices lists each
 /api/voices {"lang", "voice"} picks one into voice.json, which the talker reads before each reply, and GET
 /api/voices/sample?lang&voice&text renders a wav once and keeps it, answering 409 for a new one while a call is on.
 
+With the elevenlabs engine a voice can also be any ElevenLabs voice id, on every language and whatever engine is asked for.
+POST /api/voices {"lang", "voice", "with"} says one short word with it first, which adds a library voice to the account and
+refuses an id or request field that can't speak, and GET /api/voices/find?lang&q&gender&age&accent&style&use_cases&sort
+searches the account's own voices and the library.
+
 TTS_FALLBACK names an engine that speaks a text when the asked one fails before its first audio (see speak()); the
 response's x-engine header says which one spoke, so a client caching a line can tell a stand-in from the real voice.
 
 One request is synthesised at a time.
 """
-import argparse, asyncio, hashlib, http.client, json, os, re, sys, threading, time, urllib.request, wave
+import argparse, asyncio, hashlib, http.client, json, os, re, sys, threading, time, urllib.error, urllib.parse, urllib.request, wave
 import numpy as np
 import soxr
 from aiohttp import web
+import eleven
 
 
 HIGGS = os.environ.get("HIGGS_URL", "http://127.0.0.1:8841/v1/audio/speech")
@@ -192,8 +198,8 @@ def guarded(r, rate, text):
 
 def elevenlabs():
     """ElevenLabs' streaming endpoint. TTS_ELEVEN_VOICES names its voices ("podcast_m=<voice id> en_x=<id>"), so a voice
-    keeps its name across engines; the first is the default. A first byte later than TTS_ELEVEN_WAIT seconds is an error,
-    for speak() to fall back on."""
+    keeps its name across engines; the first is the default. A voice id speaks as itself. A first byte later than
+    TTS_ELEVEN_WAIT seconds is an error, for speak() to fall back on."""
     key = os.environ.get("TTS_ELEVEN_KEY") or next((line.split("=", 1)[1].strip() for line in open(os.path.expanduser(os.environ["TTS_ELEVEN_KEY_FILE"]))
                                                     if line.startswith("ELEVENLABS_API_KEY=")), None)
     model = os.environ.get("TTS_ELEVEN_MODEL") or "eleven_flash_v2_5"
@@ -201,15 +207,45 @@ def elevenlabs():
     base = os.environ.get("TTS_ELEVEN_URL") or "https://api.elevenlabs.io"
 
     @native(SAMPLE_RATE, "Merhaba, nasılsın?")
-    def gen(text, voice):
-        voice = voice if voice in named else next(iter(named))
-        ask = {"text": text, "model_id": model}
-        if model.startswith("eleven_flash"):
-            ask["language_code"] = "en" if voice.startswith("en_") else LANGS[0]
-        yield from guarded(urllib.request.urlopen(urllib.request.Request(
-            f"{base}/v1/text-to-speech/{named[voice]}/stream?output_format=pcm_{SAMPLE_RATE}", json.dumps(ask).encode(),
-            {"content-type": "application/json", "xi-api-key": key}), timeout=float(os.environ.get("TTS_ELEVEN_WAIT") or 1.5)), SAMPLE_RATE, text)
-    gen.voices, gen.remote = lambda: list(named), True
+    def gen(text, voice, lang=None):
+        voice = voice if voice in named or eleven.is_id(voice) else next(iter(named))
+        yield from guarded(request(text, voice, lang, eleven.fields(voice), float(os.environ.get("TTS_ELEVEN_WAIT") or 1.5)), SAMPLE_RATE, text)
+
+    def request(text, voice, lang, fields, wait):
+        ask = {"text": text, "model_id": model, **fields}
+        if ask["model_id"].startswith("eleven_flash"):
+            ask.setdefault("language_code", lang or ("en" if voice.startswith("en_") else LANGS[0]))
+        return urllib.request.urlopen(urllib.request.Request(
+            f"{base}/v1/text-to-speech/{named.get(voice, voice)}/stream?output_format=pcm_{SAMPLE_RATE}", json.dumps(ask).encode(),
+            {"content-type": "application/json", "xi-api-key": key}), timeout=wait)
+
+    def get(path, **query):
+        query = urllib.parse.urlencode({k: v for k, v in query.items() if v})
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/{path}?{query}", headers={"xi-api-key": key}), timeout=10) as r:
+            return json.load(r)["voices"]
+
+    def find(lang, words, **filters):
+        """The account's own voices first, then the library's: name, labels, description and how much each is used."""
+        order = filters.pop("sort", "")
+        label = "gender", "age", "accent", "descriptive", "use_case"
+        style = filters.pop("style", "")
+        own = [] if style else get("v2/voices", search=words, voice_type="personal", page_size=20, **filters)
+        library = get("v1/shared-voices", search=words, language=lang, descriptives=style, sort=order or "trending", page_size=30, **filters)
+        return [{"id": v["voice_id"], "name": v["name"], "own": True, "about": v.get("description") or "", "preview": v.get("preview_url"),
+                 **{k: (v.get("labels") or {}).get(k) for k in label}} for v in own] + \
+               [{"id": v["voice_id"], "name": v["name"], "own": False, "about": v.get("description") or "", "preview": v.get("preview_url"),
+                 "people": v.get("cloned_by_count"), "year": v.get("usage_character_count_1y"), "week": v.get("usage_character_count_7d"),
+                 "rate": v.get("rate"), **{k: v.get(k) for k in label}} for v in library]
+
+    def name_of(voice):
+        return next((v["name"] for v in get("v2/voices", voice_ids=voice)), "")
+
+    def check(voice, lang, fields):
+        with request("Tamam." if lang == "tr" else "Okay.", voice, lang, fields, 20) as r:  # a library voice took 7 to 8 s the first time ever, 0.3 s after
+            if not r.read():
+                raise OSError("it gave no audio")
+    gen.voices, gen.remote, gen.takes_lang = lambda: list(named), True, True
+    gen.find, gen.check, gen.name_of = find, check, name_of
     return gen
 
 
@@ -226,10 +262,10 @@ def kokoro_stream(tts, text, voice):
         loop.close()
 
 
-def pcm(synth, text, voice, rate):
+def pcm(synth, text, voice, rate, lang=None):
     """The engine's chunks as s16le at rate."""
     rs = None if synth.rate == rate else soxr.ResampleStream(synth.rate, rate, 1, dtype="float32")
-    for c in synth(text, voice):
+    for c in synth(text, voice, lang) if hasattr(synth, "takes_lang") else synth(text, voice):
         c = np.asarray(c, np.float32)
         yield s16(rs.resample_chunk(c) if rs else c)
     if rs:
@@ -243,6 +279,8 @@ async def voices(request):
 
 def as_engine(voice, name):
     """The engine and the voice on it to speak with, for a request of this voice on engine name (persons.json's table)."""
+    if eleven.is_id(voice) and "elevenlabs" in ENGINES:
+        return "elevenlabs", voice
     if voice not in SHIPPED:
         return name, voice
     table = SHIPPED[voice]
@@ -281,7 +319,10 @@ def voice_list():
         with open(f"{HERE}/lang/{lang}.json", encoding="utf-8") as f:
             line = json.load(f)["VOICE_SAMPLE"]
         env = os.environ.get(f"TALK_TTS_VOICE_{lang.upper()}") or (os.environ.get("TALK_TTS_VOICE") if lang == LANGS[0] else None)
-        out[lang] = {"voices": lang_voices(lang), "current": chosen.get(lang) or env, "sample": line}
+        current, names = chosen.get(lang) or env, lang_voices(lang)
+        out[lang] = {"voices": [*names, *([current] if eleven.is_id(current) else [])], "current": current, "sample": line}
+        if current and (about := eleven.remembered().get(current)):
+            out[lang]["picked"] = about
     return out
 
 
@@ -291,15 +332,51 @@ async def voice_get(request):
 
 async def voice_pick(request):
     body = await request.json()
-    lang, voice = body.get("lang"), body.get("voice")
-    if lang not in LANGS or voice not in await asyncio.to_thread(lang_voices, lang):
+    lang, voice, given = body.get("lang") or LANGS[0], body.get("voice"), body.get("with")
+    by_id = eleven.is_id(voice) and "elevenlabs" in ENGINES
+    if lang not in LANGS or not by_id and voice not in await asyncio.to_thread(lang_voices, lang):
         return web.Response(status=400, text=f"no voice {voice} in {lang}")
-    chosen = {**picks(), lang: voice}
-    os.makedirs(STATE, exist_ok=True)
-    with open(f"{STATE}/voice.json.tmp", "w", encoding="utf-8") as f:
-        json.dump(chosen, f)
-    os.replace(f"{STATE}/voice.json.tmp", f"{STATE}/voice.json")
+    if by_id or given is not None:
+        name = as_engine(voice, lang_engine(lang))[0]
+        if name != "elevenlabs" or not isinstance(given or {}, dict):
+            return web.Response(status=400, text=f"\"with\" is a JSON object of ElevenLabs request fields, and {voice} speaks on {name}")
+        try:
+            await asyncio.to_thread(ENGINES[name].check, voice, lang, eleven.fields(voice) if given is None else given)
+        except OSError as e:
+            return web.Response(status=502, text=f"ElevenLabs can't speak with {voice}, so the voice stays as it was: {refusal(e)}")
+        DOWN.pop(name, None)
+        try:
+            name = await asyncio.to_thread(ENGINES[name].name_of, voice) if by_id else voice
+        except OSError:  # a key that may speak but not look voices up
+            name = ""
+        eleven.remember(voice, name=name, **({} if given is None else {"with": given}))
+    eleven.write(f"{STATE}/voice.json", {**picks(), lang: voice})
     return web.json_response(await asyncio.to_thread(voice_list))
+
+
+def refusal(e):
+    """What ElevenLabs answered with an error, in its own words."""
+    if not isinstance(e, urllib.error.HTTPError):
+        return str(e)
+    said = e.read().decode(errors="replace")
+    try:
+        said = json.loads(said)["detail"]
+        said = said["message"] if isinstance(said, dict) else str(said)
+    except (ValueError, KeyError, TypeError):
+        pass
+    return f"{said[:300]} ({e.code})"
+
+
+async def voice_find(request):
+    lang = request.query.get("lang") or LANGS[0]
+    if "elevenlabs" not in ENGINES:
+        return web.Response(status=400, text="finding voices needs the elevenlabs engine (TTS_ENGINES in voice.env)")
+    try:
+        rows = await asyncio.to_thread(ENGINES["elevenlabs"].find, lang, request.query.get("q", ""),
+                                       **{k: request.query.get(k, "") for k in ("gender", "age", "accent", "style", "use_cases", "sort")})
+    except OSError as e:
+        return web.Response(status=502, text=f"ElevenLabs didn't search: {refusal(e)}")
+    return web.json_response(rows)
 
 
 def on_call():
@@ -311,9 +388,9 @@ def on_call():
     return st.get("call") != "idle" or st.get("app") not in (None, "connected")
 
 
-def render_sample(path, name, voice, text):
+def render_sample(path, name, voice, text, lang):
     with LOCK:
-        audio = b"".join(pcm(ENGINES[name], text, voice, SAMPLE_RATE))
+        audio = b"".join(pcm(ENGINES[name], text, voice, SAMPLE_RATE, lang))
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with wave.open(path + ".tmp", "wb") as w:
         w.setnchannels(1)
@@ -325,27 +402,34 @@ def render_sample(path, name, voice, text):
 
 async def voice_sample(request):
     lang, voice, text = (request.query.get(k, "") for k in ("lang", "voice", "text"))
-    if lang not in LANGS or not text or voice not in await asyncio.to_thread(lang_voices, lang):
+    if lang not in LANGS or not text or voice not in (await asyncio.to_thread(voice_list))[lang]["voices"]:
         return web.Response(status=400, text="want a language this line speaks, one of its voices and a text")
     name, made = as_engine(voice, lang_engine(lang))
-    path = f"{MODELS}/samples/" + hashlib.sha1(f"{name}|{made}|{text[:1000]}".encode()).hexdigest() + ".wav"
+    path = f"{MODELS}/samples/" + hashlib.sha1(f"{name}|{made}|{eleven.fields(voice) or ''}|{text[:1000]}".encode()).hexdigest() + ".wav"
     if not os.path.exists(path):
         if await asyncio.to_thread(on_call):
             return web.Response(status=409, text="a call is on")
-        await asyncio.to_thread(render_sample, path, name, made, text[:1000])
+        await asyncio.to_thread(render_sample, path, name, made, text[:1000], lang)
     return web.FileResponse(path, headers={"content-type": "audio/wav"})
 
 
-def speak(name, voice, text, rate):
+def stand_in(voice, backup, lang):
+    """Who speaks on the fallback engine: this voice where that engine has it, else the voice the language is set up with."""
+    has = getattr(ENGINES[backup], "voices", list)()
+    usual = os.environ.get(f"TALK_TTS_VOICE_{(lang or LANGS[0]).upper()}") or os.environ.get("TALK_TTS_VOICE")
+    return usual if voice not in has and usual in has else None if eleven.is_id(voice) else voice
+
+
+def speak(name, voice, text, rate, lang=None):
     """(engine, chunk) pairs. An engine that fails or stays silent before its first audio hands the text to TTS_FALLBACK
-    (same voice name), and is skipped for a while after: 15 min when it refused (out of credits, a bad key), 2 min else."""
+    (as stand_in()), and is skipped for a while after: 15 min when it refused (out of credits, a bad key), 2 min else."""
     backup = os.environ.get("TTS_FALLBACK")
     backup = backup if backup in ENGINES and backup != name else None
     if backup and time.monotonic() < DOWN.get(name, 0):
-        name = backup
+        name, voice = backup, stand_in(voice, backup, lang)
     got, why, refused = False, "no audio", False
     try:
-        for b in pcm(ENGINES[name], text, voice, rate):
+        for b in pcm(ENGINES[name], text, voice, rate, lang):
             got = True
             yield name, b
         if got or not backup or name == backup:
@@ -356,7 +440,7 @@ def speak(name, voice, text, rate):
         why, refused = repr(e), getattr(e, "code", 0) in (401, 402, 403, 429)
     DOWN[name] = time.monotonic() + (900 if refused else 120)
     print(f"{name} failed before any audio ({why}), so {backup} speaks for {'15' if refused else '2'} min", flush=True)
-    for b in pcm(ENGINES[backup], text, voice, rate):
+    for b in pcm(ENGINES[backup], text, stand_in(voice, backup, lang), rate, lang):
         yield backup, b
 
 
@@ -369,7 +453,7 @@ async def speech(request):
             with LOCK:
                 name = body.get("engine") if body.get("engine") in ENGINES else NAMES[0]
                 name, voice = as_engine(body.get("voice"), name)
-                for got in speak(name, voice, body["input"], int(body.get("sample_rate") or 16000)):
+                for got in speak(name, voice, body["input"], int(body.get("sample_rate") or 16000), body.get("lang")):
                     if gone.is_set():
                         break
                     loop.call_soon_threadsafe(q.put_nowait, got)
@@ -415,4 +499,5 @@ if __name__ == "__main__":
     app.router.add_get("/api/voices", voice_get)
     app.router.add_post("/api/voices", voice_pick)
     app.router.add_get("/api/voices/sample", voice_sample)
+    app.router.add_get("/api/voices/find", voice_find)
     web.run_app(app, host="127.0.0.1", port=a.port, print=lambda *_: print(f"ttsd {a.engine} on :{a.port}", flush=True))

@@ -35,11 +35,23 @@ atc app ── atc (/api/call/line) ── call.py :8807 ── talk.py ── a
 | `TTS_REMOTE_URL`, `TTS_REMOTE_MODEL`, `TTS_REMOTE_VOICE`, `TTS_REMOTE_RATE`, `TTS_REMOTE_KEY` | none, `tts-1`, the server's first, `24000`, none | the `remote` engine, your own server (`--tts-url`). The rate has to be what the server sends: raw PCM doesn't say, and a wrong one plays at the wrong pitch. Keep this file private if it holds a key |
 | `ATC_VOICE_DIR` | `~/.local/share/atc/voice` | where the files run from |
 | `ATC_VOICE_UNITS` | `delta-call delta-tts delta-talk-app` | what deploy.sh installs and restarts; add `delta-talk` for a phone, `delta-higgs` for Higgs |
+| `TTS_ELEVEN_KEY_FILE` or `TTS_ELEVEN_KEY`, `TTS_ELEVEN_MODEL`, `TTS_ELEVEN_VOICES`, `TTS_ELEVEN_WAIT`, `TTS_FALLBACK` | none, `eleven_flash_v2_5`, none, `1.5`, none | the `elevenlabs` engine: its key, the model, names for some of its voices (`name=voice_id ...`; any other speaks by its id), how many seconds its first audio may take, and the engine that speaks when it can't |
 | `TALK_MODELS`, `HF_HOME` | `~/.cache/atc/voice`, its `hf` | models and the rendered-phrase cache |
-| `TALK_STATE` | `~/.local/state/atc/voice` | `calls/<talk-time>/`, `calls.jsonl`, `voice.json` |
+| `TALK_STATE` | `~/.local/state/atc/voice` | `calls/<talk-time>/`, `calls.jsonl`, `voice.json` (the voice per language), `eleven.json` (what an ElevenLabs voice was picked with) |
 | `DELTA_CALL_BRIDGE`, `DELTA_CALL_PORT`, `DELTA_CALL_HOST`, `DELTA_CALL_DIAL_ALLOW`, `ANDROID_SERIAL` | `0`, `8807`, `127.0.0.1` (empty is every interface), none, adb's pick | the line |
 | `HIGGS_DIR`, `HIGGS_VOICES`, `HIGGS_URL` | under the data dir, `:8841` | Higgs, on a GPU, set up by hand |
 | `TALK_PICKER`, `PICKER_DIR` | empty, `~/.local/share/atc/voice/picker` | the picker (below): `http://127.0.0.1:8842` turns it on, add `delta-picker` to the units; empty is the rules without it |
+
+## Another voice, during a call
+
+`atc voice find WORDS` searches ElevenLabs, the account's own voices and then the public library, and shows each one's
+labels, description and how much it is used. `atc voice use ID` speaks with one from the next sentence, also in the middle
+of a reply, on every line. It says one word with the voice first (1 or 2 credits): that adds a library voice to the
+account, which takes 7 to 8 s the first time and no voice slot, and a voice that can't speak is refused with ElevenLabs'
+reason while the old one stays. The key needs Text to Speech, and Voices: Read to search. `--with` keeps request fields for
+that voice (`{"model_id": ..., "voice_settings": {...}}`). The spoken phrases (greetings, fillers) are rendered in a new
+voice once it has stayed for a minute, about 1,000 characters per language, and kept on disk; until then the ones
+that aren't there are left out. When ElevenLabs fails, `TTS_FALLBACK` speaks in the language's voice from `voice.env`.
 
 ## Built-in voices
 

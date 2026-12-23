@@ -591,9 +591,16 @@ override from ~/.config/atc/modes/; atc prompts prints them.`,
 	"voice": {
 		what: "calls with the assistant, on this machine; the app calls it over atc, no phone needed.",
 		usage: []string{"install [--lang en] [--also tr] [--engine pocket-en] [--tts-url URL] [--voice alba] [--assistant NAME] [--user NAME] [--phone]",
+			"find [WORDS] [--gender female] [--age young] [--accent istanbul] [--style calm] [--for conversational] [--sort trending|used|people|new] [--lang tr] [--n 10] [--json]",
+			"use [VOICE] [--lang tr] [--with JSON]",
 			"status", "uninstall [--purge] [--force]"},
 		flags: [][2]string{
-			{"--lang, --also", "the call's first language, and others it can switch to (voice/lang/)"},
+			{"find WORDS", "ElevenLabs voices by what they are like (most are described in English): the account's own, then the library's, each with its id, labels, description and how much it is used; --json adds a preview link"},
+			{"use VOICE", "speak with an ElevenLabs voice id, or one of the engine's voices by name, from the next sentence, also in the middle of a call; with no VOICE, says who speaks now and the names there are"},
+			{"--sort", "find: trending (default), used (characters in a year), people (who added it), new"},
+			{"--with JSON", "use: fields for that voice's ElevenLabs requests, such as model_id and voice_settings; remembered for the voice, {} clears them"},
+			{"--lang", "find, use: the language to find or set a voice for, by default the call's first"},
+			{"--lang, --also", "install: the call's first language, and others it can switch to (voice/lang/)"},
 			{"--engine NAME", "by default what each language needs: pocket-en (CPU) for English, pocket and ahenk (CPU) for Turkish. Also piper or kokoro (English, CPU); higgs needs a GPU and setup by hand. An Intel Mac has no torch for pocket and pocket-en, so piper is its default (docs/calls.md, On a Mac)"},
 			{"--tts-url URL", "your own voice server instead of an engine here: anything with OpenAI's /v1/audio/speech and raw PCM (voice/README.md lists its model, rate and key settings)"},
 			{"--voice NAME", "the engine's voice; empty is its default"},
@@ -603,7 +610,7 @@ override from ~/.config/atc/modes/; atc prompts prints them.`,
 			{"--purge", "uninstall: also remove models, the venv, recordings and voice.env"},
 			{"--force", "uninstall: do it during a call"},
 		},
-		examples: []string{"atc voice install", "atc voice status", "atc voice install --lang tr --also en"},
+		examples: []string{"atc voice install", "atc voice status", "atc voice install --lang tr --also en", "atc voice find calm --gender female --for conversational", `atc voice use 4XsbOSxQHw4NUVaEeo2o --with '{"voice_settings":{"speed":0.9}}'`},
 		more: `install writes the call stack to ~/.local/share/atc/voice, downloads its models
 (~/.cache/atc/voice) and voice engine, and starts the services. It runs again safely; a restart
 waits for any call to end. Flags are kept in ~/.config/atc/voice.env, with every other setting
