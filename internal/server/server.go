@@ -14,6 +14,7 @@ import (
 	"io/fs"
 	"log"
 	"net/http"
+	"net/http/pprof"
 	"net/url"
 	"os"
 	"os/exec"
@@ -365,6 +366,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/call/line", s.callLine)
 	mux.HandleFunc("POST /api/call/diag", s.callDiag)
 	mux.HandleFunc("GET /api/sessions/{sid}/stream", s.hubStream)
+	mux.HandleFunc("GET /api/debug/profile", pprof.Profile)
+	mux.Handle("GET /api/debug/heap", pprof.Handler("heap"))
 	mux.Handle("GET /app/", s.app())
 	mux.Handle("GET /", s.static())
 	return s.auth(s.route(mux))
