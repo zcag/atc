@@ -3,13 +3,16 @@ on:
   push:
     branches: [master]
   pull_request:
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
 
 jobs:
   test:
     if: ${{ !github.event.repository.private }}
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-latest"]' || github.event_name == 'pull_request' && '["ubuntu-latest", "macos-latest"]' || '["macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
