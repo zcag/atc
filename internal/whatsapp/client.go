@@ -131,22 +131,30 @@ type Sent struct {
 
 func (c *Client) Text(ctx context.Context, text, quoted string) (string, error) {
 	var s Sent
-	chat := c.chatOf(ctx)
-	body := map[string]any{"chatId": chat, "text": text}
-	if strings.HasSuffix(chat, "@g.us") {
-		g, _ := c.Group(ctx, chat)
-		if t, ids := g.Mentions(c.NameMentions(ctx, g, text)); len(ids) > 0 {
-			body["text"], body["mentions"] = t, ids
-		}
-	}
+	body := c.mentioning(ctx, "text", text)
 	if quoted != "" {
 		body["quotedMessageId"] = quoted
 	}
 	return s.MessageID, c.do(ctx, "POST", "/messages/send-text", body, &s)
 }
 
+// mentioning is a request body for the chat with text under field, its @mentions real ones in a group.
+func (c *Client) mentioning(ctx context.Context, field, text string) map[string]any {
+	chat := c.chatOf(ctx)
+	body := map[string]any{"chatId": chat, field: text}
+	if strings.HasSuffix(chat, "@g.us") && strings.Contains(text, "@") {
+		g, _ := c.Group(ctx, chat)
+		if t, ids := g.Mentions(c.NameMentions(ctx, g, text)); len(ids) > 0 {
+			body[field], body["mentions"] = t, ids
+		}
+	}
+	return body
+}
+
 func (c *Client) Edit(ctx context.Context, id, text string) error {
-	return c.do(ctx, "POST", "/messages/edit", map[string]any{"chatId": c.chatOf(ctx), "messageId": id, "body": text}, nil)
+	body := c.mentioning(ctx, "body", text)
+	body["messageId"] = id
+	return c.do(ctx, "POST", "/messages/edit", body, nil)
 }
 
 func (c *Client) React(ctx context.Context, chat, id, emoji string) error {
@@ -183,12 +191,13 @@ func (c *Client) IsOwner(ctx context.Context, from, senderPhone string) bool {
 // (ptt, already Ogg/Opus) or audio, and anything else as a document.
 func (c *Client) Media(ctx context.Context, data []byte, mime, filename, caption string, ptt bool) (string, error) {
 	kind := mediaKind(mime, len(data), ptt)
-	body := map[string]any{"chatId": c.chatOf(ctx), "base64": base64.StdEncoding.EncodeToString(data), "mimetype": mime}
+	body := map[string]any{"chatId": c.chatOf(ctx)}
+	if caption != "" && kind != "audio" {
+		body = c.mentioning(ctx, "caption", caption)
+	}
+	body["base64"], body["mimetype"] = base64.StdEncoding.EncodeToString(data), mime
 	if kind == "document" {
 		body["filename"] = cmp.Or(filename, "file")
-	}
-	if caption != "" && kind != "audio" {
-		body["caption"] = caption
 	}
 	if ptt {
 		body["ptt"] = true

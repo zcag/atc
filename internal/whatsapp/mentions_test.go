@@ -26,7 +26,8 @@ func TestMentions(t *testing.T) {
 			w.Write([]byte(`{"pushName":"Ada"}`))
 		case strings.HasSuffix(p, "/contacts/12025550122@c.us"), strings.HasSuffix(p, "/contacts/12025550133@c.us"):
 			w.Write([]byte(`{"pushName":"Ali Veli"}`))
-		case strings.HasSuffix(p, "/messages/send-text"):
+		case strings.HasSuffix(p, "/messages/send-text"), strings.HasSuffix(p, "/messages/send-document"), strings.HasSuffix(p, "/messages/edit"):
+			sent = nil
 			json.NewDecoder(r.Body).Decode(&sent)
 			w.Write([]byte(`{"messageId":"m"}`))
 		default:
@@ -60,6 +61,15 @@ func TestMentions(t *testing.T) {
 	}
 	if want := []string{"12025550100@c.us", "91600000000777@lid", "91600000000888@lid", "12025550199@c.us"}; !slices.Equal(ids, want) {
 		t.Errorf("mentions %v, want %v", ids, want)
+	}
+
+	c.Media(ctx, []byte("x"), "application/pdf", "a.pdf", "@sule the draft", false)
+	if sent["caption"] != "@91600000000777 the draft" || !slices.Equal(sent["mentions"].([]any), []any{"91600000000777@lid"}) {
+		t.Errorf("caption %q mentions %v", sent["caption"], sent["mentions"])
+	}
+	c.Edit(ctx, "m", "@12025550111 fixed")
+	if sent["body"] != "@91600000000777 fixed" || !slices.Equal(sent["mentions"].([]any), []any{"91600000000777@lid"}) {
+		t.Errorf("edit %q mentions %v", sent["body"], sent["mentions"])
 	}
 
 	sent = nil
