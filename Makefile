@@ -36,7 +36,11 @@ sync-main:
 install-opencode: build
 	./atc service install --only opencode
 
+# macOS ties the permissions it grants (files, network, automation) to a program's signature, and an unsigned build is
+# a new program every time, so it asks again. MAC_SIGN in ~/.config/atc/local.mk names a certificate to sign with
+# (security find-identity -v -p codesigning), and the grants last.
 install-mac: check build
+	$(if $(MAC_SIGN),@{ [ ! -f $(IOS_SECRETS)/asc.env ] || . $(IOS_SECRETS)/asc.env; } && $(IOS_UNLOCK) && codesign --force --timestamp=none -s "$(MAC_SIGN)" -i io.github.zcag.atc atc)
 	./atc service install --only atc
 
 ifeq ($(shell uname),Darwin)
