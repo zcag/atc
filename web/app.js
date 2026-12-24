@@ -5342,19 +5342,20 @@ function BrowserView({ p, say }) {
     known.current = ids;
     fresh && setCur(fresh);
   }, [tabs.map((t) => t.id).join()]);
-  const stage = useRef(), img = useRef(), keys = useRef(), drag = useRef(null);
+  const stage = useRef(), img = useRef(), keys = useRef(), drag = useRef(null), pressed = useRef(null);
   const { frame, info, gone, fail, send } = useTab(p.session, tab?.id, stage);
   const url = info?.url ?? tab?.url ?? "";
   const [typed, setTyped] = useState(null);
   const [driving, setDriving] = useState(false);
   const at = (e) => {
-    const r = img.current.getBoundingClientRect(), meta = frame.meta;
+    const r = pressed.current || img.current.getBoundingClientRect(), meta = frame.meta;
     return { x: ((e.clientX - r.left) * meta.deviceWidth) / r.width, y: ((e.clientY - r.top) * meta.deviceHeight) / r.height };
   };
   const mouse = (type, e, extra = {}) => frame && send("Input.dispatchMouseEvent", { type, ...at(e), modifiers: mods(e), ...extra });
   const down = (e) => {
     if (!frame) return;
     if (e.pointerType === "touch") { drag.current = { x: e.clientX, y: e.clientY, moved: false }; return; }
+    pressed.current = img.current.getBoundingClientRect();
     keys.current?.focus({ preventScroll: true });
     e.currentTarget.setPointerCapture(e.pointerId);
     const button = ["left", "middle", "right"][e.button] || "left";
@@ -5381,6 +5382,7 @@ function BrowserView({ p, say }) {
       return;
     }
     mouse("mouseReleased", e, { button: ["left", "middle", "right"][e.button] || "left", clickCount: e.detail || 1 });
+    if (!e.buttons) pressed.current = null;
   };
   const wheel = (e) => { e.preventDefault(); mouse("mouseWheel", e, { deltaX: e.deltaX, deltaY: e.deltaY }); };
   const key = (e) => {
@@ -5421,7 +5423,7 @@ function BrowserView({ p, say }) {
       <div class="bstage ${driving ? "driving" : ""}" ref=${stage}>
         ${frame
           ? html`<img ref=${img} src=${`data:image/jpeg;base64,${frame.data}`} alt=${info?.title || tab.title} draggable="false"
-              onMouseDown=${(e) => e.preventDefault()} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => (drag.current = null)} onWheel=${wheel} onContextMenu=${(e) => e.preventDefault()} />`
+              onMouseDown=${(e) => e.preventDefault()} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => (drag.current = pressed.current = null)} onWheel=${wheel} onContextMenu=${(e) => e.preventDefault()} />`
           : html`<p class="sub">${gone ? "This tab is closed." : fail || "Connecting to the tab…"}</p>`}
         <textarea ref=${keys} class="bkeys" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false" onKeyDown=${(e) => (e.key === "Escape" && !e.shiftKey ? e.target.blur() : key(e))} onInput=${text} onFocus=${() => setDriving(true)} onBlur=${() => setDriving(false)}></textarea>
       </div>
