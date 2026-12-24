@@ -187,6 +187,9 @@ func (b *Browser) Reap(running []string) {
 	b.reapedAt = now
 	var gone []string
 	for id, o := range b.owner {
+		if _, ok := b.seen[o.Session]; !ok {
+			b.seen[o.Session] = now
+		}
 		if now.Sub(b.seen[o.Session]) > abandoned && now.Sub(o.At) > abandoned {
 			gone = append(gone, id)
 		}

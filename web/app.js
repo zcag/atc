@@ -5274,37 +5274,53 @@ function useTab(sid, tab, stage) {
   const [frame, setFrame] = useState(null);
   const [info, setInfo] = useState(null);
   const [gone, setGone] = useState(false);
+  const [fail, setFail] = useState("");
   const sock = useRef(null);
   const calls = useRef({ n: 0, wait: {} });
   useEffect(() => {
     if (!tab) return;
-    let live = true, ws, retry;
-    setFrame(null); setInfo(null); setGone(false);
+    let live = true, ws, retry, quiet, asked = "", starting = Promise.resolve();
+    const drop = () => { const w = calls.current.wait; calls.current.wait = {}; Object.values(w).forEach((f) => f({ e: "not connected" })); };
+    setFrame(null); setInfo(null); setGone(false); setFail("");
     const open = () => {
+      clearTimeout(quiet);
+      quiet = setTimeout(() => setFail((f) => f || "Chrome has sent no picture for 10 seconds. The page may be stuck."), 10000);
       const proto = location.protocol === "https:" ? "wss:" : "ws:";
       ws = new WebSocket(`${proto}//${location.host}/api/sessions/${sid}/tabs/${tab}/view`);
       sock.current = ws;
-      ws.onopen = start;
+      ws.onopen = () => { asked = ""; start(); };
       ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
-        if (m.t === "frame") setFrame(m);
+        if (m.t === "frame") { clearTimeout(quiet); setFail(""); setFrame(m); }
         else if (m.t === "info") setInfo({ title: m.title, url: m.url });
+        else if (m.t === "fail") setFail(m.e);
         else if (m.t === "gone") { live = false; setGone(true); }
         else if (m.t === "r") { const f = calls.current.wait[m.id]; delete calls.current.wait[m.id]; f && f(m); }
       };
-      ws.onclose = () => { if (live) retry = setTimeout(open, 1000); };
+      ws.onclose = () => {
+        if (!live) return;
+        drop();
+        setFail((f) => f || "No connection to atc. Trying again…");
+        retry = setTimeout(open, 1000);
+      };
     };
-    const start = () => {
-      const box = stage.current?.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+    const begin = async () => {
+      const box = stage.current?.getBoundingClientRect(), dpr = devicePixelRatio || 1, on = ws;
       const cw = Math.round(box?.width || 800), ch = Math.round(box?.height || 600);
-      if (PHONE.matches) send("Emulation.setDeviceMetricsOverride", { width: cw, height: ch, deviceScaleFactor: dpr, mobile: true });
-      send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: Math.min(1600, cw * dpr), maxHeight: Math.min(1600, ch * dpr), everyNthFrame: 1 });
+      const most = (n) => Math.min(1600, Math.round(n * dpr)), size = [cw, ch, dpr].join();
+      if (size === asked) return;
+      asked = size;
+      if (PHONE.matches) await send("Emulation.setDeviceMetricsOverride", { width: cw, height: ch, deviceScaleFactor: dpr, mobile: true });
+      await send("Page.stopScreencast");
+      const r = await send("Page.startScreencast", { format: "jpeg", quality: 70, maxWidth: most(cw), maxHeight: most(ch), everyNthFrame: 1 });
+      if (r.e && live && ws === on && on.readyState === 1) { asked = ""; setFrame(null); setFail(`Chrome refused to show this tab: ${r.e}`); }
     };
+    const start = () => (starting = starting.then(begin));
     let resized;
     const ro = new ResizeObserver(() => { clearTimeout(resized); resized = setTimeout(() => sock.current?.readyState === 1 && start(), 300); });
     stage.current && ro.observe(stage.current);
     open();
-    return () => { live = false; clearTimeout(retry); clearTimeout(resized); ro.disconnect(); ws && ws.close(); sock.current = null; };
+    return () => { live = false; drop(); clearTimeout(retry); clearTimeout(quiet); clearTimeout(resized); ro.disconnect(); ws && ws.close(); sock.current = null; };
   }, [sid, tab]);
   const send = useCallback((m, p) => new Promise((done) => {
     const ws = sock.current;
@@ -5313,7 +5329,7 @@ function useTab(sid, tab, stage) {
     calls.current.wait[id] = done;
     ws.send(JSON.stringify({ id, m, p }));
   }), []);
-  return { frame, info, gone, send };
+  return { frame, info, gone, fail, send };
 }
 
 function BrowserView({ p, say }) {
@@ -5327,7 +5343,7 @@ function BrowserView({ p, say }) {
     fresh && setCur(fresh);
   }, [tabs.map((t) => t.id).join()]);
   const stage = useRef(), img = useRef(), keys = useRef(), drag = useRef(null);
-  const { frame, info, gone, send } = useTab(p.session, tab?.id, stage);
+  const { frame, info, gone, fail, send } = useTab(p.session, tab?.id, stage);
   const url = info?.url ?? tab?.url ?? "";
   const [typed, setTyped] = useState(null);
   const [driving, setDriving] = useState(false);
@@ -5406,7 +5422,7 @@ function BrowserView({ p, say }) {
         ${frame
           ? html`<img ref=${img} src=${`data:image/jpeg;base64,${frame.data}`} alt=${info?.title || tab.title} draggable="false"
               onMouseDown=${(e) => e.preventDefault()} onPointerDown=${down} onPointerMove=${move} onPointerUp=${up} onPointerCancel=${() => (drag.current = null)} onWheel=${wheel} onContextMenu=${(e) => e.preventDefault()} />`
-          : html`<p class="sub">${gone ? "This tab is closed." : "Connecting to the tab…"}</p>`}
+          : html`<p class="sub">${gone ? "This tab is closed." : fail || "Connecting to the tab…"}</p>`}
         <textarea ref=${keys} class="bkeys" aria-label="Type into the page" autocapitalize="off" autocomplete="off" spellcheck="false" onKeyDown=${(e) => (e.key === "Escape" && !e.shiftKey ? e.target.blur() : key(e))} onInput=${text} onFocus=${() => setDriving(true)} onBlur=${() => setDriving(false)}></textarea>
       </div>
     </div>`;

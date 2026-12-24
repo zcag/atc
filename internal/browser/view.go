@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"log"
 	"net/http"
 	"sync"
+	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
@@ -88,29 +90,33 @@ type viewOut struct {
 // View streams one of the session's tabs to the user and takes their input back:
 // frames from Page.startScreencast out, a short list of Input and Page calls in.
 func (b *Browser) View(w http.ResponseWriter, r *http.Request, sid, tab string) {
-	if b.Owner(tab) != sid {
-		http.Error(w, "no such tab in this session", http.StatusNotFound)
-		return
-	}
-	ws, err := b.wsURL(r.Context())
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	up, _, err := websocket.Dial(r.Context(), ws, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer up.CloseNow()
 	down, err := websocket.Accept(w, r, nil)
 	if err != nil {
 		return
 	}
 	defer down.CloseNow()
-	up.SetReadLimit(-1)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+	if b.Owner(tab) != sid {
+		wsjson.Write(ctx, down, viewOut{T: "gone", Error: "no such tab in this session"})
+		down.Close(websocket.StatusNormalClosure, "")
+		return
+	}
+	dial, done := context.WithTimeout(ctx, 10*time.Second)
+	defer done()
+	ws, err := b.wsURL(dial)
+	var up *websocket.Conn
+	if err == nil {
+		up, _, err = websocket.Dial(dial, ws, nil)
+	}
+	if err != nil {
+		log.Printf("browser %s: view %s: %v", short(sid), short(tab), err)
+		wsjson.Write(ctx, down, viewOut{T: "fail", Error: "Can't reach Chrome: " + err.Error()})
+		down.Close(websocket.StatusNormalClosure, "")
+		return
+	}
+	defer up.CloseNow()
+	up.SetReadLimit(-1)
 
 	var wmu sync.Mutex
 	tell := func(o viewOut) error {
@@ -170,6 +176,7 @@ func (b *Browser) View(w http.ResponseWriter, r *http.Request, sid, tab string) 
 	res, err := c.call(ctx, "", "Target.attachToTarget", map[string]any{"targetId": tab, "flatten": true})
 	if err != nil {
 		tell(viewOut{T: "gone", Error: err.Error()})
+		down.Close(websocket.StatusNormalClosure, "")
 		return
 	}
 	var att struct{ SessionID string }
@@ -197,6 +204,9 @@ func (b *Browser) View(w http.ResponseWriter, r *http.Request, sid, tab string) 
 			o := viewOut{T: "r", ID: in.ID, Result: r}
 			if err != nil {
 				o.Error = err.Error()
+				if in.Method == "Page.startScreencast" && ctx.Err() == nil {
+					log.Printf("browser %s: view %s: %s %s: %v", short(sid), short(tab), in.Method, in.Params, err)
+				}
 			}
 			tell(o)
 		}()
