@@ -296,6 +296,7 @@ html.pal-bar .tx .toc { top: calc(104px + var(--pal-bar-h, 0px)); }
 .ugrid .usess { grid-column: span 8; }
 .ubreak { grid-column: span 4; min-width: 0; display: flex; flex-direction: column; gap: var(--s5); }
 .ubreak section + section { margin-top: 0; }
+.usess td.t { width: 100%; max-width: 0; }
 .umore { margin-top: var(--s3); }
 .upicks { display: flex; flex-direction: column; align-items: flex-start; }
 .upick { position: relative; width: 100%; display: flex; align-items: baseline; justify-content: space-between; gap: var(--s3); padding: 7px var(--s1) 10px; border: 0; border-radius: 0; background: none; color: var(--ink); text-align: left; font-size: var(--fs-ui); }
@@ -436,7 +437,7 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
 @media (max-width: 1199px) {
   .lim { grid-template-columns: 170px minmax(0, 1fr) 64px; }
   .lim .say { grid-column: 2 / 4; margin-top: 2px; }
-  .ubody .sec.l5, .ubody .sec.l7, .ubody .sec.l4, .ubody .sec.l8 { grid-column: span 12; }
+  .ubody .sec.l5, .ubody .sec.l7, .ubody .sec.l4, .ubody .sec.l8, .ugrid .usess, .ubreak { grid-column: span 12; }
 }
 @media (max-width: 739px) {
   .scrpane .btn, .nsdlg .btn, .nsatt .kb, .pal .btn, .scrpane .seg button, .nsseg button, .nsin, .nseng select, .filt { height: var(--hit); }
@@ -520,7 +521,7 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
   .ubody th { height: 44px; }
   .ubody tr.pick td { height: 44px; padding-top: 0; padding-bottom: 0; }
   .uses { flex-wrap: wrap; }
-  .uses a { min-height: var(--hit); display: inline-flex; align-items: center; }
+  .uses a { flex: 1 1 0; min-width: 0; line-height: var(--hit); }
   .uses .bay2 { display: block; flex-basis: 100%; margin-top: -10px; padding-left: 26px; font-size: var(--fs-small); color: var(--faint); }
   .uses .scn + .bay2 { margin-top: 0; padding-left: 0; }
   .ubody .tools { width: 100%; }
@@ -566,7 +567,7 @@ button.upick:hover, .upick[aria-pressed="true"] { background: var(--strip-hi); }
   .agbody .kv { grid-template-columns: 110px minmax(0, 1fr); }
 }
 @media (min-width: 740px) { .bk-it .meta2 { display: none; } }
-.ubody td.c-sh, .ubody th.c-sh { width: 28%; }
+.ubody td.c-sh, .ubody th.c-sh { width: 82px; }
 
 /* resources */
 .load { font-family: var(--mono); font-size: var(--fs-micro); color: var(--dim); white-space: nowrap; }

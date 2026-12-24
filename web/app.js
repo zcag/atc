@@ -4817,7 +4817,7 @@ function UsagePage({ limits: mine, live, down, onOpen }) {
                       <a href=${`#/s/${r.sessionId}`} onClick=${(e) => { e.preventDefault(); onOpen(r); }}>${r.title || r.sessionId.slice(0, 8)}</a><span class="bay2">${r.bay}${r.model ? `, ${modelName(r.model)}` : ""}</span></span></td>
                     <td class="c-bay">${r.bay}</td><td class="m c-m">${r.model ? modelName(r.model) : ""}</td><td class="n c-st">${r.msgs.toLocaleString("en-US")}</td>
                     <td class="n">${dollars(r.cost)}<small class="wk">${wk(r.cost)}</small></td>
-                    <td class="c-sh"><span class="wb" style=${`width:${Math.round((r.cost / maxRow) * 70)}%`}></span></td>
+                    <td class="c-sh"><span class="wb" style=${`width:${Math.round((r.cost / maxRow) * 70)}px`}></span></td>
                     <td class="n m">${isDown(r.host) ? html`<span class="stale" title=${`${r.host} is unreachable; this is what it used until then`}>${age(r.last)}</span>` : age(r.last)}</td></tr>`; })}
                     ${!shown.length && html`<tr><td colspan="7" class="none">No session matches${ql ? ` “${v.q}”` : ""}. <button class="clr" onClick=${() => { setSel({}); set({ q: "" }); }}>Clear the filter</button></td></tr>`}</tbody>
                   <tfoot><tr><td>${plural(matched.length, "session")}</td><td class="c-bay"></td><td class="c-m"></td><td class="n c-st">${sumShown("msgs").toLocaleString("en-US")}</td><td class="n">${dollars(sumShown("cost"))}<small class="wk">${wk(sumShown("cost"))}</small></td><td class="c-sh"></td><td></td></tr></tfoot></table>
