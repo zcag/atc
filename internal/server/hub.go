@@ -393,6 +393,7 @@ func (s *Server) markLink(ctx context.Context, list []sessions.Session, l *hubLi
 	if err != nil || st.Session == "" {
 		return list
 	}
+	list = oneRow(list, st.Session)
 	i := slices.IndexFunc(list, func(x sessions.Session) bool { return x.SessionID == st.Session })
 	if i < 0 {
 		x, ok := s.M.Session(st.Session)
@@ -418,6 +419,21 @@ func (s *Server) markLink(ctx context.Context, list []sessions.Session, l *hubLi
 		x.Activity = cmp.Or(x.Activity, "calling you")
 	}
 	return list
+}
+
+// oneRow drops the stopped rows of a conversation the hub took over: Claude keeps listing the
+// background job it ran as before, beside the hub's own process.
+func oneRow(list []sessions.Session, sid string) []sessions.Session {
+	running := slices.ContainsFunc(list, func(x sessions.Session) bool { return x.SessionID == sid && x.State != sessions.Stopped })
+	kept := false
+	return slices.DeleteFunc(list, func(x sessions.Session) bool {
+		if x.SessionID != sid {
+			return false
+		}
+		drop := kept || running && x.State == sessions.Stopped
+		kept = kept || !drop
+		return drop
+	})
 }
 
 // hubQuiet is a hub turn that was answered on WhatsApp or the phone: that channel already told

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -362,5 +363,20 @@ func TestWhatsAppTurnTheHubLostEnds(t *testing.T) {
 	defer s.wa.mu.Unlock()
 	if s.wa.dm.turn != nil {
 		t.Fatal("turn still open")
+	}
+}
+
+func TestOneRowForAConversationTheHubTookOver(t *testing.T) {
+	job := sessions.Session{SessionID: "a", ID: "a1", State: sessions.Stopped}
+	proc := sessions.Session{SessionID: "a", PID: 7, State: sessions.YourTurn}
+	other := sessions.Session{SessionID: "b", State: sessions.Stopped}
+	for _, list := range [][]sessions.Session{{job, proc, other}, {proc, other, job}} {
+		got := oneRow(list, "a")
+		if len(got) != 2 || !slices.ContainsFunc(got, func(x sessions.Session) bool { return x.PID == 7 }) {
+			t.Errorf("rows = %+v", got)
+		}
+	}
+	if got := oneRow([]sessions.Session{job, other}, "a"); len(got) != 2 {
+		t.Errorf("a lone stopped row was dropped: %+v", got)
 	}
 }

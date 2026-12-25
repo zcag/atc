@@ -910,7 +910,7 @@ const rememberBay = (bay, m) => {
 const AGENT_BAY = "agents";
 const PRIVATE_BAY = "private";
 const projectOf = (s) => (s.private ? PRIVATE_BAY : project(s.cwd).name);
-const bayOf = (s) => (!s ? null : homeless(s) || s.kind === "hub" ? AGENT_BAY : projectOf(s));
+const bayOf = (s) => (!s ? null : homeless(s) ? AGENT_BAY : projectOf(s));
 const waiting = (s) => (s.state === "needs-you" || s.state === "your-turn") && !away(s);
 
 function baysOf(live, keep) {
