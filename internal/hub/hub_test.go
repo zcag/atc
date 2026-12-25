@@ -34,6 +34,9 @@ func TestMain(m *testing.M) {
 // runs until the test releases it (rig.release) and holds once more after its result, so a test
 // acts while a tool runs however slow the machine is.
 func fakeClaude() {
+	if f := os.Getenv("HUB_FAKE_REFUSE"); f != "" && os.Remove(f) == nil {
+		os.Exit(1)
+	}
 	sid := ""
 	for i, a := range os.Args {
 		if (a == "--session-id" || a == "--resume") && i+1 < len(os.Args) {
@@ -912,5 +915,25 @@ func TestKeepWarmReachesNoOne(t *testing.T) {
 	atc.send("message", "after")
 	if got := said(atc.until("done")); got != "echo: after" {
 		t.Fatalf("after a ping %q", got)
+	}
+}
+
+func TestMessageSurvivesARefusedStart(t *testing.T) {
+	refuse := filepath.Join(t.TempDir(), "refuse")
+	os.WriteFile(refuse, nil, 0o644)
+	t.Setenv("HUB_FAKE_REFUSE", refuse)
+	exe, _ := os.Executable()
+	t.Setenv("HUB_FAKE_CLAUDE", "1")
+	h := New(Config{Bin: exe, Dir: t.TempDir(), State: t.TempDir()})
+	srv := httptest.NewServer(h.Handler())
+	t.Cleanup(func() { srv.Close(); h.Stop() })
+	wa := (&rig{t, h, srv}).dial("whatsapp")
+	wa.send("message", "hi")
+	es := wa.until("done")
+	if said(es) != "echo: hi" || types(es, "error") != 0 {
+		t.Fatalf("events %v", es)
+	}
+	if _, err := os.Stat(refuse); err == nil {
+		t.Fatal("the first claude did not refuse")
 	}
 }

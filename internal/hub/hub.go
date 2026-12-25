@@ -137,6 +137,9 @@ type sub struct {
 	ch      chan Event
 }
 
+// resends is how many times in a row a message goes to a new claude after one that never came up.
+const resends = 3
+
 var ErrRestarting = errors.New("claude is restarting, try again")
 
 type Hub struct {
@@ -153,6 +156,8 @@ type Hub struct {
 	cutEarly bool
 	unsaid   bool
 	fresh    bool
+	// ready is whether the running claude has come up: one that exits before that has read nothing.
+	ready    bool
 	last     string
 	home     string
 	context  int
@@ -271,12 +276,17 @@ func (h *Hub) start() error {
 	if err := cmd.Start(); err != nil {
 		return err
 	}
-	h.cmd, h.in, h.alive, h.fresh = cmd, in, true, true
+	h.cmd, h.in, h.alive, h.fresh, h.ready = cmd, in, true, true, false
 	log.Printf("hub: claude %d on %s", cmd.Process.Pid, h.sid)
 	go h.read(cmd, out)
+	unread := h.pending
+	h.pending = nil
 	if h.seed != "" {
 		h.say(reset, h.seed)
 		h.seed = ""
+	}
+	for _, m := range unread {
+		h.send(m)
 	}
 	h.release()
 	return nil
@@ -354,8 +364,7 @@ func (h *Hub) say(ch, text string) (string, error) {
 		return "", ErrRestarting
 	}
 	if ch == warm {
-		h.pending = append(h.pending, msg{ch, text})
-		return "sent", h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
+		return "sent", h.send(msg{ch, text})
 	}
 	if h.holds(ch) {
 		h.held = append(h.held, msg{ch, text})
@@ -394,8 +403,12 @@ func (h *Hub) say(ch, text string) (string, error) {
 			os.WriteFile(h.homePath(), []byte(ch+"\n"), 0o644)
 		}
 	}
-	h.pending = append(h.pending, msg{ch, text})
-	return "sent", h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}})
+	return "sent", h.send(msg{ch, text})
+}
+
+func (h *Hub) send(m msg) error {
+	h.pending = append(h.pending, m)
+	return h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": m.text}})
 }
 
 // aside is a channel whose messages are not the user talking: the reply reaches no one.
@@ -504,7 +517,7 @@ func (h *Hub) Interrupt(ch string, force bool) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	t := h.turn
-	if t == nil && len(h.pending) > 0 && h.pending[0].channel == ch {
+	if h.alive && t == nil && len(h.pending) > 0 && h.pending[0].channel == ch {
 		h.cut()
 		h.cutEarly = true
 		log.Printf("hub: cut %s before claude replayed it", ch)
@@ -591,10 +604,17 @@ func (h *Hub) read(cmd *exec.Cmd, out io.Reader) {
 			h.emit(Event{Type: "error", Channel: c, Error: "claude exited mid-turn, the reply is lost"})
 		}
 	}
-	for _, m := range h.pending {
-		h.emit(Event{Type: "error", Channel: m.channel, Error: "claude exited before reading your message"})
+	if !h.ready && h.fails < resends {
+		if len(h.pending) > 0 {
+			log.Printf("hub: %d unread message(s) go to the next claude", len(h.pending))
+		}
+	} else {
+		for _, m := range h.pending {
+			h.emit(Event{Type: "error", Channel: m.channel, Error: "claude exited before reading your message"})
+		}
+		h.pending = nil
 	}
-	h.pending, h.turn = nil, nil
+	h.turn = nil
 	h.emit(Event{Type: "notice", Text: "claude restarted"})
 	quick := h.fails
 	if h.handover == nil && h.seed == "" {
@@ -612,7 +632,7 @@ func (h *Hub) read(cmd *exec.Cmd, out io.Reader) {
 func (h *Hub) event(l line) {
 	switch {
 	case l.Type == "system" && l.Subtype == "init":
-		h.fails = 0
+		h.fails, h.ready = 0, true
 		if l.SessionID != "" && l.SessionID != h.sid {
 			log.Printf("hub: session %s is now %s", h.sid, l.SessionID)
 			h.saveSID(l.SessionID)

@@ -87,7 +87,7 @@ func (s *Server) moveSession(ctx context.Context, sid, name string) (string, err
 	}
 	open := cur != nil && cur.State != sessions.Stopped && cur.State != sessions.Past
 	if cur != nil && cur.ID != "" && cur.PID > 0 {
-		if err := s.M.CLI.Stop(ctx, cur.ID); err != nil {
+		if err := s.M.CLI.StopAndWait(ctx, cur.ID, cur.PID); err != nil {
 			return "", err
 		}
 	}

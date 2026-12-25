@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"encoding/binary"
-	"errors"
 	"fmt"
 	"hash/fnv"
 	"log"
@@ -13,7 +12,6 @@ import (
 	"slices"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 )
 
@@ -86,7 +84,7 @@ func inputs(p Profile) uint64 {
 func alive(as []Agent) bool {
 	for _, a := range as {
 		if a.PID > 0 {
-			if err := syscall.Kill(a.PID, 0); err != nil && !errors.Is(err, syscall.EPERM) {
+			if !running(a.PID) {
 				return false
 			}
 		}

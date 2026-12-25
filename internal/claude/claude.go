@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -186,6 +187,36 @@ func started(p Profile, out string) (string, error) {
 func (c CLI) Stop(ctx context.Context, id string) error {
 	_, err := c.run(ctx, ProfileOf(id), "", "stop", id)
 	return err
+}
+
+// StopAndWait is Stop for a session about to run elsewhere: `claude stop` answers a second or two before the
+// session's process is gone, and until then Claude refuses to resume it.
+func (c CLI) StopAndWait(ctx context.Context, id string, pid int) error {
+	if err := c.Stop(ctx, id); err != nil {
+		return err
+	}
+	return waitGone(ctx, pid, 10*time.Second)
+}
+
+func waitGone(ctx context.Context, pid int, limit time.Duration) error {
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
+	for running(pid) {
+		select {
+		case <-ctx.Done():
+			return fmt.Errorf("process %d is still running after its session was stopped: %w", pid, ctx.Err())
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	return nil
+}
+
+func running(pid int) bool {
+	if pid <= 0 {
+		return false
+	}
+	err := syscall.Kill(pid, 0)
+	return err == nil || errors.Is(err, syscall.EPERM)
 }
 
 func (c CLI) Remove(ctx context.Context, id string) error {

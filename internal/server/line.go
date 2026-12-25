@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/zcag/atc/internal/client"
+	"github.com/zcag/atc/internal/ends"
 	"github.com/zcag/atc/internal/hub"
 	"github.com/zcag/atc/internal/sessions"
 	"github.com/zcag/atc/internal/settings"
@@ -159,10 +160,11 @@ func (s *Server) agentLine(w http.ResponseWriter, r *http.Request) {
 		}
 		if cur.Attachable {
 			log.Printf("agent %s: stopping %s, it goes on the line", a.Name, cur.ID)
-			if err := s.stopFor(r.Context(), cur.ID, "the agent went on a call"); err != nil {
+			if err := s.M.CLI.StopAndWait(r.Context(), cur.ID, cur.PID); err != nil {
 				fail(w, err)
 				return
 			}
+			s.Ends.Stopped(ends.Stop{ID: cur.ID, By: ends.Atc, Why: "the agent went on a call"})
 		}
 	}
 	if cur != nil && s.hasTranscript(cur.SessionID) {

@@ -32,8 +32,7 @@ func (h *Hub) Notice() (bool, error) {
 	if news == "" {
 		return false, nil
 	}
-	h.pending = append(h.pending, msg{Phone, news})
-	return true, h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": news}})
+	return true, h.send(msg{Phone, news})
 }
 
 func (c *Client) Notice(ctx context.Context) (bool, error) {
