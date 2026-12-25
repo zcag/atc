@@ -7643,7 +7643,7 @@ function SentWA({ st }) {
   const [all, setAll] = useState(false), long = (w.text || "").length > 700 || (w.text || "").split("\n").length > 10;
   return html`<div class="sent wasent ${failed ? "bad" : ""}">
     <div class="snh"><span class="sni">${ICON.chat}</span><span class="sto">${to} on WhatsApp</span><span class="vat">${hhmm(st.time)}</span></div>
-    ${w.text && html`<div class="prose ptxt ${long && !all ? "clamp" : ""}" dangerouslySetInnerHTML=${{ __html: Marked.parse(w.text, { breaks: true }) }}></div>`}
+    ${w.text && html`<div class="prose ptxt ${long && !all ? "clamp" : ""}" dangerouslySetInnerHTML=${{ __html: Marked.parse(w.text) }}></div>`}
     ${long && html`<button class="kb more" onClick=${() => setAll(!all)}>${all ? "Show less" : "Show all"}</button>`}
     ${w.voice && html`<p class="wamedia">${ICON.mic}<span>voice note: «${w.voice}»</span></p>`}
     ${(w.files || []).map((f) => html`<p class="wamedia">${ICON.page}<span class="arg farg" data-file=${f} data-exact tabindex="0" role="link" title="Open this file">${f.split("/").pop()}</span></p>`)}
@@ -7677,7 +7677,7 @@ const pasteParts = (text, pastes) => {
 };
 function Lead({ text, images, files, at, when, via, channel, pastes, mark }) {
   const [all, setAll] = useState(false);
-  const parts = useMemo(() => pasteParts(text, pastes).map((x) => (typeof x === "string" ? { html: Marked.parse(x.trim(), { breaks: true }) } : x)), [text, pastes]);
+  const parts = useMemo(() => pasteParts(text, pastes).map((x) => (typeof x === "string" ? { html: Marked.parse(x.trim()) } : x)), [text, pastes]);
   const said = parts.map((x) => (x.html ? x.html : "")).join("");
   const long = said.length > 900 || said.split("<p>").length > 9;
   const spoken = !via && channel === "phone";
@@ -7728,7 +7728,7 @@ function SentLetter({ st }) {
   return html`<div class="sent ${failed ? "bad" : ""}">
     <div class="snh"><span class="sni">${ICON.sent}</span><span class="sto">${head} ${x ? html`<a href=${`#/s/${keyOf(x)}`}>${to}</a>` : html`<b>${to}</b>`}</span>${where && html`<span class="snx">${where}</span>`}<span class="vat">${hhmm(st.time)}</span></div>
     ${(chips.length > 0 || tail) && html`<div class="sntags">${chips.map(([t, c]) => html`<span class="vchip ${t}">${c}</span>`)}${tail}</div>`}
-    ${text && html`<div class="prose ptxt ${long && !all ? "clamp" : ""}" lang=${langOf(text)} dangerouslySetInnerHTML=${{ __html: Marked.parse(text, { breaks: true }) }}></div>`}
+    ${text && html`<div class="prose ptxt ${long && !all ? "clamp" : ""}" lang=${langOf(text)} dangerouslySetInnerHTML=${{ __html: Marked.parse(text) }}></div>`}
     ${long && html`<button class="kb more" onClick=${() => setAll(!all)}>${all ? "Show less" : "Show all"}</button>`}
     ${failed && html`<p class="snerr">Not sent: ${oneLine(st.out?.text)}</p>`}
   </div>`;
@@ -8390,12 +8390,12 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
           <span class="g">${r.t.reply ? firstSentence(r.t.reply) : waReplyGist(r.t) || "No reply."} ${work && html`<b>${work}</b>`}</span></button>`;
       }
       case "wake": return html`<div class="wake" id=${`tx${r.i}`} data-stop><details><summary>${ICON.clock}<b>Scheduled wake-up</b><span>every ${r.t.mark.every}</span><time>${clock(r.at, true)}</time></summary>
-          <div class="prose ptxt" dangerouslySetInnerHTML=${{ __html: Marked.parse(cleanPrompt(r.b?.prompt ?? r.t.prompt), { breaks: true }) }}></div></details></div>`;
+          <div class="prose ptxt" dangerouslySetInnerHTML=${{ __html: Marked.parse(cleanPrompt(r.b?.prompt ?? r.t.prompt)) }}></div></details></div>`;
       case "restart": {
         const prev = r.t.mark.prev, whole = prev.length > 8;
         return html`<div id=${`tx${r.i}`} data-stop><div class="chan restart"><span><b>Started over</b><time>${clock(r.at, true)}</time></span></div>
           <details class="handover"><summary>The handover note${whole ? html`, from <a href=${`#/s/${prev}`} onClick=${(e) => e.stopPropagation()}>the conversation before</a>` : ""}</summary>
-          <div class="prose ptxt" dangerouslySetInnerHTML=${{ __html: Marked.parse(cleanPrompt(r.b?.prompt ?? r.t.prompt), { breaks: true }) }}></div></details></div>`;
+          <div class="prose ptxt" dangerouslySetInnerHTML=${{ __html: Marked.parse(cleanPrompt(r.b?.prompt ?? r.t.prompt)) }}></div></details></div>`;
       }
       case "warm": return html`<${KeptWarm} pings=${r.pings} warmed=${r.warmed} profile=${s.profile || ""} />`;
       case "anchor": return html`<div id=${`tx${r.i}`}></div>`;
@@ -8626,7 +8626,7 @@ mdRender.link = (href, title, text) => {
 mdRender.image = (href, title, text) => fileLink(href, esc(text || href)) || (safeURL(href) ? `<a href="${esc(href)}" data-out>${esc(text || href)}</a>` : esc(text || ""));
 const CALLOUTS = { note: "note", tip: "note", info: "note", important: "warn", warning: "warn", caution: "warn" };
 mdRender.blockquote = (quote) => {
-  const m = /^<p>(?:\[!(\w+)\]\s*|<strong>(\w+):?<\/strong>:?\s*)/i.exec(quote);
+  const m = /^<p>(?:\[!(\w+)\]\s*|<strong>(\w+):?<\/strong>:?\s*)(?:<br>\s*)?/i.exec(quote);
   const kind = m && CALLOUTS[(m[1] || m[2]).toLowerCase()];
   if (!kind) return `<blockquote>\n${quote}</blockquote>\n`;
   const name = (m[1] || m[2]).replace(/^./, (c) => c.toUpperCase()).replace(/(?<=^.)\w+/, (w) => w.toLowerCase());
@@ -8634,7 +8634,7 @@ mdRender.blockquote = (quote) => {
 };
 mdRender.html = (h) => esc(h);
 Marked.use({
-  renderer: mdRender, gfm: true, breaks: false, extensions: [issueRefs],
+  renderer: mdRender, gfm: true, breaks: true, extensions: [issueRefs],
   tokenizer: {
     del(src) {
       const m = /^~~(?=\S)([\s\S]*?\S)~~(?!~)/.exec(src);
