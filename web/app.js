@@ -3163,6 +3163,11 @@ function Menu({ busy, items, label = ICON.more, cls = "icon", aria = "More actio
     if (!el || bottom) return;
     const r = el.getBoundingClientRect(), shift = r.left < 8 ? 8 - r.left : r.right > innerWidth - 8 ? innerWidth - 8 - r.right : 0;
     if (shift) el.style.transform = `translateX(${shift}px)`;
+    const btn = el.parentElement.getBoundingClientRect(), above = btn.top - 14, below = (window.visualViewport?.height ?? innerHeight) - btn.bottom - 14;
+    const rise = r.height > (up ? above : below) ? above > below : !!up;
+    el.style.top = rise ? "auto" : "calc(100% + 6px)";
+    el.style.bottom = rise ? "calc(100% + 6px)" : "auto";
+    el.style.maxHeight = `${Math.max(120, rise ? above : below)}px`;
   }, [open]);
   return html`
     <div class="mwrap">
