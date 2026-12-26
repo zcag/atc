@@ -262,6 +262,10 @@ class CallActivity : Activity() {
     private lateinit var transcript: Transcript
     private lateinit var floor: View
     private lateinit var whoView: TextView
+    private lateinit var front: LinearLayout
+    private lateinit var scrims: List<View>
+    private var hinge: Hinge? = null
+    private var apart = false
     private var personName: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -271,11 +275,14 @@ class CallActivity : Activity() {
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
         window.setDecorFitsSystemWindows(false)
-        setContentView(layout())
+        setContentView(layout().apply {
+            addOnLayoutChangeListener { v, l, t, r, b, ol, ot, or, ob -> if (r - l != or - ol || b - t != ob - ot) v.post { arrange() } }
+        })
         if (Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT) { back() }
         proximity = getSystemService(PowerManager::class.java)
             .takeIf { it.isWakeLockLevelSupported(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK) }
             ?.newWakeLock(PowerManager.PROXIMITY_SCREEN_OFF_WAKE_LOCK, "atc:call")
+        Hinge.watch(this, scope) { hinge = it; arrange() }
         handle(intent)
         scope.launch {
             Calls.state.collect { show(it) }
@@ -285,10 +292,32 @@ class CallActivity : Activity() {
         }
     }
 
+    /** The face on one page and the call on the other: beside each other on an open foldable held wide, above and below the hinge when it stands half folded. */
+    private fun arrange() {
+        val m = resources.configuration
+        val stand = hinge?.takeIf { it.half && !it.vertical }
+        val beside = stand == null && m.smallestScreenWidthDp >= 540 && m.screenWidthDp > m.screenHeightDp
+        val all = FrameLayout.LayoutParams.MATCH_PARENT
+        val page = front.parent as View
+        val (w, h) = page.width to page.height
+        if (w == 0) return
+        fun half(first: Boolean) = when {
+            stand != null -> FrameLayout.LayoutParams(all, if (first) stand.bounds.top else h - stand.bounds.bottom, if (first) Gravity.TOP else Gravity.BOTTOM)
+            beside -> FrameLayout.LayoutParams(w / 2, all, if (first) Gravity.START else Gravity.END)
+            else -> FrameLayout.LayoutParams(all, all)
+        }
+        persona.view.layoutParams = half(true)
+        front.layoutParams = half(false)
+        apart = stand != null || beside
+        scrims.forEach { it.visibility = if (apart) View.GONE else View.VISIBLE }
+        floor.visibility = if (apart) View.GONE else View.VISIBLE
+        show(Calls.face.value)
+    }
+
     private fun show(f: Calls.Face) {
         persona.face(f)
         transcript.show(f)
-        val talked = transcript.visibility == View.VISIBLE
+        val talked = transcript.visibility == View.VISIBLE && !apart
         persona.view.animate().translationY(if (talked) resources.displayMetrics.heightPixels * -FACE_LIFT else 0f).setDuration(500)
         floor.animate().alpha(if (talked) 1f else 0f).setDuration(500)
         showWho(Calls.state.value, f)
@@ -553,7 +582,7 @@ class CallActivity : Activity() {
         }
         statusView.setOnClickListener { if (Calls.state.value.held) Calls.send(Calls.Cmd.Resume) }
         transcript = Transcript(this, (resources.displayMetrics.heightPixels * .35f).toInt()) { persona.view.performClick() }
-        val front = LinearLayout(this).apply {
+        front = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(0, dp(36), 0, dp(56))
@@ -579,8 +608,9 @@ class CallActivity : Activity() {
         return FrameLayout(this).apply {
             setBackgroundColor(Orb.BACKDROP)
             addView(persona.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            addView(scrim(GradientDrawable.Orientation.TOP_BOTTOM), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(150), Gravity.TOP))
-            addView(scrim(GradientDrawable.Orientation.BOTTOM_TOP), FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(340), Gravity.BOTTOM))
+            scrims = listOf(scrim(GradientDrawable.Orientation.TOP_BOTTOM), scrim(GradientDrawable.Orientation.BOTTOM_TOP))
+            addView(scrims[0], FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(150), Gravity.TOP))
+            addView(scrims[1], FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(340), Gravity.BOTTOM))
             addView(floor, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * FACE_LIFT * 2.4f).toInt(), Gravity.BOTTOM))
             addView(front, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }

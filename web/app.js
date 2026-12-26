@@ -23,6 +23,7 @@ import { DevicesSection } from "./devices.js";
 import { clipPath, clipWords, langOf } from "./text.js";
 import { Empty, Err } from "./copy.js";
 import { KEY_GROUPS, key as keyFor, tip, aria as ariaKeys, matches as keyMatches } from "./keys.js";
+import { FOLD } from "./fold.js";
 import { age, stamp, duration, clock as hhmm, at as whenAt, day as dayLabel, date as dateLabel, weekday } from "./when.js";
 
 const BAYS = [
@@ -386,6 +387,7 @@ function App() {
   const only = useBay();
   const wide = useWide();
   const phone = usePhone();
+  const book = useFold() === "wide";
   const [peek, setPeek] = useState(null);
   useEffect(() => { if (!peek) PEEK_HOVER.on = false; }, [peek]);
   useNow(30000);
@@ -756,6 +758,8 @@ function App() {
     go(x.sessionId);
   };
 
+  const home = html`<${PhoneHome} live=${live} hid=${hid} hist=${hist} more=${canMore && moreHist} only=${only} bays=${bays} sel=${sel} shell=${shellAt} cursor=${cursor} limits=${limits} say=${say} />`;
+
   return html`
     <div class="app ${assistView ? "assisting" : ""} ${phone && screen === "session" ? "insession" : ""}">
     <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} peek=${peek} onPeek=${setPeek} />
@@ -769,16 +773,18 @@ function App() {
       : scr === "resources" ? html`<${ResourcesPage} hosts=${(me.hosts || [me.host]).filter((h) => h)} home=${me.host} live=${all} />`
       : scr === "backlog" ? html`<${BacklogPage} live=${all} say=${say} onAdd=${setCreating} only=${only} />`
       : html`<${AgentsPage} name=${agentName} agents=${agents} live=${all} past=${past} remember=${rememberPast} say=${say} reload=${loadAgents} panes=${panes} togglePane=${togglePane} />`}</main>`
-    : !route && !shellAt && phone ? html`<${PhoneHome} live=${live} hid=${hid} hist=${hist} more=${canMore && moreHist} only=${only} bays=${bays} cursor=${cursor} limits=${limits} say=${say} />`
+    : !route && !shellAt && phone ? home
+    : book && !route && !shellAt ? html`<div class="shell open book">${home}<${Glance} hub=${hub} live=${live} agents=${agents} runs=${every} only=${only} say=${say} /></div>`
     : !route && !shellAt ? html`<div class="shell boardv"><${BoardView} live=${live} hist=${hist} more=${canMore && moreHist} only=${only} sel=${sel} cursor=${cursor} say=${say} index=${panes.index && wide} /></div>` : html`
-    <div class="shell open ${!panes.rail ? "norail" : ""}">
-      <aside class="side">
+    <div class="shell open ${book ? "book" : !panes.rail ? "norail" : ""}">
+      ${book ? home : html`<aside class="side">
         <div class="ph"><b>${only || "Every bay"}</b>${railPath ? html`<span class="w" title=${tilde(baseDir(railPath.cwd))}>${clipPath(tilde(baseDir(railPath.cwd)))}</span>` : html`<span class="w">${plural(inBay, "session")}</span>`}
           <span class="r"><button class="btn quiet" onClick=${() => setCreating(true)} aria-keyshortcuts=${ariaKeys("new")} title=${tip("new")}>${ICON.plus}New</button><${BayMore} only=${only} live=${live} say=${say} /><${PaneToggle} id="rail" on run=${() => togglePane("rail")} icon="rail" label="Hide the bay's sessions" /></span></div>
         <${RailList} live=${live} hist=${hist} more=${canMore && moreHist} only=${only} sel=${sel} cursor=${cursor} shell=${shellAt} say=${say} />
         <${SideGrip} />
-      </aside>
+      </aside>`}
       <main class="main">
+        <${SessionStrip} live=${live} only=${only} sel=${sel} />
         ${shellAt ? html`<${ShellView} key=${shellAt.id} at=${shellAt} say=${say} />`
         : sel
           ? html`<${Session} key=${sel.sessionId} s=${sel} say=${say} live=${all} panes=${panes} togglePane=${togglePane} />`
@@ -1174,6 +1180,9 @@ function UsageChip({ limits }) {
     ${hotSess && html`<span class="v">5h ${Math.round(hotSess.percent)}%</span>`}</button>`;
 }
 
+const tellHub = (hub, text, say) => api(`/api/sessions/${hub.id || hub.sessionId}/send`, { method: "POST", body: { text } })
+  .then(() => say("Sent to the assistant."), (e) => { say(`Couldn't send to the assistant: ${e.message}`); throw e; });
+
 function Console({ hub, agents, runs, limits, onTalk, onKeys, say }) {
   useCall();
   const docked = useCallDock();
@@ -1184,8 +1193,7 @@ function Console({ hub, agents, runs, limits, onTalk, onKeys, say }) {
     if (!t) return;
     if (!hub) return onTalk();
     setText("");
-    api(`/api/sessions/${hub.id || hub.sessionId}/send`, { method: "POST", body: { text: t } })
-      .then(() => say("Sent to the assistant."), (e) => { setText(t); say(`Couldn't send to the assistant: ${e.message}`); });
+    tellHub(hub, t, say).catch(() => setText(t));
   };
   return html`
     <footer class="console" aria-label="Assistant">
@@ -1204,6 +1212,7 @@ function Console({ hub, agents, runs, limits, onTalk, onKeys, say }) {
 
 function TabBar({ view, onTalk, waits }) {
   const [adding, setAdding] = useState(false);
+  const rail = ["wide", "upright"].includes(useFold());
   const tab = (on, icon, label, run, badge) => html`<button class=${on ? "on" : ""} aria-current=${on ? "page" : null} onClick=${run}>
     ${badge > 0 && html`<i class="cn n" aria-label=${`${badge} waiting on you`}>${badge}</i>`}${icon}<span>${label}</span></button>`;
   const pick = (f) => () => { setAdding(false); f(); };
@@ -1212,6 +1221,7 @@ function TabBar({ view, onTalk, waits }) {
       ${tab(view === "board", ICON.list, "Sessions", () => go(null), waits)}
       ${tab(view === "pages", ICON.page, "Pages", () => (location.hash = pagesHash()))}
       ${tab(view === "assistant", ICON.mic, "Assistant", onTalk)}
+      ${rail && tab(view === "agents", ICON.people, "Agents", () => (location.hash = AGENTS_ROUTE))}
       ${tab(false, ICON.search, "Search", () => PALETTE_OPEN())}
       ${tab(adding, ICON.plus, "New", () => setAdding(true))}
     </nav>
@@ -1221,7 +1231,7 @@ function TabBar({ view, onTalk, waits }) {
     ]} /><//>`}`;
 }
 
-function PhoneHome({ live, hid, hist, more, only, bays, cursor, limits, say }) {
+function PhoneHome({ live, hid, hist, more, only, bays, sel, shell, cursor, limits, say }) {
   const strip = useRef();
   useLayoutEffect(() => strip.current?.querySelector(".bay.on")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [only]);
   const waits = (live || []).filter(waiting).length;
@@ -1236,8 +1246,40 @@ function PhoneHome({ live, hid, hist, more, only, bays, cursor, limits, say }) {
       ${tab(only === null, 0, "All", null)}
       ${bays.map((b, i) => tab(only === b.name, i + 1, b.name, b, b.parked))}
     </nav>
-    <${RailList} live=${live} hist=${hist} more=${more} only=${only} cursor=${cursor} say=${say} />
+    <${RailList} live=${live} hist=${hist} more=${more} only=${only} sel=${sel} shell=${shell} cursor=${cursor} say=${say} />
   </div>`;
+}
+
+const waitingFirst = (live, only) => arrange((live || []).filter((s) => !isAssistant(s) && !away(s) && !hiddenRun(s) && s.state !== "stopped" && (only ? bayOf(s) === only : !homeless(s))));
+
+/** Upright: the bay's sessions as tabs over the open one, so the next is a tap away. */
+function SessionStrip({ live, only, sel }) {
+  const on = useFold() === "upright", box = useRef();
+  const list = on ? waitingFirst(live, only) : [];
+  useLayoutEffect(() => box.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "nearest", inline: "nearest" }), [sel?.sessionId, on]);
+  if (list.length < 2) return null;
+  return html`<nav class="sstrip" aria-label="Sessions" ref=${box}>${list.map((s) => html`<button key=${s.sessionId} class=${s.state} aria-current=${s.sessionId === sel?.sessionId ? "page" : null}
+    onClick=${() => location.replace(`#/s/${keyOf(s)}`)}><${StateBlock} s=${s} /><span>${s.private ? "Private session" : s.title || "Untitled"}</span></button>`)}</nav>`;
+}
+
+/** Wide with nothing open: the right page says what the assistant last said, what the agents hold and what was made. */
+function Glance({ hub, live, agents, runs, only, say }) {
+  const [text, setText] = useState("");
+  const last = (a) => Date.parse(a.last || 0) || 0;
+  const held = (agents || []).filter((a) => !a.error && a.name !== "assistant" && !hiddenAcct(agentRun(runs || [], a.name)))
+    .map((a) => { const r = agentRun(runs || [], a.name); return { a, needs: r && waiting(r), keeps: agentKeeps(a) || oneLine(r?.summary?.status || r?.lastReply) }; })
+    .filter((x) => x.keeps).sort((x, y) => (y.needs ? 1 : 0) - (x.needs ? 1 : 0) || last(y.a) - last(x.a)).slice(0, 4);
+  const pages = bayPages(live, only).slice(0, 6);
+  const send = () => { const t = text.trim(); if (!t) return; if (!hub) return openAssistant(); setText(""); tellHub(hub, t, say).catch(() => setText(t)); };
+  return html`<main class="glance" aria-label="At a glance">
+    <section class="gsay"><button class="gt" onClick=${openAssistant}><b>Assistant</b>${hub && html`<span class="ago">${ago(hub)}</span>`}<p>${hubLine(hub)}</p></button>
+      <div class="gask"><input value=${text} placeholder="Talk to the assistant" aria-label="Talk to the assistant" autocomplete="off" enterkeyhint="send" onInput=${(e) => setText(e.target.value)}
+        onKeyDown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } }} />
+        ${text.trim() ? html`<button class="btn icon primary" aria-label="Send" onClick=${send}>${ICON.send}</button>` : html`<button class="btn icon" aria-label="Call the assistant" onClick=${callOrSetup}>${ICON.phone}</button>`}</div></section>
+    ${pages.length > 0 && html`<section><h2>Pages</h2>${pages.map((x) => html`<${PageRow} ...${x} />`)}</section>`}
+    ${held.length > 0 && html`<section><h2>Agents</h2>${held.map(({ a, needs, keeps }) => html`<button class="pirow ${needs ? "nd" : ""}" onClick=${() => openAgent(a.name)}>
+      <span class="h"><b>@${a.name}</b>${last(a) > 0 && html`<span class="ago">${age(a.last)}</span>`}</span><span class="n">${keeps}</span></button>`)}</section>`}
+  </main>`;
 }
 
 const Keys = ({ k }) => k.split(" ").map((x) => (x === "…" ? html`<span class="to">…</span>` : html`<kbd>${x}</kbd>`));
@@ -1497,6 +1539,14 @@ function EarlierSection({ list, row, start = 0, sel, more, only }) {
   </section>`;
 }
 
+const bayPages = (live, only) => [...new Map((live || []).filter((s) => (only ? bayOf(s) === only : !homeless(s))).flatMap((s) => (s.shown || []).map((p) => [pkey(p), { p, s }]))).values()]
+  .sort((a, b) => (Date.parse(b.p.updated || b.p.shown) || 0) - (Date.parse(a.p.updated || a.p.shown) || 0));
+const PageRow = ({ p, s }) => html`<button class="pirow" onClick=${() => (location.hash = pageLink(keyOf(s), p.name))}>
+  <span class="h"><b>${pageTitle(p)}</b><span class="ago" title=${stamp(p.updated || p.shown)}>${age(p.updated || p.shown)}</span></span>
+  ${p.note && html`<span class="n">${p.note}</span>`}
+  <span class="s">${s.title}</span>
+</button>`;
+
 function BoardView({ live, hist, more, only, sel, cursor, say, index }) {
   const [open, setOpen] = useState(() => new Set());
   const toggle = (sid) => setOpen((o) => { const n = new Set(o); n.has(sid) ? n.delete(sid) : n.add(sid); return n; });
@@ -1514,8 +1564,7 @@ function BoardView({ live, hist, more, only, sel, cursor, say, index }) {
   const n = (k) => by[k].length + (pinnedIn[k] || 0);
   const counts = [["waiting", "n", "waiting"], ["working", "w", "working"], ["cut", "f", "stopped"], ["parked", "", "parked"]].filter(([k]) => n(k) > 0);
   const path = only && (live || []).find((s) => bayOf(s) === only);
-  const pages = index && [...new Map((live || []).filter((s) => (only ? bayOf(s) === only : !homeless(s))).flatMap((s) => (s.shown || []).map((p) => [pkey(p), { p, s }]))).values()]
-    .sort((a, b) => (Date.parse(b.p.updated || b.p.shown) || 0) - (Date.parse(a.p.updated || a.p.shown) || 0));
+  const pages = index && bayPages(live, only);
   const row = (s, qk, when) => html`<${BoardRow} key=${s.sessionId} s=${s} open=${open.has(s.sessionId)} toggle=${toggle} sel=${sel} cursor=${cursor} say=${say} qk=${qk} when=${when} />`;
   const busy = GROUPS.filter(([k]) => k !== "earlier" && by[k].length);
   return html`
@@ -1539,11 +1588,7 @@ function BoardView({ live, hist, more, only, sel, cursor, say, index }) {
       </div>
       ${index && html`<aside class="pindex" aria-label="Pages">
         <div class="ph"><b>Pages</b><span>${pages.length ? `${plural(pages.length, "page")}, newest first` : "No pages yet"}</span></div>
-        ${pages.map(({ p, s }) => html`<button class="pirow" onClick=${() => (location.hash = pageLink(keyOf(s), p.name))}>
-          <span class="h"><b>${pageTitle(p)}</b><span class="ago" title=${stamp(p.updated || p.shown)}>${age(p.updated || p.shown)}</span></span>
-          ${p.note && html`<span class="n">${p.note}</span>`}
-          <span class="s">${s.title}</span>
-        </button>`)}
+        ${pages.map((x) => html`<${PageRow} ...${x} />`)}
       </aside>`}
     </div>`;
 }
@@ -2704,7 +2749,8 @@ function Session({ s, say, live, panes, togglePane, back = backHome }) {
   const [split, setSplitRaw] = useState(() => { const v = AUTO_SPLIT || (s.agent ? AGENT_INFO[s.agent]?.opens !== "page" : stored(PAGE_SPLIT, true)); AUTO_SPLIT = false; return v; });
   const setSplit = (v) => { setSplitRaw(v); if (!s.agent) store(PAGE_SPLIT, v); };
   const body = useRef();
-  const wideNow = useRoomy(body, 760);
+  const roomy = useRoomy(body, 760), fold = useFold();
+  const wideNow = fold === "upright" || (fold === "wide" && back === backHome) || roomy;
   useLayoutEffect(() => {
     const a = AGENT_INFO[s.agent];
     if (mode !== "chat" || LAST_KEY > born) undecided.current = false;
@@ -2718,6 +2764,11 @@ function Session({ s, say, live, panes, togglePane, back = backHome }) {
   });
   const sideBySide = mode === "page" && split && wideNow;
   const onPage = mode === "page" && shown.length > 0;
+  const spread = fold === "wide" && back === backHome && (onPage || mode === "term");
+  useLayoutEffect(() => {
+    document.documentElement.toggleAttribute("data-spread", spread);
+    return () => document.documentElement.removeAttribute("data-spread");
+  }, [spread]);
   const [pageZen, setPageZen] = usePageZen(onPage, ".ppane iframe:not(.next)");
   const zen = onPage ? () => (!sideBySide || document.activeElement?.closest?.(".ppane") ? setPageZen(true) : TX_API?.zen()) : null;
   const base = () => location.hash.replace(/\/p\/.*$/, "");
@@ -2793,7 +2844,8 @@ function Session({ s, say, live, panes, togglePane, back = backHome }) {
     scrollWhenThere(`.statep ${sel}`);
   };
   const where = [MULTI && s.host, s.profile, s.branch && s.branch !== "HEAD" && s.branch].filter(Boolean).join(" · ");
-  const elsewhere = phoneNow ? (live || []).filter((x) => x.sessionId !== s.sessionId && x.state === "needs-you" && !away(x) && !hiddenRun(x)).length : 0;
+  const next = (fold === "closed" || spread) && waitingFirst(live, null).filter((x) => waiting(x) && x.sessionId !== s.sessionId);
+  const elsewhere = phoneNow && !next?.length ? (live || []).filter((x) => x.sessionId !== s.sessionId && x.state === "needs-you" && !away(x) && !hiddenRun(x)).length : 0;
   const pagesFresh = phoneNow && shown.some(pageFresh);
   useEffect(() => {
     const k = (e) => {
@@ -2845,11 +2897,12 @@ function Session({ s, say, live, panes, togglePane, back = backHome }) {
   return html`
     <header class="hd">
       <div class="l1">
-        <button class="kb back" onClick=${back} aria-label="Back">${ICON.back}<span class="bk">Back</span>${elsewhere > 0 && html`<i class="bdot" title=${`${elsewhere} more waiting on you`}></i>`}</button>
+        <button class="kb back" onClick=${spread ? () => choose("chat") : back} aria-label=${spread ? "Back to the list" : "Back"}>${ICON.back}<span class="bk">Back</span>${elsewhere > 0 && html`<i class="bdot" title=${`${elsewhere} more waiting on you`}></i>`}</button>
         <${StateBlock} s=${s} />
         ${renaming ? renameBox : html`<h1 onDblClick=${() => setRenaming(true)} title=${s.title} lang=${langOf(s.title)}>${s.title || "Untitled"}</h1>`}
         ${where && html`<span class="where">${where}</span>`}
         <span class="r">
+          ${next?.length > 0 && html`<button class="btn quiet nextw" aria-label=${`Next waiting on you: ${next[0].title}. ${next.length} in all`} onClick=${() => location.replace(`#/s/${keyOf(next[0])}`)}><i class="cn n">${next.length}</i>Next${ICON.next}</button>`}
           ${bigContext(s) && html`<button class="btn quiet cmpct" aria-label="Compact" title=${`${Math.round(s.context / 1000)}k context: compact it so the next messages read a small one`} onClick=${() => compactSession(s, say)}>${ICON.compact}${!phoneNow && "Compact"}</button>`}
           ${(use?.total > 0 || s.context > 0) && html`<button class="usechip sescost" onClick=${() => setShowUse(true)}
             title=${[s.model && `Model ${s.model}`, s.context > 0 && `${Math.round(s.context / 1000)}k context in use`, use?.total > 0 && `${withWk(use.cost, usd)} at API prices`].filter(Boolean).join(", ") + ". Click for the breakdown"}>
@@ -2860,7 +2913,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome }) {
           ${!phoneNow && shown.length > 0 && html`<${PagesButton} list=${shown} open=${openPage} on=${mode === "page"} />`}
           ${!phoneNow && hasTerm && html`<button class="btn quiet ${mode === "term" ? "on" : ""}" aria-pressed=${mode === "term"} aria-keyshortcuts="\`" aria-label="Terminal" title=${tip("term", "Terminal")} onClick=${() => choose(mode === "term" ? "chat" : "term")}>${ICON.term}<span class="lbl">Terminal</span></button>`}
           ${!phoneNow && panes && back === backHome && !panes.rail && html`<${PaneToggle} id="rail" run=${() => togglePane("rail")} icon="rail" label="The bay's sessions beside the transcript" />`}
-          ${!phoneNow && html`<${PaneToggle} id="page" on=${mode === "page"} run=${toggleSide} icon="side" label="Its pages and browser beside the transcript" />`}
+          ${!phoneNow && !(fold && shown.length) && html`<${PaneToggle} id="page" on=${mode === "page"} run=${toggleSide} icon="side" label="Its pages and browser beside the transcript" />`}
           <div class="more"><${Menu} cls="btn quiet icon" busy=${busy} aria="Session menu" title=${tip("menu", "More")} width=${260}
             items=${[
               ...(onPage && !sideBySide ? [{ label: "Zen", icon: "zen", key: "zen", run: () => setPageZen(true) }] : []),
@@ -2928,9 +2981,26 @@ function useDragWidth(key, def, range, label) {
 }
 
 function PageSplit({ children }) {
-  const [w, grip] = useDragWidth(CHAT_W, 400, (box) => [300, box.width * 0.6], "Resize the transcript");
-  const [chat, pane] = children;
-  return html`<div class="pgsplit" style=${`--chat: ${w}px`}><div class="pgchat">${chat}</div>${grip}${pane}</div>`;
+  const fold = useFold(), upright = fold === "upright", [chat, pane] = children, box = useRef(), last = useRef(0);
+  const desk = useDragWidth(CHAT_W, 400, (b) => [300, b.width * 0.6], "Resize the transcript");
+  const open = useDragWidth(`${CHAT_W}.fold`, null, (b) => [300, b.width * 0.6], "Resize the transcript");
+  const [w, side] = fold ? open : desk;
+  const [share, setShare] = useState(() => stored("atc.pages.stack", null)), [top, setTop] = useState(0);
+  useLayoutEffect(() => { const t = Math.round(box.current.getBoundingClientRect().top); if (t !== top) setTop(t); });
+  const drag = (e) => {
+    e.preventDefault();
+    if (e.timeStamp - last.current < 350) { last.current = 0; store("atc.pages.stack", null); return setShare(null); }
+    last.current = e.timeStamp;
+    const grip = e.currentTarget, r = box.current.getBoundingClientRect(), y0 = e.clientY;
+    grip.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    let at = null;
+    grip.onpointermove = (ev) => { if (at === null && Math.abs(ev.clientY - y0) < 6) return; at = Math.max(0.15, Math.min(0.8, (ev.clientY - r.top) / r.height)); setShare(at); };
+    grip.onpointerup = grip.onpointercancel = () => { grip.onpointermove = grip.onpointerup = grip.onpointercancel = null; document.body.classList.remove("resizing"); if (at !== null) store("atc.pages.stack", at); };
+  };
+  const vars = upright ? `--top: ${top}px;${share ? ` --page: ${share * 100}%;` : ""}` : w ? `--chat: ${w}px` : null;
+  return html`<div class=${upright ? "pgstack" : "pgsplit"} ref=${box} style=${vars}><div class="pgchat">${chat}</div>
+    ${upright ? html`<div class="grip" role="separator" aria-orientation="horizontal" aria-label="Resize the page" title="Drag to resize, double tap to reset" onPointerDown=${drag}></div>` : side}${pane}</div>`;
 }
 
 const SIDE_W = "atc.side.w";
@@ -2944,6 +3014,8 @@ const SUM_OPEN = "atc.summary.open", SUM_HIDDEN = "atc.summary.hidden";
 const stored = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const store = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} };
 const PHONE = matchMedia(BP.phone);
+
+const useFold = () => { useEventTick("atc-fold"); return FOLD.layout; };
 
 function usePhone() {
   const [on, setOn] = useState(PHONE.matches);
@@ -6115,7 +6187,7 @@ function AgentPane({ a, run, lookingUp, live, say, reload, panes, togglePane }) 
         ${tabs}
         <span class="r">
           ${!run && !lookingUp && html`<button class="btn quiet sm" onClick=${conv} aria-keyshortcuts="Enter" title="Start its conversation (enter)">Start</button>`}
-          ${a.prompt && run && html`<button class="btn quiet sm" disabled=${run.state === "working"} title=${a.prompt} onClick=${() => agentApi(a.name, "message").then(() => { reload(); say(`Woke ${title}.`); }, (e) => say(e.message))}>${ICON.refresh}Wake now</button>`}
+          ${a.prompt && run && html`<button class="btn quiet sm" aria-label="Wake now" disabled=${run.state === "working"} title=${a.prompt} onClick=${() => agentApi(a.name, "message").then(() => { reload(); say(`Woke ${title}.`); }, (e) => say(e.message))}>${ICON.refresh}<span class="lbl">Wake now</span></button>`}
           ${menu.length > 0 && html`<${Menu} items=${menu} cls="btn quiet sm icon" aria=${`More for ${title}`} />`}
         </span>
       </header>
@@ -7960,6 +8032,21 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     if (from?.el.isConnected && sc) { const r = from.el.getBoundingClientRect(); sc.scrollTop += r.top - sc.getBoundingClientRect().top + from.into * r.height; }
     requestAnimationFrame(() => requestAnimationFrame(() => { reflowed.current = false; }));
   };
+  const readAt = useRef(null), readTimer = useRef(0);
+  const noteRead = () => {
+    const sc = box.current, top = sc?.getBoundingClientRect().top;
+    const el = !sc || atEnd.current ? null : [...sc.querySelectorAll(".prose > *, .lead, .fold")].find((e) => e.getBoundingClientRect().bottom > top);
+    const b = el?.getBoundingClientRect();
+    readAt.current = el ? { el, into: (top - b.top) / b.height, w: sc.clientWidth } : null;
+  };
+  const keepRead = () => {
+    const sc = box.current, at = readAt.current;
+    if (!at?.el.isConnected || !sc.clientWidth || at.w === sc.clientWidth) return false;
+    const b = at.el.getBoundingClientRect();
+    sc.scrollTop += b.top - sc.getBoundingClientRect().top + at.into * b.height;
+    at.w = sc.clientWidth;
+    return true;
+  };
   const setZen = (on) => {
     notePlace();
     if (!on) setPop((x) => (x === "look" ? null : x));
@@ -8176,13 +8263,16 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   useEffect(() => {
     const el = box.current, inner = el?.querySelector(".read");
     if (!inner) return;
-    let h = 0;
+    let h = 0, tall = el.clientHeight, wide = el.clientWidth;
     const ro = new ResizeObserver(() => {
+      if (FOLD.layout && landed.current && el.clientWidth === wide && el.clientHeight !== tall) el.scrollTop += tall - el.clientHeight;
+      tall = el.clientHeight; wide = el.clientWidth;
       if (landed.current && (hold.current !== null || atEnd.current)) settle();
-      else if (landed.current && el.scrollHeight > h + 40 && !reflowed.current) { setFresh((n) => n + 1); setBelow(farFromEnd(el)); }
+      else if (landed.current && !keepRead() && el.scrollHeight > h + 40 && !reflowed.current) { setFresh((n) => n + 1); setBelow(farFromEnd(el)); }
       h = el.scrollHeight;
     });
     ro.observe(inner);
+    ro.observe(el);
     return () => ro.disconnect();
   }, [idx !== null]);
 
@@ -8499,7 +8589,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     onDrop=${(e) => { if (!drop) return; e.preventDefault(); setDrop(false); uploadRef.current?.([...e.dataTransfer.files]); }}>
     ${zen && html`<div class="zenbar"><span class="t">${s.title || "Untitled"}</span><button class="kb zenaa" aria-expanded=${pop === "look"} aria-keyshortcuts="a" title=${tip("look", "How the text looks")} onClick=${() => setPop(pop === "look" ? null : "look")}>Aa</button><button class="kb" onClick=${() => setZen(false)} title="Leave zen (z)">Leave zen</button></div>`}
     <div class="txv"><div class="tx" ref=${box} tabindex="0" aria-label=${`Transcript of ${s.title || "this session"}`} onWheel=${letGo} onTouchStart=${letGo} onPointerDown=${letGo} onKeyDown=${letGo}
-      onScroll=${(e) => { const el = e.target; atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; setBelow(farFromEnd(el)); if (atEnd.current) { setFresh(0); if (landed.current) markLooked(s); } setSel(null); }}>
+      onScroll=${(e) => { const el = e.target; if (readAt.current && readAt.current.w !== el.clientWidth) return void keepRead(); atEnd.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60; setBelow(farFromEnd(el)); if (atEnd.current) { setFresh(0); if (landed.current) markLooked(s); } setSel(null); clearTimeout(readTimer.current); readTimer.current = setTimeout(noteRead, 60); }}>
       <div class="read">
         <article class="flow">
           ${err && html`<p class="evt fail" role="alert"><b>Couldn't load the transcript.</b> ${err}</p>`}

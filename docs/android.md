@@ -35,6 +35,11 @@ After the first server, a checklist shows the digital assistant role, battery ex
 microphone, notifications and the push distributor, each with its state and a button to its system
 screen. Back twice › Set up this phone, or Settings › Devices, reopens it.
 
+## Foldables
+
+The app tells the page where the hinge is and whether the phone stands half folded, so columns meet at it and, half folded, a
+page fills the upper half and its conversation the lower. On a call the face takes one half and the captions and buttons the other.
+
 ## atc links
 
 `atc://open?path=/%23/s/<id>` opens a page on the server the phone uses, on any build. To also handle

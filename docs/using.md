@@ -13,6 +13,13 @@
   its row. A session has one header (back, which shows a dot while another session needs you, and
   the ••• menu) and tabs for **Chat**, **Terminal**, **Page** and **State**; the bar at the bottom
   (Sessions, Pages, Assistant, Search) comes back when you go back to the list.
+- **On a foldable** the closed phone is the phone layout, and the open one has two more, which small tablets and a phone on its
+  side get too. A rail on the left edge replaces the top and bottom bars in both. *Held wide*: the list is the left page and the
+  session the right one, meeting at the hinge; opening a page or the terminal gives it the space of the list (the arrow, or Chat,
+  brings the list back), and with nothing open the right page shows the assistant's last words, new pages and what the agents
+  hold. *Held tall*: your sessions are tabs along the top, and a page sits above its conversation; drag the bar between them,
+  double tap it to put it back at the hinge. Folding keeps your draft and the line you were reading. **Next** in a session's header
+  goes to the next one waiting on you.
 - **Transcript** is the conversation as something to read, and it opens at the end: your last
   prompt at the top, Claude's reply below it, and the turns you have already read folded into one
   line each above (the ones that arrived since you last looked stay open). It covers the whole

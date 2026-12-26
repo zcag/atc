@@ -358,11 +358,12 @@ pre:hover > .copy, pre > .copy:focus-visible { opacity: 1; }
 .sumparts ul.ov b { font-weight: 600; color: var(--dim); }
 .sumfoot { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s3); }
 .sumfoot .btn { padding: 0 var(--s2); font-size: var(--fs-ui); }
-.sumbar .quick { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0 var(--s3) var(--s2) var(--s4); }
-.sumbar .quick button { max-width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--pill); background: var(--board); color: inherit; font: inherit; font-size: var(--fs-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-.sumbar .quick button:hover:not(:disabled) { border-color: var(--turn); box-shadow: inset 0 0 0 1px var(--turn); }
-.sumbar .quick button:disabled { opacity: .5; cursor: default; }
-@media (pointer: coarse) { .sumbar .quick button { padding: var(--s2) var(--s4); font-size: var(--fs-body); } }
+:is(.sumbar, .statep-in) .quick { display: flex; flex-wrap: wrap; gap: var(--s2); padding: 0 var(--s3) var(--s2) var(--s4); }
+.statep-in .quick { padding-inline: 0; }
+:is(.sumbar, .statep-in) .quick button { max-width: 100%; padding: var(--s2) var(--s3); border: 1px solid var(--line); border-radius: var(--pill); background: var(--board); color: inherit; font: inherit; font-size: var(--fs-ui); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+:is(.sumbar, .statep-in) .quick button:hover:not(:disabled) { border-color: var(--turn); box-shadow: inset 0 0 0 1px var(--turn); }
+:is(.sumbar, .statep-in) .quick button:disabled { opacity: .5; cursor: default; }
+@media (pointer: coarse) { :is(.sumbar, .statep-in) .quick button { padding: var(--s2) var(--s4); font-size: var(--fs-body); } }
 
 
 .veil.sumveil { place-items: end stretch; padding: 0; }

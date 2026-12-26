@@ -71,6 +71,7 @@ class MainActivity : Activity() {
     private var callTimer: Chronometer? = null
     private var bars = androidx.core.graphics.Insets.NONE
     private var lightStatus: Boolean? = null
+    private var hinge: Hinge? = null
     private val scope = MainScope()
     private var offline: View? = null
     private var veil: View? = null
@@ -94,6 +95,7 @@ class MainActivity : Activity() {
         if (prefs.server != null) started()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         scope.launch { Calls.state.collect { showCall(it) } }
+        Hinge.watch(this, scope) { hinge = it; tellHinge() }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -147,6 +149,12 @@ class MainActivity : Activity() {
     }
 
     fun js(code: String) = web?.evaluateJavascript(code, null)
+
+    private fun tellHinge() {
+        val w = web ?: return
+        val at = IntArray(2).also { w.getLocationInWindow(it) }
+        js("window.atcFold?.(${hinge?.js(at[0], at[1], resources.displayMetrics.density)})")
+    }
 
     fun openOutside(url: String) {
         val uri = Uri.parse(url)
@@ -479,6 +487,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 if (failed == null) reachable()
                 failed = null
+                tellHinge()
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) =
@@ -601,6 +610,7 @@ class MainActivity : Activity() {
         (bar.parent as? View)?.setPadding(bars.left, 0, bars.right, bars.bottom)
         bar.setPadding(dp(16), bars.top + dp(8), dp(16), dp(10))
         root?.setPadding(0, if (on) 0 else bars.top, 0, 0)
+        root?.post { tellHinge() }
     }
 
     private fun showCall(st: Calls.State) {

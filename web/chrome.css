@@ -209,7 +209,22 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 }
 
 .hd .back svg { display: none; }
-.phomev, .stabs { display: none; }
+.stabs { display: none; }
+.phomev { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
+.phead { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s1) var(--s4); }
+.phead h1 { margin: 0; font-size: var(--fs-title); font-weight: 680; }
+.phead .pib { margin-left: auto; width: var(--hit); height: var(--hit); }
+.phead .pib svg { width: 18px; height: 18px; }
+.phead .hidm .bay-sep { display: none; }
+.phead .bay.hidacct { min-height: 32px; padding: 0 var(--s2); border-radius: var(--r2); }
+.ptabs { flex: none; display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); font-size: var(--fs-ui); padding: 0 var(--s1); }
+.ptabs::-webkit-scrollbar { display: none; }
+.ptabs .bay .bn { padding: 0 var(--s3); gap: 6px; }
+.ptabs .bay .cts { gap: 4px; }
+.ptabs .bay.on::after { left: var(--s3); right: var(--s3); }
+.ptabs .bay .bn:hover { background: none; }
+.ptabs .bay.on { order: 0; position: relative; background: none; box-shadow: none; }
+.phomev .rail { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--s5); }
 @media (max-width: 739px) {
   .app.insession { grid-template-rows: auto minmax(0, 1fr); }
   .app.insession > .tabbar, .app.insession > .shell.open ~ .tabbar { display: none; }
@@ -220,22 +235,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
   .tabbar > .on::before { left: 30%; right: 30%; }
   .tabbar .cn.n { position: absolute; top: 5px; left: calc(50% + 6px); min-width: 18px; height: 18px; border-radius: 9px; background: var(--needs); color: var(--needs-ink); }
 
-  .phomev { display: flex; flex-direction: column; min-height: 0; min-width: 0; position: relative; }
   .app { grid-template-columns: minmax(0, 1fr); }
-  .phead { flex: none; display: flex; align-items: center; gap: var(--s2); padding: var(--s2) var(--s2) var(--s1) var(--s4); }
-  .phead h1 { margin: 0; font-size: var(--fs-title); font-weight: 680; }
-  .phead .pib { margin-left: auto; width: var(--hit); height: var(--hit); }
-  .phead .pib svg { width: 18px; height: 18px; }
-  .phead .hidm .bay-sep { display: none; }
-  .phead .bay.hidacct { min-height: 32px; padding: 0 var(--s2); border-radius: var(--r2); }
-  .ptabs { flex: none; display: flex; align-items: stretch; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--line); font-size: var(--fs-ui); padding: 0 var(--s1); }
-  .ptabs::-webkit-scrollbar { display: none; }
-  .ptabs .bay .bn { padding: 0 var(--s3); gap: 6px; }
-  .ptabs .bay .cts { gap: 4px; }
-  .ptabs .bay.on::after { left: var(--s3); right: var(--s3); }
-  .ptabs .bay .bn:hover { background: none; }
-  .ptabs .bay.on { order: 0; position: relative; background: none; box-shadow: none; }
-  .phomev .rail { flex: 1; min-height: 0; overflow-y: auto; padding-bottom: var(--s5); }
 
   .hd .back { position: relative; width: 44px; justify-content: center; padding: 0; }
   .hd .back svg { display: block; width: 20px; height: 20px; }

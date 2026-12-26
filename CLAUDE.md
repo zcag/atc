@@ -10,6 +10,9 @@ phone too. A web change is not done until it works there:
 - **Phone width.** Check the layout under 740px (the `@media (max-width: 739px)` rules): the header
   wraps, `.wide` items hide, the list and the session are separate screens. Screenshot it at ~400px
   wide, light and dark, not just desktop.
+- **Foldables.** `web/fold.js` names a touch screen's layout (`data-fold`: closed, upright, wide; `data-typing` with the
+  keyboard up), `web/fold.css` styles it. Also screenshot 616x760 and 816x560, with and without a keyboard (290 high).
+  `window.atcFold({vertical, half, x, y, gap})` fakes a hinge.
 - **Inside the app.** `APP` (`window.AtcApp`) is set there, and some paths branch on it: links go
   through `openOut` → `AtcApp.openExternal` (other hosts open in the phone's browser, atc's own files
   download into a viewer app), no browser notifications, calls through the bridge. New links or opens go
