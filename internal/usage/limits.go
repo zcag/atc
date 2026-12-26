@@ -1,6 +1,7 @@
 package usage
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"encoding/json"
@@ -144,8 +145,11 @@ func ReadTappedAt(p string) ([]byte, time.Time, error) {
 	return b, st.ModTime(), err
 }
 
+// Tap keeps the limits Claude Code hands its status line. Every session redraws with what its own last answer reported,
+// so a reading is as old as that answer, and only a newer one replaces what is kept.
 func Tap(r io.Reader) error {
 	var in struct {
+		Transcript string `json:"transcript_path"`
 		RateLimits map[string]struct {
 			UsedPercentage *float64 `json:"used_percentage"`
 			ResetsAt       float64  `json:"resets_at"`
@@ -170,6 +174,10 @@ func Tap(r io.Reader) error {
 	}
 	b, _ := json.Marshal(out)
 	p := TapFile(cmp.Or(os.Getenv("CLAUDE_CONFIG_DIR"), defaultHome()))
+	at := lastAnswer(in.Transcript)
+	if st, err := os.Stat(p); err == nil && !at.After(st.ModTime()) {
+		return nil
+	}
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		return err
 	}
@@ -177,7 +185,40 @@ func Tap(r io.Reader) error {
 	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
+	if err := os.Chtimes(tmp, at, at); err != nil {
+		return err
+	}
 	return os.Rename(tmp, p)
+}
+
+// lastAnswer is when the session behind a transcript last heard from Claude, or the epoch when that can't be told.
+func lastAnswer(transcript string) time.Time {
+	never := time.Unix(0, 0)
+	f, err := os.Open(transcript)
+	if err != nil {
+		return never
+	}
+	defer f.Close()
+	const most = 4 << 20
+	if st, err := f.Stat(); err == nil && st.Size() > most {
+		f.Seek(-most, io.SeekEnd)
+	}
+	b, _ := io.ReadAll(f)
+	lines := bytes.Split(b, []byte("\n"))
+	for _, line := range slices.Backward(lines) {
+		if !bytes.Contains(line, []byte(`"type":"assistant"`)) {
+			continue
+		}
+		var e struct {
+			Type      string    `json:"type"`
+			Timestamp time.Time `json:"timestamp"`
+			APIError  bool      `json:"isApiErrorMessage"`
+		}
+		if json.Unmarshal(line, &e) == nil && e.Type == "assistant" && !e.APIError && !e.Timestamp.IsZero() {
+			return e.Timestamp
+		}
+	}
+	return never
 }
 
 func ReadCached() ([]byte, time.Time, error) { return ReadCachedAt("") }

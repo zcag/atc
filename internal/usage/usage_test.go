@@ -2,6 +2,7 @@ package usage
 
 import (
 	"context"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
@@ -256,12 +257,32 @@ func TestTap(t *testing.T) {
 	if _, _, err := ReadTapped(); err == nil {
 		t.Fatal("input without rate limits should record nothing")
 	}
-	if err := Tap(strings.NewReader(`{"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":32503680000},"seven_day":{"used_percentage":8,"resets_at":32503680000000}}}`)); err != nil {
-		t.Fatal(err)
+	dir, now := t.TempDir(), time.Now()
+	tap := func(session string, answered time.Time, week int) {
+		t.Helper()
+		p := filepath.Join(dir, session+".jsonl")
+		line := fmt.Sprintf(`{"type":"assistant","timestamp":%q}`+"\n"+`{"type":"user","timestamp":%q}`+"\n",
+			answered.Format(time.RFC3339Nano), now.Add(time.Hour).Format(time.RFC3339Nano))
+		if err := os.WriteFile(p, []byte(line), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		in := fmt.Sprintf(`{"transcript_path":%q,"rate_limits":{"five_hour":{"used_percentage":5,"resets_at":32503680000},"seven_day":{"used_percentage":%d,"resets_at":32503680000000}}}`, p, week)
+		if err := Tap(strings.NewReader(in)); err != nil {
+			t.Fatal(err)
+		}
 	}
-	b, at, err := ReadTapped()
-	ws := ParseWindows(b, time.Now())
-	if err != nil || time.Since(at) > time.Minute || len(ws) != 2 || ws[0].Percent != 5 || ws[1].ResetsAt.Year() != 3000 {
-		t.Fatalf("%s %v %+v", b, err, ws)
+	week := func(want float64, why string) {
+		t.Helper()
+		b, at, err := ReadTapped()
+		ws := ParseWindows(b, now)
+		if err != nil || now.Sub(at) > time.Hour || len(ws) != 2 || ws[0].Percent != 5 || ws[1].Percent != want || ws[1].ResetsAt.Year() != 3000 {
+			t.Fatalf("%s: %s %v %v %+v", why, b, at, err, ws)
+		}
 	}
+	tap("busy", now.Add(-10*time.Minute), 8)
+	week(8, "first reading")
+	tap("idle", now.Add(-3*time.Hour), 6)
+	week(8, "an idle session redrawing keeps the newer reading")
+	tap("busy", now, 7)
+	week(7, "a newer reading replaces a higher one")
 }
