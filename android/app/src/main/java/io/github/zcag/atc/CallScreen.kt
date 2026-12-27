@@ -223,13 +223,15 @@ private class Transcript(c: Context, private val limit: Int, onTap: () -> Unit) 
         const val INK = 0xfff7f8fa.toInt()
         const val PAST = 0xffb4b9c1.toInt()
         const val LABEL = 0xffa8adb5.toInt()
-        const val SHADE = 0xc405070c.toInt()
+        const val SHADE = 0xa605070c.toInt()
     }
 }
 
 class CallActivity : Activity() {
     companion object {
-        private const val FACE_LIFT = .09f
+        /** How much taller than the screen the character is drawn, so that lifting the face never uncovers an edge. */
+        private const val SPARE = .16f
+        private const val REST = SPARE / 4
         const val DIAL = "io.github.zcag.atc.DIAL"
         const val ANSWER = "io.github.zcag.atc.ANSWER"
         private const val REQ_MIC = 1
@@ -260,7 +262,6 @@ class CallActivity : Activity() {
     private lateinit var speaker: ImageButton
     private lateinit var persona: PersonaHost
     private lateinit var transcript: Transcript
-    private lateinit var floor: View
     private lateinit var whoView: TextView
     private lateinit var front: LinearLayout
     private lateinit var scrims: List<View>
@@ -306,20 +307,18 @@ class CallActivity : Activity() {
             beside -> FrameLayout.LayoutParams(w / 2, all, if (first) Gravity.START else Gravity.END)
             else -> FrameLayout.LayoutParams(all, all)
         }
-        persona.view.layoutParams = half(true)
-        front.layoutParams = half(false)
         apart = stand != null || beside
+        persona.view.layoutParams = if (apart) half(true) else FrameLayout.LayoutParams(all, (h * (1 + SPARE)).toInt(), Gravity.TOP)
+        front.layoutParams = half(false)
         scrims.forEach { it.visibility = if (apart) View.GONE else View.VISIBLE }
-        floor.visibility = if (apart) View.GONE else View.VISIBLE
         show(Calls.face.value)
     }
 
     private fun show(f: Calls.Face) {
         persona.face(f)
         transcript.show(f)
-        val talked = transcript.visibility == View.VISIBLE && !apart
-        persona.view.animate().translationY(if (talked) resources.displayMetrics.heightPixels * -FACE_LIFT else 0f).setDuration(500)
-        floor.animate().alpha(if (talked) 1f else 0f).setDuration(500)
+        val lift = if (apart) 0f else if (transcript.visibility == View.VISIBLE) SPARE else REST
+        persona.view.animate().translationY((persona.view.parent as View).height * -lift).setDuration(500)
         showWho(Calls.state.value, f)
         val st = Calls.state.value
         if (st.phase == Calls.Phase.Active && !st.held && !st.talking) statusView.text = activity(f)
@@ -551,8 +550,8 @@ class CallActivity : Activity() {
     }
 
     /** The name and the captions stay readable over a character, whose face keeps the middle of the screen to itself. */
-    private fun scrim(from: GradientDrawable.Orientation) = View(this).apply {
-        background = GradientDrawable(from, intArrayOf(0xcc05070c.toInt(), 0x9905070c.toInt(), 0x0005070c))
+    private fun scrim(from: GradientDrawable.Orientation, vararg shades: Int) = View(this).apply {
+        background = GradientDrawable(from, shades)
     }
 
     private fun layout(): View {
@@ -601,17 +600,15 @@ class CallActivity : Activity() {
             addView(talk)
             addView(callRow)
         }
-        floor = View(this).apply {
-            alpha = 0f
-            background = GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP, intArrayOf(Orb.BACKDROP, Orb.BACKDROP, Orb.BACKDROP and 0xffffff))
-        }
         return FrameLayout(this).apply {
             setBackgroundColor(Orb.BACKDROP)
             addView(persona.view, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
-            scrims = listOf(scrim(GradientDrawable.Orientation.TOP_BOTTOM), scrim(GradientDrawable.Orientation.BOTTOM_TOP))
+            scrims = listOf(
+                scrim(GradientDrawable.Orientation.TOP_BOTTOM, 0xcc05070c.toInt(), 0x9905070c.toInt(), 0x0005070c),
+                scrim(GradientDrawable.Orientation.BOTTOM_TOP, 0x9905070c.toInt(), 0x4d05070c, 0x0005070c),
+            )
             addView(scrims[0], FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(150), Gravity.TOP))
             addView(scrims[1], FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, dp(340), Gravity.BOTTOM))
-            addView(floor, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, (resources.displayMetrics.heightPixels * FACE_LIFT * 2.4f).toInt(), Gravity.BOTTOM))
             addView(front, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
     }
