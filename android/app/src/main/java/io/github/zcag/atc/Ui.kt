@@ -152,10 +152,10 @@ class Ui(val c: Context, val pal: Palette = Look.palette(c)) {
         return d
     }
 
-    fun menu(title: String, items: List<Act>) {
+    fun menu(title: String, items: List<Act>, onCancel: () -> Unit = {}) {
         lateinit var d: Dialog
         val rows = items.map { a -> button(a.label, quiet = true) { d.dismiss(); a.go() }.apply { setTextColor(pal.ink); gravity = Gravity.START or Gravity.CENTER_VERTICAL; setPadding(0, 0, 0, 0) } }
-        d = dialog(title, body = column(0, *rows.toTypedArray()), acts = emptyList())
+        d = dialog(title, body = column(0, *rows.toTypedArray()), acts = emptyList(), onCancel = onCancel)
     }
 
     fun message(title: String, message: String, vararg acts: Act) =

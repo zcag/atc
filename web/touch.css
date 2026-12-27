@@ -15,8 +15,8 @@
   .console .ask input, .console .ask:focus-within input { font-size: 16px; }
 
   .side > .grip { width: 24px; right: -12px; }
-  .side > .grip::after, .pgsplit > .grip::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--line-strong); opacity: .7; }
-  .side > .grip.on::after, .pgsplit > .grip.on::after { background: var(--work); opacity: 1; }
+  .side > .grip::after, .seam > .grip::after, .pgsplit > .grip::after { content: ""; position: absolute; top: 50%; left: 50%; width: 4px; height: 44px; margin: -22px 0 0 -2px; border-radius: 2px; background: var(--line-strong); opacity: .7; }
+  .side > .grip.on::after, .seam > .grip.on::after, .pgsplit > .grip.on::after { background: var(--work); opacity: 1; }
   .side > .grip:is(:hover, .on) { background: none; }
   .pgsplit { grid-template-columns: min(var(--chat), 60%) 16px minmax(0, 1fr); }
   .pgsplit > .grip { position: relative; }

@@ -1,7 +1,9 @@
 /* Handhelds, by fold.js. closed: a phone. wide: an open book, where the rail stands in for the bars, the list is the left
-   page and what is open the right, meeting at the hinge. upright: the same rail, with the page over the conversation. */
+   page and what is open the right, meeting at the hinge. upright: the same rail, with the page over the conversation.
+   What is dragged (--split) moves that line, except on a phone half folded along it. */
 :root:is([data-fold="wide"], [data-fold="upright"]) { --nav-w: 56px; --tabbar-h: 0px; }
-:root[data-fold="wide"] { --left-w: calc(var(--seam-x) - var(--nav-w)); --rail-w: var(--left-w); }
+:root[data-fold="wide"] { --half-w: calc(var(--seam-x) - var(--nav-w)); --left-w: calc(clamp(296px, var(--split, var(--seam-x)), 100vw - 320px) - var(--nav-w)); --rail-w: var(--left-w); }
+:root[data-fold="wide"][data-half] { --left-w: var(--half-w); }
 
 :root:is([data-fold="wide"], [data-fold="upright"]) {
   .app, .app.assisting, .app.insession, .app:has(> .callpill) { grid-template-columns: var(--nav-w) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom); }
@@ -52,7 +54,7 @@
   &[data-spread] .hd .back { display: inline-flex; width: 44px; height: 44px; margin-left: calc(var(--s3) * -1); justify-content: center; }
   &[data-spread] .hd .back svg { display: block; width: 20px; height: 20px; }
   &[data-spread] .hd .back .bk { display: none; }
-  .pgsplit { grid-template-columns: var(--chat, calc(var(--left-w) - 8px)) 16px minmax(0, 1fr); }
+  .pgsplit { grid-template-columns: var(--chat, calc(var(--half-w) - 8px)) 16px minmax(0, 1fr); }
   .pgchat { border-right: 0; }
   .sbody.withstate { position: relative; grid-template-columns: minmax(0, 1fr); }
   .sbody.withstate > .statep { position: absolute; inset: 0; z-index: 4; width: auto; border-left: 0; }
@@ -60,6 +62,13 @@
   &[data-typing] .hd .l1 { height: 44px; }
   &[data-typing] :is(.sumbar, .askstrip, .bgstrip) { display: none; }
 }
+
+.seam { display: none; }
+:root[data-fold="wide"]:not([data-spread], [data-half]) .app:has(> .shell.book, > .shell.assistv:not(.noleft), > .shell > .pgv:not(.noindex), > .shell > .agentsv) > .seam {
+  display: block; grid-row: 2; position: relative; pointer-events: none;
+}
+:root[data-fold="wide"] body:is(.zen, .pagezen, .docked) .app > .seam { display: none; }
+.seam > .grip { position: absolute; z-index: 5; top: 0; bottom: 0; left: calc(var(--left-w) - 12px); width: 24px; pointer-events: auto; cursor: col-resize; }
 
 /* a call takes the right page, and what is open moves to the left one */
 :root[data-fold="wide"] body.docked {

@@ -793,6 +793,7 @@ function App() {
     </div>`}
     <${Console} hub=${hub} agents=${agents} runs=${every} limits=${limits} onTalk=${openAssistant} onKeys=${() => setHelp(true)} say=${say} />
     ${!calling && html`<${CallPill} hub=${hub} />`}
+    ${book && html`<${SeamGrip} />`}
     <${TabBar} view=${calling ? "assistant" : settings ? "settings" : screen} onTalk=${openAssistant} waits=${(live || []).filter(waiting).length} />
     </div>
     ${creating && html`<${NewSession} onClose=${() => setCreating(false)} say=${say} hosts=${me.hosts || [me.host]} down=${down} home=${me.host} live=${all}
@@ -2967,7 +2968,7 @@ function useDragWidth(key, def, range, label) {
     e.preventDefault();
     if (e.timeStamp - last.current < 350) { last.current = 0; return reset(); }
     last.current = e.timeStamp;
-    const box = e.currentTarget.parentElement.getBoundingClientRect(), [min, max] = range(box);
+    const box = e.currentTarget.parentElement.closest(":not(.seam)").getBoundingClientRect(), [min, max] = range(box);
     const move = (ev) => setW(Math.round(Math.max(min, Math.min(max, ev.clientX - box.left))));
     const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("pointercancel", up); document.body.classList.remove("resizing"); setOn(false); setW((v) => (store(key, v), v)); };
     document.body.classList.add("resizing");
@@ -3008,6 +3009,13 @@ function SideGrip() {
   const [w, grip] = useDragWidth(SIDE_W, 400, () => [280, Math.min(720, innerWidth / 2)], "Resize the list");
   useLayoutEffect(() => document.documentElement.style.setProperty("--side", `min(${w}px, 50vw)`), [w]);
   return grip;
+}
+
+/** Wide: the line between the two pages, in every view that has two. */
+function SeamGrip() {
+  const [x, grip] = useDragWidth("atc.fold.seam", null, (b) => [296, b.width - 320], "Resize the list");
+  useLayoutEffect(() => { const st = document.documentElement.style; x ? st.setProperty("--split", `${x}px`) : st.removeProperty("--split"); }, [x]);
+  return html`<div class="seam">${grip}</div>`;
 }
 
 const SUM_OPEN = "atc.summary.open", SUM_HIDDEN = "atc.summary.hidden";
@@ -3732,7 +3740,8 @@ const quotePath = (p) => (/\s/.test(p) ? `"${p}"` : p);
 const uploadFile = async (url, file, name = file.name || "pasted.png") => {
   const fd = new FormData();
   fd.append("file", file, name);
-  const res = await fetch(url, { method: "POST", body: fd });
+  const post = () => fetch(url, { method: "POST", body: fd });
+  const res = await post().catch(() => new Promise((r) => setTimeout(r, 800)).then(post));
   if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
   return (await res.json()).path;
 };

@@ -15,7 +15,6 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
-import android.provider.MediaStore
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -52,7 +51,6 @@ class MainActivity : Activity() {
         const val EXTRA_ASSIST = "assist"
         const val EXTRA_PATH = "path"
         const val HOLD = "/#/hold"
-        private const val REQ_FILE = 2
         private const val COOKIE_AGE = 400 * 24 * 3600
     }
 
@@ -60,8 +58,7 @@ class MainActivity : Activity() {
     private lateinit var bridge: Bridge
     lateinit var updater: Updater
     private var web: WebView? = null
-    private var files: ValueCallback<Array<Uri>>? = null
-    private var photo: File? = null
+    private val attach = Attach(this)
     private val sslWaiting = mutableListOf<SslErrorHandler>()
     private var lastBack = 0L
     private var unlockThen: Intent? = null
@@ -501,7 +498,7 @@ class MainActivity : Activity() {
         }
         w.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams) =
-                chooseFile(callback, params)
+                attach.choose(callback, params)
         }
         show(w)
         w.loadUrl(url)
@@ -700,32 +697,13 @@ class MainActivity : Activity() {
         }.start()
     }
 
-    private fun chooseFile(callback: ValueCallback<Array<Uri>>, params: WebChromeClient.FileChooserParams): Boolean {
-        files?.onReceiveValue(null)
-        files = callback
-        val wantsImage = params.acceptTypes.all { it.isEmpty() } || params.acceptTypes.any { it.startsWith("image") }
-        val camera = if (!wantsImage) null else File(cacheDir, "photo-${System.currentTimeMillis()}.jpg").let { f ->
-            photo = f
-            Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-                .putExtra(MediaStore.EXTRA_OUTPUT, FileProvider.getUriForFile(this, "$packageName.files", f))
-                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        }
-        val chooser = Intent.createChooser(params.createIntent(), null)
-        if (camera != null) chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(camera))
-        return runCatching { startActivityForResult(chooser, REQ_FILE) }.onFailure { files = null }.isSuccess
-    }
-
     @Deprecated("Deprecated in Java")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.let { return scanned(it.contents) }
-        if (requestCode != REQ_FILE) return super.onActivityResult(requestCode, resultCode, data)
-        val shot = photo?.takeIf { it.length() > 0 }?.let { FileProvider.getUriForFile(this, "$packageName.files", it) }
-        val uris = if (resultCode != RESULT_OK) null
-        else data?.clipData?.let { c -> Array(c.itemCount) { c.getItemAt(it).uri } }
-            ?: data?.data?.let { arrayOf(it) }
-            ?: shot?.let { arrayOf(it) }
-        files?.onReceiveValue(uris)
-        files = null
-        photo = null
+        if (!attach.result(requestCode, resultCode, data)) super.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (!attach.permission(requestCode, grantResults)) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 }

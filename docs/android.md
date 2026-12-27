@@ -39,6 +39,7 @@ screen. Back twice › Set up this phone, or Settings › Devices, reopens it.
 
 The app tells the page where the hinge is and whether the phone stands half folded, so columns meet at it and, half folded, a
 page fills the upper half and its conversation the lower. On a call the face takes one half and the captions and buttons the other.
+Drag the line between two columns to move it, double tap it to put it back; half folded it stays on the hinge.
 
 ## atc links
 

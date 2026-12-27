@@ -10,6 +10,9 @@ export const seamFor = (hinge, width, height) => ({
   gap: hinge?.gap || 0,
 });
 
+/** Half folded along the line this layout splits on: upright between top and bottom, the others between left and right. */
+export const halfAlong = (layout, hinge) => !!hinge?.half && !!hinge.vertical === (layout !== "upright");
+
 export const typingFor = (height, tallest, editing) => editing && height < tallest * 0.78;
 
 export const FOLD = { layout: null, typing: false, half: false, hinge: null };
@@ -21,7 +24,7 @@ if (globalThis.document) {
   const read = () => {
     const w = innerWidth, h = innerHeight, layout = layoutFor(w, coarse.matches || !!window.AtcApp);
     tallest[w] = Math.max(tallest[w] || 0, h);
-    const typing = !!layout && typingFor(h, tallest[w], editing()), half = !!layout && !!FOLD.hinge?.half;
+    const typing = !!layout && typingFor(h, tallest[w], editing()), half = !!layout && halfAlong(layout, FOLD.hinge);
     const seam = seamFor(FOLD.hinge, w, h);
     flag("fold", layout); flag("typing", typing); flag("half", half);
     root.style.setProperty("--seam-x", `${seam.x}px`);
