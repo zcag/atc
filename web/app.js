@@ -24,6 +24,7 @@ import { clipPath, clipWords, langOf } from "./text.js";
 import { Empty, Err } from "./copy.js";
 import { KEY_GROUPS, key as keyFor, tip, aria as ariaKeys, matches as keyMatches } from "./keys.js";
 import { FOLD } from "./fold.js";
+import { picking, watchPicking } from "./picking.js";
 import { age, stamp, duration, clock as hhmm, at as whenAt, day as dayLabel, date as dateLabel, weekday } from "./when.js";
 
 const BAYS = [
@@ -253,6 +254,7 @@ const APP = window.AtcApp || null;
 const APP_VERSION = +((navigator.userAgent.match(/AtcApp\/(\d+)/) || [])[1] || 0);
 let AUTO_PANE = null, AUTO_SPLIT = false;
 const WEB = { at: null, fresh: false, shown: Date.now() };
+watchPicking();
 const CALL = "#/call";
 let CAN_CALL = false;
 const ASSIST = "#/assist";
@@ -398,7 +400,7 @@ function App() {
     const t = setInterval(load, 20000);
     const back = () => {
       if (document.visibilityState !== "visible") return;
-      if (WEB.fresh) return location.reload();
+      if (WEB.fresh) return renew();
       WEB.shown = Date.now();
       load();
     };
@@ -406,10 +408,11 @@ function App() {
     return () => { clearInterval(t); removeEventListener("visibilitychange", back); };
   }, []);
   const [updated, setUpdated] = useState(false);
+  const renew = () => picking() ? setUpdated(true) : location.reload();
   const newWeb = (v) => {
     if (!v || v === (WEB.at ||= v)) return;
     WEB.fresh = true;
-    if (document.visibilityState !== "visible" || Date.now() - WEB.shown < 3000) location.reload();
+    if (document.visibilityState !== "visible" || Date.now() - WEB.shown < 3000) renew();
     else setUpdated(true);
   };
 
