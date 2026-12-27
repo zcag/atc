@@ -765,8 +765,8 @@ function App() {
 
   return html`
     <div class="app ${assistView ? "assisting" : ""} ${phone && screen === "session" ? "insession" : ""}">
-    <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} peek=${peek} onPeek=${setPeek} />
-    <${StaleLines} off=${off} down=${down} stale=${claudeStale} live=${all} retry=${retry} retryPeer=${retryPeer} />
+    <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} retryPeer=${retryPeer} peek=${peek} onPeek=${setPeek} />
+    <${StaleLines} off=${off} stale=${claudeStale} retry=${retry} />
     ${peek && html`<${BayPeek} key=${peek} bay=${peek} live=${live} hist=${hist} more=${canMore && moreHist} sel=${sel} say=${say} onClose=${() => setPeek(null)} />`}
     ${settings ? html`<main class="shell scr"><${SettingsPage} me=${me} say=${say} onClose=${closeSettings} /></main>`
     : assistView ? html`<${AssistantView} hub=${hub} live=${all} loaded=${!!runs} say=${say} panes=${panes} togglePane=${togglePane} />`
@@ -972,13 +972,16 @@ function StaleLine({ children, retry }) {
     ${retry && html`<button class="btn sm" aria-busy=${busy} onClick=${run}>${ICON.refresh}Retry</button>`}</div>`;
 }
 
-function StaleLines({ off, down, stale, live, retry, retryPeer }) {
+function StaleLines({ off, stale, retry }) {
   return html`<div class="staleslot">${off
     ? html`<${StaleLine} retry=${retry}>Offline since <span class="tm">${hhmm(off)}</span>. Showing what was there.<//>`
-    : [stale && html`<${StaleLine} key=" claude">Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`, ...down.map((p) => {
-      const at = STALE.hosts[p.name], kept = live.some((s) => s.host === p.name);
-      return html`<${StaleLine} key=${p.name} retry=${() => retryPeer(p.name)}>${p.since ? html`${p.name} hasn't answered since <span class="tm">${hhmm(at)}</span>.` : `${p.name} isn't answering.`}${kept && " Its sessions show what was there then."}<//>`;
-    })]}</div>`;
+    : stale && html`<${StaleLine}>Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`}</div>`;
+}
+
+function PeerDown({ p, retry }) {
+  const [busy, setBusy] = useState(false);
+  const run = () => { setBusy(true); retry(p.name).finally(() => setBusy(false)); };
+  return html`<button class="st off" aria-busy=${busy} disabled=${busy} onClick=${run} title=${`${p.name} hasn't answered since ${hhmm(STALE.hosts[p.name])}. Its sessions show what was there then. Click to try it now.`}>${ICON.off}${p.name} down</button>`;
 }
 
 function MemMeter() {
@@ -992,7 +995,7 @@ function MemMeter() {
 
 const parkedFold = (bays, only) => bays.map((b, i) => ({ b, i })).filter(({ b }) => b.parked && b.name !== only);
 
-function BayBar({ bays, hid, only, view, off, down, live, peek, onPeek }) {
+function BayBar({ bays, hid, only, view, off, down, live, retryPeer, peek, onPeek }) {
   const scroller = useRef();
   const [hidden, setHidden] = useState(0);
   const [fold, setFold] = useState(false);
@@ -1057,7 +1060,7 @@ function BayBar({ bays, hid, only, view, off, down, live, peek, onPeek }) {
       </div>
       <div class="meta">
         ${off ? html`<span class="st off" role="status">${ICON.off}Offline</span>`
-          : down.map((p) => html`<span class="st off" title=${p.error}>${ICON.off}${p.name} down</span>`)}
+          : down.map((p) => html`<${PeerDown} key=${p.name} p=${p} retry=${retryPeer} />`)}
         <${MemMeter} />
       </div>
     </nav>`;
@@ -9043,7 +9046,6 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
   const off = down.find((p) => p.name === target);
   const why = hostDown
     ? html`<b>${target} is unreachable${off?.error ? `: ${off.error}` : ""}.</b> ${lastHosts[dir] === target ? `You usually start ${dir} there. ` : ""}${other ? `Start on ${other} instead, or come back when ${target} is up.` : ""}`
-    : down.length ? `${down.map((p) => p.name).join(" and ")} ${down.length === 1 ? "is" : "are"} unreachable, so ${down.length === 1 ? "it" : "they"} can't be picked.`
     : lastHosts[dir] === host ? `Last time you used ${host} for this folder.` : "";
   const draft = !later && !!(prompt.trim() || files.length || (folder && folder !== ctxDir));
   const hasFiles = (e) => e.dataTransfer?.types?.includes("Files");
