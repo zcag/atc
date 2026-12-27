@@ -516,16 +516,16 @@ func (s *Server) call(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Reason, Say, From, Session, Via string
-		Wait, WhatsApp                  bool
-		Timeout                         int
+		Reason, From, Session, Via string
+		Wait, WhatsApp             bool
+		Timeout                    int
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	fromHub := req.Session != "" && req.Session == s.hubSID()
-	cr := hub.CallReq{Reason: req.Reason, Say: req.Say, From: req.From, Timeout: req.Timeout, WhatsApp: req.WhatsApp, Via: req.Via, Notify: fromHub && !req.Wait}
+	cr := hub.CallReq{Reason: req.Reason, From: req.From, Timeout: req.Timeout, WhatsApp: req.WhatsApp, Via: req.Via, Notify: fromHub && !req.Wait}
 	if fromHub {
 		cr.From = ""
 	}

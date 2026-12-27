@@ -673,24 +673,6 @@ func TestCallOpeningWrittenWhileRinging(t *testing.T) {
 	}
 }
 
-func TestCallSaysOnlyWhatIsMeantForThem(t *testing.T) {
-	var dialed map[string]string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/dial" {
-			json.NewDecoder(r.Body).Decode(&dialed)
-		}
-		json.NewEncoder(w).Encode(lineState{"idle", map[bool]string{true: "idle", false: "active"}[dialed == nil]})
-	}))
-	t.Cleanup(srv.Close)
-	r := newRig(t, CallConfig{URL: srv.URL, Number: "+900", Poll: 10 * time.Millisecond})
-	if out, err := r.h.Call(context.Background(), CallReq{Reason: "ask, then run X", Say: " The door is open. ", Via: "phone"}); out != Answered || err != nil {
-		t.Fatal(out, err)
-	}
-	if dialed["say"] != "The door is open." || dialed["reason"] != "ask, then run X" {
-		t.Fatalf("dialed %v", dialed)
-	}
-}
-
 func TestCallNotAnsweredTellsTheChannel(t *testing.T) {
 	l := &line_{states: []lineState{{"idle", "idle"}, {"offhook", "dialing"}, {"idle", "disconnected"}}}
 	r := newRig(t, CallConfig{URL: l.server(t).URL, Number: "+900", Poll: 10 * time.Millisecond})

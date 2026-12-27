@@ -120,7 +120,6 @@ def replying(events, wait_ms=0):
     t.commit.set(), t.may_speak.set()
     t.checked, t.history, t.speaking, t.said = [], [], [], []
     t.unfinished = t.opened = t.heard = None
-    t.unheard = False
     t.cut, t.moving, t.opening, t.holding, t.leaving = False, True, False, False, False
     t.line_check, t.rate, t.app, t.a.prebuffer, t.a.topic_pause_ms, t.a.chunk_sentences = lambda _: False, talk.RATE, False, 0, 0, 2
     t.show = t.revoice = lambda **kw: None
@@ -256,7 +255,7 @@ class LocalOpening(unittest.IsolatedAsyncioTestCase):
         t = talk.Talk.__new__(talk.Talk)
         t.lang, t.packs, t.first = "tr", {"tr": Pack("tr", "delta", "Ada")}, None
         t.history, t.said, t.events, t.asked, t.opened = [], [], [], [], None
-        t.say = lambda text, _: t.said.append(text) or [text, 1, True, b"", "canned"]
+        t.say = lambda text, _: t.said.append(text)
         t.log = lambda **kw: t.events.append(kw)
 
         async def check(_):
