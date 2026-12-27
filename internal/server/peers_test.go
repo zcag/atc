@@ -78,8 +78,4 @@ func TestDownPeerKeepsItsLastSessions(t *testing.T) {
 	if other := f.gather(context.Background(), "/api/history?local=1"); len(other) != 0 {
 		t.Fatalf("only the session list is kept: %+v", other)
 	}
-	up.Store(true)
-	if err := f.retry(context.Background(), "laptop"); err != nil || f.isDown("laptop") {
-		t.Fatalf("retry: %v, down=%v", err, f.isDown("laptop"))
-	}
 }

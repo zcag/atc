@@ -138,22 +138,6 @@ func (f *fleet) answered(name string) {
 	f.seen[name] = time.Now()
 }
 
-// retry asks a down peer once, now, rather than waiting for the next probe.
-func (f *fleet) retry(ctx context.Context, name string) error {
-	p := f.peer(name)
-	if p == nil {
-		return fmt.Errorf("no machine called %s", name)
-	}
-	ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
-	defer cancel()
-	var me any
-	if err := f.fetch(ctx, *p, "/api/me", &me); err != nil {
-		return err
-	}
-	f.answered(name)
-	return nil
-}
-
 func (f *fleet) probe(p Peer) {
 	for {
 		time.Sleep(probeEvery)

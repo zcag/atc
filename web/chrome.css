@@ -52,7 +52,6 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .bays .meta { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4) 0 var(--s2); font-size: var(--fs-small); color: var(--dim); white-space: nowrap; flex: none; }
 .bays .meta:empty { display: none; }
 .bays .meta .st { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--s1); border: 0; border-radius: var(--r1); background: none; color: var(--dim); font: inherit; }
-.bays .meta button.st:hover { color: var(--ink); background: var(--chrome-hi); }
 .bays .meta .st svg { width: 14px; height: 14px; flex: none; }
 .bays .meta .num { font-family: var(--mono); color: var(--ink); }
 .mm { position: relative; display: inline-block; width: 28px; height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; }

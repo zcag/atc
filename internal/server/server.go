@@ -335,14 +335,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/caps/{id}/test", s.capsTest)
 	mux.HandleFunc("PUT /api/settings", s.putSettings)
 	mux.HandleFunc("GET /api/me", func(w http.ResponseWriter, r *http.Request) { reply(w, s.me()) })
-	mux.HandleFunc("POST /api/peers/{name}/retry", func(w http.ResponseWriter, r *http.Request) {
-		if err := s.fleet.retry(r.Context(), r.PathValue("name")); err != nil {
-			http.Error(w, err.Error(), http.StatusBadGateway)
-			return
-		}
-		s.refresh()
-		reply(w, s.me())
-	})
 	mux.HandleFunc("POST /api/login", s.login)
 	mux.HandleFunc("POST /api/pair", s.pairStart)
 	mux.HandleFunc("POST "+pair.ClaimPath, s.pairClaim)

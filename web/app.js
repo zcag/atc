@@ -457,7 +457,6 @@ function App() {
     return () => { es.close(); clearTimeout(lost); clearInterval(quiet); removeEventListener("offline", gone); removeEventListener("online", back); };
   }, [me, link]);
   const retry = () => { relink((n) => n + 1); return api("/api/me").then(setMe, () => say("Still offline.")); };
-  const retryPeer = (name) => api(`/api/peers/${encodeURIComponent(name)}/retry`, { method: "POST" }).then(setMe, () => say(`${name} still isn't answering.`));
 
   useEffect(() => {
     if (!me) return;
@@ -765,7 +764,7 @@ function App() {
 
   return html`
     <div class="app ${assistView ? "assisting" : ""} ${phone && screen === "session" ? "insession" : ""}">
-    <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} down=${down} live=${live} retryPeer=${retryPeer} peek=${peek} onPeek=${setPeek} />
+    <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} live=${live} peek=${peek} onPeek=${setPeek} />
     <${StaleLines} off=${off} stale=${claudeStale} retry=${retry} />
     ${peek && html`<${BayPeek} key=${peek} bay=${peek} live=${live} hist=${hist} more=${canMore && moreHist} sel=${sel} say=${say} onClose=${() => setPeek(null)} />`}
     ${settings ? html`<main class="shell scr"><${SettingsPage} me=${me} say=${say} onClose=${closeSettings} /></main>`
@@ -978,12 +977,6 @@ function StaleLines({ off, stale, retry }) {
     : stale && html`<${StaleLine}>Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`}</div>`;
 }
 
-function PeerDown({ p, retry }) {
-  const [busy, setBusy] = useState(false);
-  const run = () => { setBusy(true); retry(p.name).finally(() => setBusy(false)); };
-  return html`<button class="st off" aria-busy=${busy} disabled=${busy} onClick=${run} title=${`${p.name} hasn't answered since ${hhmm(STALE.hosts[p.name])}. Its sessions show what was there then. Click to try it now.`}>${ICON.off}${p.name} down</button>`;
-}
-
 function MemMeter() {
   const b = useMachineBrief();
   const m = b?.machine;
@@ -995,7 +988,7 @@ function MemMeter() {
 
 const parkedFold = (bays, only) => bays.map((b, i) => ({ b, i })).filter(({ b }) => b.parked && b.name !== only);
 
-function BayBar({ bays, hid, only, view, off, down, live, retryPeer, peek, onPeek }) {
+function BayBar({ bays, hid, only, view, off, live, peek, onPeek }) {
   const scroller = useRef();
   const [hidden, setHidden] = useState(0);
   const [fold, setFold] = useState(false);
@@ -1059,8 +1052,7 @@ function BayBar({ bays, hid, only, view, off, down, live, retryPeer, peek, onPee
         </span>
       </div>
       <div class="meta">
-        ${off ? html`<span class="st off" role="status">${ICON.off}Offline</span>`
-          : down.map((p) => html`<${PeerDown} key=${p.name} p=${p} retry=${retryPeer} />`)}
+        ${off > 0 && html`<span class="st off" role="status">${ICON.off}Offline</span>`}
         <${MemMeter} />
       </div>
     </nav>`;
@@ -1723,7 +1715,7 @@ function Hold({ live, me, down, limits, say }) {
   const tabBtn = (id, label, n, cls) => html`<button aria-pressed=${tab === id} onClick=${() => setTab(id)}>${label}${n > 0 && html`<i class=${cls}>${n}</i>`}</button>`;
   return html`<div class="hold">
     <div class="htiles">
-      ${(me.hosts || [me.host]).filter(Boolean).map((h) => { const off = offline.includes(h); return html`<div class="htile host"><span>${h}</span><b class=${off ? "off" : "up"}>${off ? "down" : "up"}</b></div>`; })}
+      ${(me.hosts || [me.host]).filter((h) => h && !offline.includes(h)).map((h) => html`<div class="htile host"><span>${h}</span><b class="up">up</b></div>`)}
       ${tile("usage", used, USAGE)}
       ${tile("mem", mem, RESOURCES)}
     </div>
