@@ -115,7 +115,8 @@ which slows a Higgs render by 1% loaded and 3% at four picks a second.
   lines vary and name what is read, so he kept it to listen to and may turn it back off: put those tools back in
   `QUIET_TOOLS` in `picker.py`.
 - **Hold lines** come from `PICK_HOLDS` by what the open tool waits on, with no model.
-- **The opening of a call delta makes** to the user, when the hub passed a reason: written from it (about 0.3-0.5 s)
+- **The opening of a call delta makes** to the user, only with `--picker-opening`, off by default: a small
+  model rewording a reason can get a fact wrong (12 minutes became 12 hours), which matters most on an alarm. When on: written from it (about 0.3-0.5 s)
   and voiced while it rings, so it is ready at pickup instead of waiting for the assistant's (one call: 5.6 s to the
   first word). The assistant isn't asked for an opening; the user's first reply reaches it with `OPENED`, what was
   said. An opening that isn't voiced in time, or fails its check (his name missing, code, too long), gives the
@@ -134,6 +135,17 @@ error, a line that fails its check (too long, code, a repeat) or a bug in `picke
 goes to the rules without it. A server that is down at the start of a call, or two misses in a row, turn it off for the
 call. `pick`, `picker` (misses) and `progress` lines in `turns.jsonl` show each choice and its time.
 `test/test_picker.py` runs it against a fake server that is down, slow, broken or talking nonsense.
+
+## When the assistant can't speak on a call it asked for
+
+A call delta makes to the user has a line of its own to fall back on, voiced while it rings: `atc call --say TEXT`, or the
+pack's `STAND_IN`, whose render is kept on disk and so needs no voice server. It plays `--stand-in-ms` (4 s) after they
+pick up when none of an opening has been heard, whatever the reason (`opening` by `fallback` in `turns.jsonl`), or at
+once when the opening has already failed. From then on what they say goes to the assistant without waiting for its running
+turn, and what it writes before it has read that, the late opening included, is dropped. With nothing from the assistant
+`--pass-on-ms` (3 s) after their answer they hear `PASSED_ON`, once a call. Words the hub could not take by the end of
+the call wait in `owed-<line>.jsonl` beside the calls and go in when it is back. `history.json` holds only what was heard
+aloud. Guests don't get the line. `test/test_stand_in.py` runs all of it through `phone()` with a fake line, hub and voice.
 
 ## Testing without a phone
 

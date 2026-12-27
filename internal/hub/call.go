@@ -34,6 +34,7 @@ const (
 
 type call struct {
 	reason, from string
+	say          string
 	at           time.Time
 	answered     bool
 	told         bool
@@ -111,8 +112,11 @@ func (c CallConfig) onCall(ctx context.Context) bool {
 
 var ErrNoPhone = errors.New("no phone line configured (ATC_CALL_LINE)")
 
+// CallReq is one call to the user. Reason is for the assistant and may hold instructions; Say is a sentence for the
+// user, spoken by the line itself when the assistant has said nothing a few seconds after they picked up.
 type CallReq struct {
 	Reason   string `json:"reason"`
+	Say      string `json:"say,omitempty"`
 	From     string `json:"from,omitempty"`
 	Notify   bool   `json:"notify,omitempty"`
 	Timeout  int    `json:"timeout,omitempty"`
@@ -156,7 +160,7 @@ func (h *Hub) Call(ctx context.Context, r CallReq) (string, error) {
 		h.mu.Unlock()
 		return Busy, nil
 	}
-	pc := &call{reason: strings.TrimSpace(r.Reason), from: strings.TrimSpace(r.From), at: h.cfg.Now()}
+	pc := &call{reason: strings.TrimSpace(r.Reason), from: strings.TrimSpace(r.From), say: strings.TrimSpace(r.Say), at: h.cfg.Now()}
 	if h.onLine != "" {
 		pc.answered = true
 		h.call = pc
@@ -235,6 +239,9 @@ func (h *Hub) ring(ctx context.Context, pc *call, via string, deadline time.Time
 	}
 	if pc.reason != "" {
 		dial["reason"] = pc.reason
+	}
+	if pc.say != "" {
+		dial["say"] = pc.say
 	}
 	if err := c.post(ctx, "/dial", dial); err != nil {
 		return "", err

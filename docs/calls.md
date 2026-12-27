@@ -76,7 +76,7 @@ Smaller Apple Silicon chips have not been measured.
 ## Calling the user
 
 ```sh
-atc call [--reason TEXT] [--wait] [--timeout 45s] [--app | --phone | --whatsapp]
+atc call [--reason TEXT] [--say TEXT] [--wait] [--timeout 45s] [--app | --phone | --whatsapp]
 ```
 
 rings the user with the assistant on the line, on the atc app first and on the SIM phone line when
@@ -90,6 +90,11 @@ assistant's own calls come back on the channel it was busy with). `--wait` print
 `answered`, `no-answer` or `busy` (a call is already on). A call they decline in the app is not
 retried on the phone line. `--app` and `--phone` pin one line; `--whatsapp` makes it a WhatsApp voice
 call from the bot account instead.
+
+When the assistant can't speak (its own turn is still running, it is stuck or restarting), the line itself says why it
+called 4 s after they pick up: the sentence in `--say`, spoken word for word, or a general one with none. `--reason` is
+never read out as it is, since it can hold instructions. What they answer goes to the assistant, now or once it is back,
+and when it stays silent they hear once that it was noted. The hub itself has to be up for a call to be placed at all.
 
 ## Calling someone else
 

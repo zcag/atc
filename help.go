@@ -527,9 +527,10 @@ Sessions, see docs/whatsapp.md) are never the guests': only their owner talks th
 	},
 	"call": {
 		what:  "ring the user, with the assistant on the line.",
-		usage: []string{"[--reason TEXT] [--wait] [--timeout 45s] [--app | --phone | --whatsapp]"},
+		usage: []string{"[--reason TEXT] [--say TEXT] [--wait] [--timeout 45s] [--app | --phone | --whatsapp]"},
 		flags: [][2]string{
-			{"--reason TEXT", "why you are calling and what to tell them"},
+			{"--reason TEXT", "why you are calling and what to tell them; the assistant reads it"},
+			{"--say TEXT", "one plain sentence they hear if the assistant can't speak within 4 s of them picking up (default: a general one)"},
 			{"--wait", "wait for the outcome and print it: answered, no-answer or busy"},
 			{"--timeout D", "how long it rings (default 45s)"},
 			{"--app", "only the atc app, no fallback to the phone line"},

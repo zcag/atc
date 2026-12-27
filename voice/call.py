@@ -655,7 +655,7 @@ async def command(msg, line=None):
         rec.update(start=time.time(), direction="out", answered=False, number=msg["number"], via=msg.get("via", "phone"),
                    **({"guest": guest} if guest else {}))
         await broadcast({"event": "dialing", "via": msg.get("via", "phone"), "number": msg["number"], "guest": guest or None,
-                         "reason": msg.get("reason", "")}, "app" if msg.get("via") == "app" else "device")
+                         "reason": msg.get("reason", ""), "say": msg.get("say", "")}, "app" if msg.get("via") == "app" else "device")
     if not on_device:
         return await app_command(msg)
     if msg.get("via") == "whatsapp" or (wa.get("phase") and msg.get("cmd") in ("answer", "hangup")):

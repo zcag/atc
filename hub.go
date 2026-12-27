@@ -172,7 +172,7 @@ func callNumber() string {
 }
 
 func callCmd(args []string) error {
-	var reason, via string
+	var reason, say, via string
 	var wait bool
 	timeout := 45 * time.Second
 	for i := 0; i < len(args); i++ {
@@ -194,6 +194,8 @@ func callCmd(args []string) error {
 			reason = strings.TrimSpace(reason + " " + a)
 		case flag == "reason" || flag == "r":
 			reason, err = val()
+		case flag == "say":
+			say, err = val()
 		case flag == "wait" || flag == "w":
 			wait = true
 		case flag == "app" || flag == "phone" || flag == "whatsapp":
@@ -212,7 +214,7 @@ func callCmd(args []string) error {
 	}
 	c := client.Load()
 	live, _ := c.Live()
-	out, err := c.Call(map[string]any{"reason": reason, "wait": wait, "timeout": int(timeout.Seconds()), "via": via,
+	out, err := c.Call(map[string]any{"reason": reason, "say": say, "wait": wait, "timeout": int(timeout.Seconds()), "via": via,
 		"from": client.From(live, client.Sign{Report: true}), "session": os.Getenv("CLAUDE_CODE_SESSION_ID")})
 	if err != nil {
 		return err
