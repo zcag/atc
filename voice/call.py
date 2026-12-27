@@ -20,6 +20,7 @@ CONTROL_PORT, AUDIO_PORT = 18807, 18808
 PORT = int(os.environ.get("DELTA_CALL_PORT", "8807"))
 DIAL_ALLOW = [re.sub(r"\D", "", n)[-10:] for n in os.environ.get("DELTA_CALL_DIAL_ALLOW", "").split(",") if n.strip()]
 APP_NUMBER = os.environ.get("DELTA_CALL_APP_NUMBER", "atc")
+PING_S, DEAF_PINGS = 2, 4
 APP_GRACE = float(os.environ.get("DELTA_CALL_APP_GRACE", "8"))
 BRIDGE = os.environ.get("DELTA_CALL_BRIDGE", "1") != "0"
 STATE = os.path.expanduser(os.environ.get("TALK_STATE") or "~/.local/state/atc/voice")
@@ -36,6 +37,7 @@ control: asyncio.StreamWriter | None = None
 audio: dict = {}
 call: dict = {}
 app_call: dict = {}
+heard = {"unanswered": 0, "call": "idle", "precise": "idle"}
 dropped = {"n": 0}
 
 
@@ -477,16 +479,71 @@ async def run_bridge():
         proc = await asyncio.create_subprocess_exec(
             "adb", "shell", f"CLASSPATH={REMOTE_DEX} app_process / CallBridge 2>&1",
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT)
-        reader = None
+        minder = None
         async for line in proc.stdout:
             print("bridge:", line.decode().rstrip(), flush=True)
-            if b"ready" in line and not reader:
-                reader = asyncio.create_task(read_control())
-        status["bridge"] = "down"
-        if reader:
-            reader.cancel()
-        await broadcast({"event": "bridge", **status}, "device")
+            if b"ready" in line and not minder:
+                minder = asyncio.create_task(mind_bridge(proc))
+        if minder:
+            minder.cancel()
+        await set_bridge("down")
         await asyncio.sleep(3)
+
+
+async def set_bridge(state):
+    """up: the phone answers and hears its calls. deaf: it runs, but a call would go unnoticed."""
+    if status["bridge"] != state:
+        print("bridge:", status["bridge"], "->", state, flush=True)
+        status["bridge"] = state
+        await broadcast({"event": "bridge", **status}, "device")
+
+
+async def mind_bridge(proc):
+    """Reads and pings the bridge for as long as both work, then stops it, so run_bridge starts a new one."""
+    global control
+    tasks = []
+    try:
+        r, control = await asyncio.open_connection("127.0.0.1", CONTROL_PORT)
+        heard["unanswered"] = 0
+        tasks = [asyncio.create_task(read_control(r)), asyncio.create_task(ping_bridge())]
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        why = next((repr(t.exception()) for t in tasks if t.done() and t.exception()), "the control connection closed")
+    except OSError as e:
+        why = repr(e)
+    finally:
+        for t in tasks:
+            t.cancel()
+        if control:
+            control.close()
+        control = None
+    print("bridge: starting it again:", why, flush=True)
+    await set_bridge("down")
+    if proc.returncode is None:
+        proc.terminate()
+
+
+async def ping_bridge():
+    """Counts pings rather than seconds, so a stall on this side is not taken for a silent phone. A call whose audio
+    still flows is left alone."""
+    while True:
+        if heard["unanswered"] >= DEAF_PINGS:
+            await set_bridge("deaf")
+            if not audio:
+                raise TimeoutError(f"no answer to {heard['unanswered']} pings")
+        heard["unanswered"] += 1
+        await bridge_send({"cmd": "ping"})
+        await asyncio.sleep(PING_S)
+
+
+async def missed(event):
+    """A pong carries the phone's whole state. Where it differs from the last event, that event never arrived: the pong
+    is turned into it. Returns whether there was one."""
+    await set_bridge("up" if event.pop("listening") else "deaf")
+    changed = [k for k in ("call", "precise") if event.get(k, heard[k]) != heard[k]]
+    if changed:
+        print("bridge: missed", ", ".join(f"{k} {heard[k]} -> {event[k]}" for k in changed), flush=True)
+        event["event"] = "state" if "call" in changed else "precise"
+    return bool(changed)
 
 
 other: dict = {}
@@ -523,13 +580,13 @@ def elsewhere(event):
     return False
 
 
-async def read_control():
-    global control
-    r, control = await asyncio.open_connection("127.0.0.1", CONTROL_PORT)
-    status["bridge"] = "up"
-    await broadcast({"event": "bridge", **status}, "device")
+async def read_control(r):
     async for line in r:
         event = json.loads(line)
+        heard["unanswered"] = 0
+        if event.get("event") == "pong" and not await missed(event):
+            continue
+        heard.update({k: event[k] for k in ("call", "precise") if k in event})
         if elsewhere(event):
             print("event (another call):", json.dumps(event), flush=True)
             continue
@@ -581,7 +638,12 @@ async def command(msg, line=None):
     if msg.get("cmd") == "folder":
         (app_call if on_app else call)["talk"] = msg.get("id")
         return None
+    on_device = not on_app and msg.get("via") != "app"
+    if on_device and control is None:
+        return {"event": "error", "error": "bridge not connected"}
     if msg.get("cmd") == "dial":
+        if on_device and status["bridge"] != "up":
+            return {"event": "error", "error": f"the phone's bridge is {status['bridge']}: nobody would speak on this call"}
         digits = re.sub(r"\D", "", str(msg.get("number", "")))
         if (app_status["call"] != "idle" or app.get("phase")) if msg.get("via") == "app" else (status["call"] != "idle" or wa.get("phase")):
             return {"event": "error", "error": "line busy"}
@@ -594,14 +656,11 @@ async def command(msg, line=None):
                    **({"guest": guest} if guest else {}))
         await broadcast({"event": "dialing", "via": msg.get("via", "phone"), "number": msg["number"], "guest": guest or None,
                          "reason": msg.get("reason", "")}, "app" if msg.get("via") == "app" else "device")
-    if on_app or msg.get("via") == "app":
+    if not on_device:
         return await app_command(msg)
     if msg.get("via") == "whatsapp" or (wa.get("phase") and msg.get("cmd") in ("answer", "hangup")):
         return await wa_command(msg)
-    if control is None:
-        return {"event": "error", "error": "bridge not connected"}
-    control.write((json.dumps(msg) + "\n").encode())
-    await control.drain()
+    await bridge_send(msg)
     return {"event": "sent", "cmd": msg.get("cmd")}
 
 

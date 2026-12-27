@@ -140,3 +140,15 @@ call. `pick`, `picker` (misses) and `progress` lines in `turns.jsonl` show each 
 `talk.py --sim caller.wav --hub http://127.0.0.1:<port> --lang en --end-ms 700` plays a WAV as the caller through the
 whole pipeline and leaves `call.wav`, `turns.jsonl` and `debug.jsonl` in its `--out`. `DELTA_CALL_BRIDGE=0
 DELTA_CALL_PORT=8817 call.py` is a line with no phone; `ATC_CALL_TEST_LINE` sends test app calls to it.
+
+## Is the phone line listening?
+
+`/status` has `"bridge": "up"` only while the phone answers `call.py`'s pings (every 2 s) and its listener agrees with the
+call state Android itself reports. Otherwise it is `deaf` (a dial is refused) or `down`, and recovers by itself: each pong
+carries the whole call state, so an event that got lost is made up from the next one (`bridge: missed` in the journal), a
+listener that missed a change is registered again (`deaf: the call is ...`), and a bridge that stops answering is started
+again unless a call's audio still flows. The bridge sends its events to whoever sent the last command, so something that only opens
+the port can't take them; it is logged as `control: a client left without a command`.
+
+`test/test_deaf.py` covers `call.py`'s half (`make check`). `test/bridge_on_phone.py SERIAL` runs a second bridge on the phone,
+beside the live one and without a call; run it after any change to `CallBridge.java`.

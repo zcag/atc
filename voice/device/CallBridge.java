@@ -27,6 +27,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 public class CallBridge {
@@ -36,10 +37,18 @@ public class CallBridge {
     static final String[] PRECISE = {"idle", "active", "holding", "dialing", "alerting", "incoming", "waiting", "disconnected", "disconnecting"};
     static final String[] SIMPLE = {"idle", "ringing", "offhook"};
 
+    static final int POLL_MS = 1000, DEAF_POLLS = 3, DEAD_POLLS = 10;
+
+    static final Object out = new Object();
     static OutputStream control;
     static final JSONObject state = new JSONObject();
     static volatile LocalSocket audio;
+    static String socket = "delta-call";
+    static TelephonyManager telephony;
+    static PhoneStateListener listener;
     static boolean listening;
+    static volatile int heard;
+    static volatile boolean hearing = true, calledBack;
 
     static class ShellContext extends ContextWrapper {
         ShellContext() { super(null); }
@@ -80,24 +89,34 @@ public class CallBridge {
         throw new NoSuchMethodException(name);
     }
 
-    static synchronized void emit(JSONObject event) {
-        if (control == null) return;
-        try {
-            control.write((event.toString() + "\n").getBytes(StandardCharsets.UTF_8));
-            control.flush();
-        } catch (IOException e) { control = null; }
+    static void emit(JSONObject event) {
+        synchronized (out) {
+            if (control == null) return;
+            try {
+                control.write((event.toString() + "\n").getBytes(StandardCharsets.UTF_8));
+                control.flush();
+            } catch (IOException e) {
+                System.out.println("control client lost: " + e);
+                control = null;
+            }
+        }
     }
 
     static void update(String key, Object value, String event) {
         try {
-            synchronized (state) { state.put(key, value); }
-            JSONObject e = new JSONObject(state.toString()).put("event", event);
-            emit(e);
+            synchronized (state) {
+                state.put(key, value);
+                emit(new JSONObject(state.toString()).put("event", event));
+            }
         } catch (Exception ignored) {}
     }
 
     static void command(JSONObject c) throws Exception {
         String cmd = c.getString("cmd");
+        if (cmd.equals("ping")) {
+            synchronized (state) { emit(new JSONObject(state.toString()).put("event", "pong").put("listening", hearing)); }
+            return;
+        }
         Object telecom = service("telecom", "com.android.internal.telecom.ITelecomService");
         switch (cmd) {
             case "answer":
@@ -109,27 +128,73 @@ public class CallBridge {
             case "dial": invoke(telecom, "placeCall", Uri.fromParts("tel", c.getString("number"), null), new Bundle()); break;
             case "mute": invoke(service("audio", "android.media.IAudioService"), "setMicrophoneMute", c.getBoolean("on")); break;
             case "state": break;
+            case "forget":
+                if (socket.equals("delta-call")) throw new IllegalArgumentException("forget is for a test bridge");
+                telephony.listen(listener, PhoneStateListener.LISTEN_NONE);
+                heard = 2;
+                update("call", SIMPLE[heard], "state");
+                break;
             default: throw new IllegalArgumentException("unknown cmd " + cmd);
         }
         update("last_cmd", cmd, "ok");
     }
 
     static void serveControl() {
-        try (LocalServerSocket server = new LocalServerSocket("delta-call")) {
+        try (LocalServerSocket server = new LocalServerSocket(socket)) {
             while (true) {
                 LocalSocket s = server.accept();
-                synchronized (CallBridge.class) { control = s.getOutputStream(); }
-                update("client", true, "hello");
-                new Thread(() -> {
-                    try (BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))) {
-                        for (String line; (line = in.readLine()) != null; ) {
-                            try { command(new JSONObject(line)); }
-                            catch (Exception e) { emit(new JSONObject().put("event", "error").put("error", String.valueOf(e.getCause() != null ? e.getCause() : e))); }
-                        }
-                    } catch (Exception ignored) {}
-                }).start();
+                new Thread(() -> serveClient(s)).start();
             }
         } catch (IOException e) { throw new RuntimeException(e); }
+    }
+
+    /** Events go to whoever sent the last command: a client that only connects, or sends something else, never gets them. */
+    static void serveClient(LocalSocket s) {
+        OutputStream reply = null;
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), StandardCharsets.UTF_8))) {
+            for (String line; (line = in.readLine()) != null; ) {
+                JSONObject c;
+                try {
+                    c = new JSONObject(line);
+                    c.getString("cmd");
+                } catch (JSONException e) {
+                    System.out.println("control: not a command: " + line.substring(0, Math.min(80, line.length())));
+                    continue;
+                }
+                if (reply == null) reply = s.getOutputStream();
+                synchronized (out) { control = reply; }
+                try { command(c); }
+                catch (Exception e) { emit(new JSONObject().put("event", "error").put("error", String.valueOf(e.getCause() != null ? e.getCause() : e))); }
+            }
+        } catch (Exception ignored) {}
+        if (reply == null) System.out.println("control: a client left without a command");
+        synchronized (out) { if (reply != null && control == reply) control = null; }
+        try { s.close(); } catch (IOException ignored) {}
+    }
+
+    static int realCall() throws Exception {
+        return (int) invoke(service("telecom", "com.android.internal.telecom.ITelecomService"), "getCallStateUsingPackage");
+    }
+
+    /** Android calls a new listener back at once, so one that was called back hears, even where the two states differ. */
+    static void watchListener() {
+        android.os.Handler main = new android.os.Handler(Looper.getMainLooper());
+        try {
+            for (int apart = 0; ; Thread.sleep(POLL_MS)) {
+                int real = realCall();
+                apart = real == heard ? 0 : apart + 1;
+                hearing = apart < DEAF_POLLS || apart > DEAF_POLLS && calledBack;
+                if (apart == DEAF_POLLS) {
+                    System.out.println("deaf: the call is " + SIMPLE[real] + ", last heard " + SIMPLE[heard] + "; listening again");
+                    calledBack = false;
+                    main.post(CallBridge::listen);
+                }
+                if (apart == DEAD_POLLS && !calledBack) throw new IllegalStateException("still deaf after listening again");
+            }
+        } catch (Exception e) {
+            e.printStackTrace(System.out);
+            Runtime.getRuntime().halt(1);
+        }
     }
 
     static Object call(Object target, String name, Class<?> type, Object arg) throws Exception {
@@ -232,7 +297,7 @@ public class CallBridge {
     }
 
     static void serveAudio() {
-        try (LocalServerSocket server = new LocalServerSocket("delta-call-audio")) {
+        try (LocalServerSocket server = new LocalServerSocket(socket + "-audio")) {
             while (true) {
                 LocalSocket s = server.accept();
                 if (audio != null) { s.close(); continue; }
@@ -344,17 +409,12 @@ public class CallBridge {
         if (s != null) try { s.shutdownInput(); s.close(); } catch (IOException ignored) {}
     }
 
-    public static void main(String[] args) throws Exception {
-        Looper.prepareMainLooper();
-        Class<?> tsm = Class.forName("android.os.TelephonyServiceManager");
-        Class.forName("android.telephony.TelephonyFrameworkInitializer").getMethod("setTelephonyServiceManager", tsm)
-                .invoke(null, tsm.getConstructor().newInstance());
-        update("call", "idle", "state");
-        new Thread(CallBridge::serveControl).start();
-        new Thread(CallBridge::serveAudio).start();
-        TelephonyManager tm = TelephonyManager.class.getDeclaredConstructor(Context.class).newInstance(new ShellContext());
-        tm.listen(new PhoneStateListener() {
+    static void listen() {
+        if (listener != null) telephony.listen(listener, PhoneStateListener.LISTEN_NONE);
+        listener = new PhoneStateListener() {
             @Override public void onCallStateChanged(int s, String number) {
+                heard = s;
+                calledBack = true;
                 if (!listening) System.out.println("delta-call bridge ready");
                 listening = true;
                 if (number != null && !number.isEmpty()) update("number", number, "number");
@@ -373,7 +433,22 @@ public class CallBridge {
                 int fg = s.getForegroundCallState(), ringing = s.getRingingCallState();
                 update("precise", PRECISE[ringing > 0 && fg <= 0 ? ringing : Math.max(fg, 0)], "precise");
             }
-        }, PhoneStateListener.LISTEN_CALL_STATE | 0x800);
+        };
+        telephony.listen(listener, PhoneStateListener.LISTEN_CALL_STATE | 0x800);
+    }
+
+    public static void main(String[] args) throws Exception {
+        if (args.length > 0) socket = args[0];
+        Looper.prepareMainLooper();
+        Class<?> tsm = Class.forName("android.os.TelephonyServiceManager");
+        Class.forName("android.telephony.TelephonyFrameworkInitializer").getMethod("setTelephonyServiceManager", tsm)
+                .invoke(null, tsm.getConstructor().newInstance());
+        update("call", "idle", "state");
+        new Thread(CallBridge::serveControl).start();
+        new Thread(CallBridge::serveAudio).start();
+        telephony = TelephonyManager.class.getDeclaredConstructor(Context.class).newInstance(new ShellContext());
+        listen();
+        new Thread(CallBridge::watchListener).start();
         new android.os.Handler(Looper.getMainLooper()).postDelayed(() -> {
             if (!listening) throw new IllegalStateException("no phone state callback: listener not registered");
         }, 5000);
