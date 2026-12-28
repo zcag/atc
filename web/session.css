@@ -13,6 +13,9 @@
 @container hd (max-width: 540px) { .hd :is(.usechip, .where) { display: none; } }
 .hd .l1 { display: flex; align-items: center; gap: var(--s2); height: 43px; min-width: 0; }
 .hd h1 { margin: 0; font-size: var(--fs-title); font-weight: 680; line-height: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: min(160px, 30%); flex: 0 1 auto; }
+.hd { touch-action: pan-y; }
+.hd[data-flip]::after { content: attr(data-flip); position: absolute; z-index: 2; inset: 0; display: grid; place-items: center start; padding: 0 var(--s4); background: var(--sunk); color: var(--dim); font-size: var(--fs-title); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.hd.armed[data-flip]::after { color: var(--ink); font-weight: 680; }
 .hd .rn { flex: 1; min-width: 0; height: 28px; padding: 0 var(--s2); border: 0; border-radius: var(--r1); box-shadow: inset 0 0 0 1px var(--line-strong); background: var(--strip); font-size: var(--fs-title); font-weight: 680; }
 .hd .where { font-family: var(--mono); font-size: var(--fs-small); color: var(--faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 100 auto; margin-left: var(--s1); }
 .hd .l1 .r { margin-left: auto; display: flex; align-items: center; gap: 2px; flex: none; }

@@ -20,6 +20,9 @@
   hold. *Held tall*: your sessions are tabs along the top, and a page sits above its conversation; drag the bar between them,
   double tap it to put it back at the hinge. Folding keeps your draft and the line you were reading. **Next** in a session's header
   goes to the next one waiting on you.
+- **The session before this one** is one move away: `alt s` from anywhere, `s` in a session, a tap on **Session** when it is
+  already on, or a finger across the session's header. The same again brings you back.
+- **Back** on an Android phone closes what is open over the page first: a menu, New session, a file, the palette.
 - **Transcript** is the conversation as something to read, and it opens at the end: your last
   prompt at the top, Claude's reply below it, and the turns you have already read folded into one
   line each above (the ones that arrived since you last looked stay open). It covers the whole

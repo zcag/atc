@@ -627,6 +627,7 @@ function App() {
         KeyH: () => stepBay(-1),
         KeyL: () => stepBay(1),
         KeyW: nextWaiting,
+        KeyS: () => flipSession(k.route) || say("No session before this one yet."),
         KeyR: () => {
           const a = document.activeElement;
           if (a?.closest?.(".composer")) leaveComposer(a);
@@ -684,7 +685,7 @@ function App() {
       }
       const move = { j: 1, ArrowDown: 1, k: -1, ArrowUp: -1 }[e.key];
       const act = {
-        s: () => goBay(BAY.only, k.live, true),
+        s: () => (k.route && flipSession(k.route)) || goBay(BAY.only, k.live, true),
         b: () => { rememberBay(BAY.only, { view: "board" }); go(null); },
         g: () => (location.hash = pagesHash()),
         ".": () => (Call.live() ? returnToCall() : openAssistant()),
@@ -747,6 +748,7 @@ function App() {
 
   const all = every || [];
   const sel = route && (all.find((s) => s.id === route || s.sessionId === route) || past[route]);
+  if (sel) visit(sel.sessionId);
   const assistView = assisting || isAssistant(sel);
   const screen = assistView ? "assistant" : route || shellAt ? "session" : pagesAt ? "pages" : scr || "board";
   const wasOn = TIME_ON?.sessionId;
@@ -943,6 +945,12 @@ function baysOf(live, keep) {
   return [...out.filter((b) => !b.parked), ...out.filter((b) => b.parked)];
 }
 
+/** The session you are in and the one before it, on this device. */
+const VISITED = { now: null, before: null };
+const visit = (k) => { if (k && k !== VISITED.now) { VISITED.before = VISITED.now; VISITED.now = k; } };
+const flipTo = (route) => (route ? VISITED.before : VISITED.now);
+const flipSession = (route) => { const k = flipTo(route); k && go(k); return !!k; };
+
 function goBay(name, live, session) {
   BAY.set(name);
   const inBay = (s) => !name || bayOf(s) === name;
@@ -1048,7 +1056,7 @@ function BayBar({ bays, hid, only, view, off, live, peek, onPeek }) {
       <div class="views">
         <button class="btn quiet icon" onClick=${() => PALETTE_OPEN()} aria-label="Search and commands" aria-keyshortcuts=${ariaKeys("palette")} title=${tip("palette", "Search and commands")}>${ICON.search}</button>
         <span class="seg" role="group" aria-label="View">
-          ${view_("session", "Session", () => goBay(only, live, true))}
+          ${view_("session", "Session", () => (view === "session" && flipSession(true)) || goBay(only, live, true))}
           ${view_("board", "Board", () => { rememberBay(only, { view: "board" }); go(null); })}
           ${view_("pages", "Pages", () => (location.hash = pagesHash()))}
           ${SCREENS[view] && html`<button aria-pressed="true" aria-current="page">${SCREENS[view]}</button>`}
@@ -1227,7 +1235,7 @@ function TabBar({ view, onTalk, waits }) {
       ${tab(false, ICON.search, "Search", () => PALETTE_OPEN())}
       ${tab(adding, ICON.plus, "New", () => setAdding(true))}
     </nav>
-    ${adding && html`<${MenuSheet} aria="New" onClose=${() => setAdding(false)}><${MenuItems} sheet onPick=${(it) => { setAdding(false); it.run(); }} items=${[
+    ${adding && html`<${MenuSheet} aria="New" onClose=${() => setAdding(false)}><${MenuItems} sheet onPick=${(it) => pickFrom(() => setAdding(false), it.run)} items=${[
       { label: "New session", icon: "plus", run: () => NEW_SESSION() },
       { label: "New shell", icon: "term", run: () => NEW_SHELL() },
     ]} /><//>`}`;
@@ -1287,6 +1295,7 @@ function Glance({ hub, live, agents, runs, only, say }) {
 const Keys = ({ k }) => k.split(" ").map((x) => (x === "…" ? html`<span class="to">…</span>` : html`<kbd>${x}</kbd>`));
 
 function KeysOverlay({ onClose }) {
+  useLayer(onClose);
   const [q, setQ] = useState("");
   const groups = KEY_GROUPS.map(([g, note, rows]) => [g, note, rows.filter((r) => !q.trim() || keyMatches(q, [g, note], r))]).filter(([, , rows]) => rows.length);
   return html`
@@ -2721,8 +2730,9 @@ function QuickMenu({ quick, say, onClose }) {
   const sheet = usePhone() || touch || !rect;
   const items = sessionActions(s, say, { open: true });
   const box = useRef();
-  const pick = (it) => { onClose(); it.run(); };
+  const pick = (it) => pickFrom(onClose, it.run);
   useMenuKeys(box, true, onClose);
+  useLayer(onClose, !sheet);
   useEffect(() => {
     const rows = document.querySelectorAll(`[data-sid="${CSS.escape(s.sessionId)}"]`);
     rows.forEach((el) => el.classList.add("ctx"));
@@ -2760,7 +2770,41 @@ function scrollWhenThere(sel, tries = 20) {
   else if (tries > 0) setTimeout(() => scrollWhenThere(sel, tries - 1), 100);
 }
 
+/** A finger across a session's header goes to the session before this one, with its name showing on the way. */
+function useFlipSwipe(live) {
+  const at = useRef(null);
+  const down = (e) => { if (e.pointerType === "touch" && !zoomed() && !e.target.closest("input, .menu, .veil")) at.current = { x: e.clientX, y: e.clientY, on: false }; };
+  const move = (e) => {
+    const w = at.current, el = e.currentTarget;
+    if (!w) return;
+    const dx = e.clientX - w.x, dy = e.clientY - w.y;
+    if (!w.on) {
+      if (Math.abs(dy) > 12 && Math.abs(dy) > Math.abs(dx)) return void (at.current = null);
+      if (Math.abs(dx) < 12 || Math.abs(dx) < 1.5 * Math.abs(dy)) return;
+      const to = VISITED.before && (live || []).find((x) => x.sessionId === VISITED.before);
+      w.on = true;
+      el.setPointerCapture?.(e.pointerId);
+      el.dataset.flip = VISITED.before ? to?.title || "The session before" : "No session before this one yet";
+    }
+    const armed = !!VISITED.before && Math.abs(dx) > 70;
+    if (armed !== !!w.armed) { w.armed = armed; el.classList.toggle("armed", armed); if (armed) navigator.vibrate?.(10); }
+  };
+  const up = (e) => {
+    const w = at.current, el = e.currentTarget;
+    at.current = null;
+    if (!w?.on) return;
+    delete el.dataset.flip;
+    el.classList.remove("armed");
+    const stop = (c) => { c.preventDefault(); c.stopPropagation(); };
+    el.addEventListener("click", stop, { capture: true, once: true });
+    setTimeout(() => el.removeEventListener("click", stop, true), 50);
+    if (w.armed && e.type === "pointerup") flipSession(true);
+  };
+  return { onPointerDown: down, onPointerMove: move, onPointerUp: up, onPointerCancel: up };
+}
+
 function Session({ s, say, live, panes, togglePane, back = backHome }) {
+  const flip = useFlipSwipe(live);
   const canAttach = s.attachable;
   const hasTerm = s.kind !== "hub";
   const auto = useRef(AUTO_PANE);
@@ -2920,7 +2964,7 @@ function Session({ s, say, live, panes, togglePane, back = backHome }) {
   const chatMenu = mode === "chat" || sideBySide;
 
   return html`
-    <header class="hd">
+    <header class="hd" ...${flip}>
       <div class="l1">
         <button class="kb back" onClick=${spread ? () => choose("chat") : back} aria-label=${spread ? "Back to the list" : "Back"}>${ICON.back}<span class="bk">Back</span>${elsewhere > 0 && html`<i class="bdot" title=${`${elsewhere} more waiting on you`}></i>`}</button>
         <${StateBlock} s=${s} />
@@ -3080,6 +3124,7 @@ function SummaryBar({ s, say, onFull }) {
   };
   const again = () => api(`/api/sessions/${s.sessionId}/summary`, { method: "POST" }).then(() => say("Summarizing again…"), (e) => say(e.message));
   const full = () => { setSheet(false); onFull(); };
+  useLayer(() => setSheet(false), sheet);
   const chips = replyable(s);
   const pick = (text) => {
     setSending(true);
@@ -3179,6 +3224,7 @@ function useMenuKeys(box, open, close) {
 }
 
 function MenuSheet({ aria, head, foot, onClose, children }) {
+  useLayer(onClose);
   return html`<div class="veil mveil" onPointerDown=${(e) => e.target === e.currentTarget && onClose()}>
     <div class="msheet" role="menu" aria-label=${aria}><i class="grab" aria-hidden="true"></i>${head}${children}${foot}</div></div>`;
 }
@@ -3188,8 +3234,9 @@ function Menu({ busy, items, label = ICON.more, cls = "icon", aria = "More actio
   const box = useRef();
   const bottom = usePhone();
   const close = () => setOpen(false);
-  const pick = (it) => { close(); it.run(); };
+  const pick = (it) => pickFrom(close, it.run);
   useMenuKeys(box, open, close);
+  useLayer(close, open && !bottom);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || bottom) return;
@@ -3696,6 +3743,7 @@ function ShellView({ at, say }) {
 }
 
 function NewShell({ start, hosts, down = [], home, live, onClose }) {
+  useLayer(onClose);
   const [host, setHost] = useState(() => (start?.host && hosts.includes(start.host) ? start.host : home));
   const [dir, setDir] = useState(() => (start?.dir ? tilde(start.dir) : "~"));
   const [run, setRun] = useState("");
@@ -3879,6 +3927,47 @@ function useBackCloses(close) {
   };
 }
 
+/** Android's back button closes what is open over the page. All open layers share one history entry on top of the page's;
+ *  back takes it off, the top layer closes, and it goes on again while others stay open. */
+const BACK_KEY = /Android/.test(navigator.userAgent);
+const LAYERS = { open: [], base: null, leaving: null };
+const onLayer = () => !!history.state?.atcLayer && !history.state.atcDialog;
+const leaveLayer = (then) => {
+  if (LAYERS.leaving) return void LAYERS.leaving.push(then);
+  const after = LAYERS.leaving = [then];
+  const left = () => { if (LAYERS.leaving !== after) return; LAYERS.leaving = null; after.forEach((f) => f?.()); };
+  addEventListener("popstate", left, { once: true });
+  setTimeout(left, 400);
+  history.back();
+};
+const settleLayers = () => {
+  if (LAYERS.leaving) return;
+  if (!LAYERS.open.length) return onLayer() && leaveLayer();
+  if (history.state?.atcLayer) return;
+  LAYERS.base = location.href;
+  history.pushState({ ...history.state, atcLayer: true }, "");
+};
+if (BACK_KEY) {
+  if (history.state?.atcLayer) history.replaceState({ ...history.state, atcLayer: undefined }, "");
+  addEventListener("popstate", () => {
+    if (!LAYERS.leaving && !history.state?.atcLayer && location.href === LAYERS.base) LAYERS.open.at(-1)?.();
+    setTimeout(settleLayers, 50);
+  });
+}
+function useLayer(close, on = true) {
+  const shut = useRef();
+  shut.current = close;
+  useLayoutEffect(() => {
+    if (!on || !BACK_KEY) return;
+    const mine = () => shut.current();
+    LAYERS.open.push(mine);
+    LAYERS.leaving ? LAYERS.leaving.push(settleLayers) : settleLayers();
+    return () => { LAYERS.open = LAYERS.open.filter((x) => x !== mine); setTimeout(settleLayers); };
+  }, [on]);
+}
+/** What a menu item does runs once the menu's own history entry is gone, so where it goes lands on the page's. */
+const pickFrom = (close, run) => { close(); BACK_KEY && LAYERS.open.length === 1 && onLayer() ? leaveLayer(run) : run(); };
+
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), textarea, select, a[href], [tabindex]:not([tabindex='-1'])";
 
 function Dialog({ d, onGone }) {
@@ -3958,6 +4047,7 @@ function Dialog({ d, onGone }) {
 }
 
 function Sheet({ cls, title, sub, onClose, children }) {
+  useLayer(onClose);
   useEffect(() => {
     const k = (e) => e.key === "Escape" && onClose();
     addEventListener("keydown", k);
@@ -5130,6 +5220,7 @@ function Peek({ kind, text, tsv }) {
 const ClipPath = ({ p }) => html`<span class="vpath" title=${tilde(p)}><bdi>${tilde(p)}</bdi></span>`;
 function Viewer({ list, at, setAt, onClose, inline }) {
   const f = list[at];
+  useLayer(onClose, !inline);
   useEffect(() => {
     const k = (e) => {
       if (e.key === "Escape") onClose();
@@ -5205,6 +5296,7 @@ function CodeFile({ text, path, line, end }) {
 
 function CommitView({ s, sha, span, repo, say, open, onClose, inline }) {
   const [c, setC] = useState(null);
+  useLayer(onClose, !inline);
   useEffect(() => {
     let on = true;
     api(span ? `/api/sessions/${s.sessionId}/ref/range?range=${span}` : `/api/sessions/${s.sessionId}/ref/commit?sha=${sha}`).then((x) => on && setC(x), (e) => { if (on) { say(e.message); onClose(); } });
@@ -8952,6 +9044,7 @@ function useTrustState(dir, host) {
 }
 
 function NewSession({ onClose, say, hosts, down = [], home, live, start: from, context }) {
+  useLayer(onClose);
   const later = !!from?.later;
   const seeded = !!(from?.dir || from?.prompt);
   const [saved] = useState(() => (later || seeded ? null : nsDraft.get()));
