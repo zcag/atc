@@ -80,7 +80,7 @@ the links stay plain links.
 ## Shells
 
 A **Shell** is a plain login shell on one of your machines, with no Claude in it: the way in when
-Claude is out of quota, broken or not running. Open one with **Shell** at the top of the list, or
+Claude is out of quota, broken or not running. Open one with **Shell** at the top of the New session window, or
 **New shell** in the palette (`/` or Ctrl+K), on any machine and in any folder (your home folder
 unless you pick one). Each shell lives in a tmux server of atc's own (`~/.config/atc/shells.sock`,
 apart from your own tmux), so closing the tab, losing the network or restarting atc leaves it

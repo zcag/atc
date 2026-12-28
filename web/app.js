@@ -1221,11 +1221,9 @@ function Console({ hub, agents, runs, limits, onTalk, onKeys, say }) {
 }
 
 function TabBar({ view, onTalk, waits }) {
-  const [adding, setAdding] = useState(false);
   const rail = ["wide", "upright"].includes(useFold());
   const tab = (on, icon, label, run, badge) => html`<button class=${on ? "on" : ""} aria-current=${on ? "page" : null} onClick=${run}>
     ${badge > 0 && html`<i class="cn n" aria-label=${`${badge} waiting on you`}>${badge}</i>`}${icon}<span>${label}</span></button>`;
-  const pick = (f) => () => { setAdding(false); f(); };
   return html`
     <nav class="tabbar" aria-label="Views">
       ${tab(view === "board", ICON.list, "Sessions", () => go(null), waits)}
@@ -1233,12 +1231,8 @@ function TabBar({ view, onTalk, waits }) {
       ${tab(view === "assistant", ICON.mic, "Assistant", onTalk)}
       ${rail && tab(view === "agents", ICON.people, "Agents", () => (location.hash = AGENTS_ROUTE))}
       ${tab(false, ICON.search, "Search", () => PALETTE_OPEN())}
-      ${tab(adding, ICON.plus, "New", () => setAdding(true))}
-    </nav>
-    ${adding && html`<${MenuSheet} aria="New" onClose=${() => setAdding(false)}><${MenuItems} sheet onPick=${(it) => pickFrom(() => setAdding(false), it.run)} items=${[
-      { label: "New session", icon: "plus", run: () => NEW_SESSION() },
-      { label: "New shell", icon: "term", run: () => NEW_SHELL() },
-    ]} /><//>`}`;
+      ${tab(false, ICON.plus, "New", () => NEW_SESSION())}
+    </nav>`;
 }
 
 function PhoneHome({ live, hid, hist, more, only, bays, sel, shell, cursor, limits, say }) {
@@ -3771,7 +3765,8 @@ function NewShell({ start, hosts, down = [], home, live, onClose }) {
   return html`
     <div class="nsveil" onPointerDown=${(e) => e.target === e.currentTarget && onClose()}>
       <form class="nsdlg" role="dialog" aria-modal="true" aria-label="New shell" onSubmit=${(e) => { e.preventDefault(); open(); }}>
-        <div class="dh"><b>New shell</b><span class="r"><button type="button" class="kb" onClick=${onClose} aria-keyshortcuts="Escape" title="Close (esc)">Close</button></span></div>
+        <i class="grab" aria-hidden="true"></i>
+        <div class="dh"><b>New shell</b><span class="r"><button type="button" class="btn sm quiet icon" onClick=${onClose} aria-keyshortcuts="Escape" aria-label="Close" title="Close (esc)">${ICON.x}</button></span></div>
         <div class="db">
           <p class="nshint">A login shell with no Claude in it. It keeps running when you close the tab; close it from its header or with <code>exit</code>. With a command, it runs only that and closes on a key when done; <code>$ command</code> in the palette does the same.</p>
           <${FolderField} dirs=${dirs} folder=${dir} pick=${setDir} host=${host} live=${live} home=${home} onStart=${open} />
@@ -9173,6 +9168,7 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
     }
     setBusy(false);
   };
+  const toShell = () => { onClose(); NEW_SHELL({ host: target, dir: preset ? preset.dir : priv ? "" : dir.trim() }); };
   const submit = (e) => { e.preventDefault(); start(hostDown && !later && other ? other : null); };
 
   const off = down.find((p) => p.name === target);
@@ -9203,6 +9199,7 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
         <i class="grab" aria-hidden="true"></i>
         <div class="dh"><b>${later ? "Put on the backlog" : "New session"}</b>${ctxDir && !later && html`<span class="in">in ${project(ctxDir).name}</span>`}
           <span class="r">${draft && html`<button type="button" class="btn sm quiet clr" onClick=${clear} title="Empty the sheet; it keeps what you typed until you start or clear it">Clear</button>`}
+            ${!later && html`<button type="button" class="btn sm quiet" onClick=${toShell} disabled=${!!busy} title="Open a plain login shell here instead, no Claude">${ICON.term}Shell</button>`}
             <button type="button" class="btn sm quiet icon" onClick=${onClose} aria-keyshortcuts="Escape" aria-label="Close" title="Close (esc)">${ICON.x}</button></span></div>
         <div class="db">
           ${later && html`<div class="nsfld"><label class="nslb" for="ns-title">Title <span>what the backlog shows, in a few words</span></label>
