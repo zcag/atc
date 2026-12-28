@@ -580,6 +580,28 @@ def elsewhere(event):
     return False
 
 
+foreign = {"on": False}
+
+
+def someone_elses(event):
+    """A call another app on the phone makes or takes itself (Telecom's self-managed calls, atc's own app among them): off
+    hook, with no phase and no number, and neither dialed here nor WhatsApp's. It is not the line's, so the talker must not
+    speak on it. A phone call whose phase or number comes late is let through as the call it is."""
+    if wa.get("phase"):
+        foreign["on"] = False
+    if wa.get("phase") or "call" not in event:
+        return False
+    if event["call"] == "offhook" and event.get("precise") == "idle" and not event.get("number"):
+        if event.get("event") == "state" and status["call"] == "idle" and not call:
+            foreign["on"] = True
+        return foreign["on"]
+    if not foreign["on"]:
+        return False
+    foreign["on"] = False
+    event["event"] = "state"
+    return event["call"] == "idle"
+
+
 async def read_control(r):
     async for line in r:
         event = json.loads(line)
@@ -589,6 +611,9 @@ async def read_control(r):
         heard.update({k: event[k] for k in ("call", "precise") if k in event})
         if elsewhere(event):
             print("event (another call):", json.dumps(event), flush=True)
+            continue
+        if someone_elses(event):
+            print("event (another app's call):", json.dumps(event), flush=True)
             continue
         if wa.get("phase"):
             if event.get("event") == "state" and event.get("call") == "idle":

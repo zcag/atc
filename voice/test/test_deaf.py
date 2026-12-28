@@ -42,7 +42,7 @@ class Deaf(unittest.IsolatedAsyncioTestCase):
         async def broadcast(msg, line):
             self.events.append(dict(msg))
         call.broadcast = broadcast
-        call.audio.clear(), call.call.clear(), call.other.clear()
+        call.audio.clear(), call.call.clear(), call.other.clear(), call.wa.clear(), call.foreign.update(on=False)
         call.heard.update(unanswered=0, call="idle", precise="idle")
         call.status.update(bridge="starting", call="idle", precise="idle", number=None, audio=False)
         self.minder = asyncio.create_task(call.mind_bridge(self.proc))
@@ -91,6 +91,38 @@ class Deaf(unittest.IsolatedAsyncioTestCase):
         await asyncio.sleep(.2)
         self.assertEqual(call.status["call"], "offhook")
         self.assertEqual(self.seen("state"), [("offhook", "active")])
+
+    async def test_another_apps_call_is_not_the_lines(self):
+        self.phone.update(call="offhook")
+        self.send(event="state")
+        self.send(event="voip")
+        self.w.write(b'{"event": "error", "error": "tap"}\n')
+        await asyncio.sleep(.1)
+        self.assertEqual(call.status["call"], "idle")
+        self.phone.update(call="idle")
+        self.send(event="state")
+        await asyncio.sleep(.1)
+        self.assertEqual(self.seen("state") + self.seen("voip"), [])
+        self.phone.update(call="offhook", precise="dialing", number="5550100")
+        self.send(event="state")
+        await self.until(lambda: self.seen("state") == [("offhook", "dialing")])
+
+    async def test_a_phone_call_whose_phase_comes_late(self):
+        self.phone.update(call="offhook")
+        self.send(event="state")
+        self.phone.update(precise="dialing")
+        self.send(event="precise")
+        await self.until(lambda: self.seen("state") == [("offhook", "dialing")])
+
+    async def test_a_whatsapp_dial_over_a_held_call_still_ends(self):
+        self.phone.update(call="offhook")
+        self.send(event="state")
+        await self.until(lambda: call.foreign["on"])
+        call.wa["phase"] = "active"
+        call.status.update(call="offhook", precise="active")
+        self.phone.update(call="idle")
+        self.send(event="state")
+        await self.until(lambda: call.status["call"] == "idle" and not call.wa)
 
     async def test_a_silent_bridge_is_stopped(self):
         self.answers = False
