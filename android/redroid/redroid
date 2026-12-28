@@ -1,0 +1,53 @@
+#!/bin/bash
+# Headless Android 12 (redroid in Docker, arm64 apps via libndk_translation, host AMD GPU) for testing the atc app on marko.
+# usage: [REDROID_N=n] redroid up | install [apk] | start | shot [out.png] | log | serial | down | rebuild
+# Each REDROID_N (default 0) is its own device on 127.0.0.1:5555+n with its own /data volume, which "down" keeps.
+set -e
+here=$(dirname "$(readlink -f "$0")")
+d=$HOME/.local/share/atc-redroid # the two big binaries: libndk_translation-12.tar, espeak.apk
+n=${REDROID_N:-0}
+name=atc-redroid$([ "$n" = 0 ] || echo "-$n")
+dev=127.0.0.1:$((5555 + n))
+adb=$HOME/Android/sdk/platform-tools/adb
+A=("$adb" -s $dev)
+apk_default=$HOME/proj/atc/android/dist/atc.apk
+
+export REDROID_NAME=$name REDROID_ADDR=$dev
+compose=(docker compose -f "$here/compose.yml")
+image() { docker build -q -t atc-redroid:12 -f "$here/Dockerfile" --build-context "here=$here" "$d"; }
+run() {
+  docker rm -f $name >/dev/null 2>&1 || true
+  docker volume create $name-data >/dev/null
+  "${compose[@]}" up -d --quiet-pull
+}
+
+boot() {
+  "$adb" connect $dev >/dev/null
+  for i in $(seq 1 60); do
+    [ "$("${A[@]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+    sleep 2
+  done
+  if ! "${A[@]}" shell pm path com.reecedunn.espeak >/dev/null 2>&1; then
+    [ -f "$d/espeak.apk" ] || curl -fsSL -o "$d/espeak.apk" https://f-droid.org/repo/com.reecedunn.espeak_22.apk
+    "${A[@]}" install -r "$d/espeak.apk" >/dev/null
+  fi
+  "${A[@]}" shell settings put secure tts_default_synth com.reecedunn.espeak
+  echo "up: $dev (adb -s $dev ...)"
+}
+
+case "${1:-up}" in
+  up)
+    if [ -z "$(docker ps -q -f name=^$name$)" ]; then
+      docker image inspect atc-redroid:12 >/dev/null 2>&1 || image
+      run
+    fi
+    boot ;;
+  install) "${A[@]}" install -r "${2:-$apk_default}" ;;
+  start) "${A[@]}" shell am force-stop io.github.zcag.atc; "${A[@]}" shell am start -W -n io.github.zcag.atc/.MainActivity ;;
+  shot) out=${2:-/tmp/$name.png}; "${A[@]}" exec-out screencap -p > "$out"; echo "$out" ;;
+  log) "${A[@]}" logcat -d | grep -E 'zcag|AndroidRuntime|DEBUG' ;;
+  serial) echo $dev ;;
+  down) docker rm -f $name ;;
+  rebuild) docker rm -f $name >/dev/null 2>&1 || true; image; run; boot ;;
+  *) sed -n 2,4p "$0"; exit 1 ;;
+esac
