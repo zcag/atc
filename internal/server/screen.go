@@ -10,7 +10,8 @@ import (
 const screenText = 12000
 
 // sharedScreen is what was on the user's phone when they held the side key, sent along with their words. Shot is the
-// uploaded screenshot's path.
+// uploaded screenshot's path. Text is what the app told Android, scrolled-off content included, so it only stands in for a
+// missing screenshot.
 type sharedScreen struct{ App, URL, Shot, Text string }
 
 // prompt puts the user's words first, so the session is titled and read by them, then says what the rest is. answer
@@ -32,9 +33,8 @@ func (x sharedScreen) prompt(words, answer string) string {
 	}
 	if x.Shot != "" {
 		b.WriteString("\n[screenshot: " + x.Shot + "]\n")
-	}
-	if t := strings.TrimSpace(x.Text); t != "" {
-		b.WriteString("\n[text on the screen]\n" + fenced(clipRunes(t, screenText)) + "\n[end of the screen's text]\n")
+	} else if t := strings.TrimSpace(x.Text); t != "" {
+		b.WriteString("\n[no screenshot: the app blocks them. The text it gave Android, which may include what was scrolled off]\n" + fenced(clipRunes(t, screenText)) + "\n[end of the screen's text]\n")
 	}
 	return strings.TrimSpace(b.String())
 }

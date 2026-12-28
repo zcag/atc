@@ -9578,7 +9578,7 @@ function Share({ live, hosts, home, say }) {
         const url = at ? `/api/sessions/${at.sessionId || at.id}/upload` : `/api/uploads${hostQ(host, home)}`;
         paths.push(await uploadFile(url, blob, f.name).catch((e) => { throw new Error(`Uploading ${f.name} failed: ${e.message}`); }));
       }
-      const seen = screen && { app: screen.app, url: screen.url, text: screen.text, shot: paths[0] || "" };
+      const seen = screen && { app: screen.app, url: screen.url, text: paths[0] ? "" : screen.text, shot: paths[0] || "" };
       const prompt = screen ? ask.trim() : [ask.trim(), text.trim(), paths.map(quotePath).join("\n")].filter(Boolean).join("\n\n");
       if (to === "new") {
         const r = await api(`/api/sessions${hostQ(host, home)}`, { method: "POST", body: { dir: dir.trim(), prompt, worktree: wtOn, screen: seen } });
@@ -9608,7 +9608,7 @@ function Share({ live, hosts, home, say }) {
           <div>
             <b>${screen.app || "The screen"}</b>
             ${screen.url && html`<a href=${screen.url} onClick=${(e) => { e.preventDefault(); openOut(screen.url); }}>${screen.url.replace(/^https?:\/\/(www\.)?/, "")}</a>`}
-            ${screen.text ? html`<details><summary>With the text on it</summary><p>${screen.text}</p></details>` : html`<small>Without any text: the app gave none.</small>`}
+            ${!files.length && screen.text && html`<details><summary>No picture: the app blocks them. Its text goes instead</summary><p>${screen.text}</p></details>`}
             ${APP?.shareOut && html`<button type="button" class="btn" onClick=${() => APP.shareOut()}>${ICON.out}Share to another app</button>`}
           </div>
         </div>`}

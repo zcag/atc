@@ -7,8 +7,8 @@
   "call.reason": " · reason: ",
   "hub.handover": "[hub: this conversation is closing and a new one starts] So the new one can carry on, write a handover note: work in progress and who has it, promises made, open questions, preferences {{user}} stated in this conversation, the last topic. Short and plain, nothing else.",
   "hub.new_session": "[hub: new conversation; the previous one (%s) left this handover note]\n\n%s",
-  "screen.no_words": "They added no words: say in a line or two what stands out on the screen, and ask what they want if that isn't clear.",
-  "screen.wa": "They likely want the answer on WhatsApp too: send it once with `atc wa`, short, the answer first, naming what it is about, since they see it away from this conversation. If the work takes more than a few minutes, also send a line there when you start. Then end your turn with one line here instead of the same answer again.",
+  "screen.no_words": "No words came with it: say in a line or two what stands out, and ask what they want if that isn't clear.",
+  "screen.wa": "Send the answer once with `atc wa`, short, the answer first, naming what it is about, and end your turn here with one line instead of repeating it. If the work takes more than a few minutes, also send a line there when you start.",
   "screen.wa_assistant": "Your reply reaches them on WhatsApp by itself, so don't send it with `atc wa` too. Keep it short, the answer first, and name what it is about: they see no message of theirs above it.",
   "guests.daily": "[wake-up from your schedule, daily] Go through every guest's and group's notes for what is due now: a promise, a reminder, something you watch. Do it, and write to whoever should hear. Nothing due: send nothing."
 }
