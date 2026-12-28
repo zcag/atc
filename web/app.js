@@ -2638,6 +2638,14 @@ function deleteLater(s, say, leave) {
         else if (r) parkSession(s, say, leave);
         return !!r;
       });
+  if (s.pinned && !s.parked && !swipeable(s))
+    return ask({ title: `Unpin “${t}”?`, body: "It is stopped, and moves down to the other stopped sessions. Delete session takes it off the list; its conversation stays in history.",
+      ok: "Unpin", alt: { label: "Delete session", danger: true } })
+      .then((r) => {
+        if (r === "alt") dropSession(s, say, leave);
+        else if (r) togglePin(s, say);
+        return !!r;
+      });
   return ask({ title: `Delete “${t}”?`, body: s.agent ? `It ends now; ${back}.` : "Its conversation stays in history, where you can resume it.", ok: "Delete", danger: true })
     .then((ok) => { if (ok) dropSession(s, say, leave); return !!ok; });
 }
