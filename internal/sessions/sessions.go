@@ -169,7 +169,7 @@ func (m *Manager) Live(ctx context.Context) ([]Session, error) {
 		if b := claude.Asking(a.ID, byID[a.SessionID].Pending != ""); a.Kind == "background" && (len(b.Questions) > 0 || b.Approve != "") {
 			s.State, s.Asks = NeedsYou, []opencode.Ask{claudeAsk(a.ID, b, history.LastAsk(t.Path))}
 			s.Activity = s.Asks[0].Activity()
-		} else if s.State == NeedsYou && a.Kind == "background" && byID[a.SessionID].Pending == "" {
+		} else if s.State == NeedsYou && a.Kind == "background" && a.Status != "waiting" && byID[a.SessionID].Pending == "" {
 			s.State = YourTurn
 		}
 		if a.Kind == "background" && a.PID > 0 {

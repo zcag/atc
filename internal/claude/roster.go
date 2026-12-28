@@ -127,10 +127,23 @@ func Asking(id string, toolPending bool) Block {
 	if err != nil {
 		return Block{}
 	}
-	return asking(b, toolPending)
+	return asking(b, func() bool { return toolPending || permissionOpen(id) })
 }
 
-func asking(b []byte, toolPending bool) Block {
+// permissionOpen says a permission dialog is on screen, from the status Claude keeps per process. The transcript can't
+// always say: Claude may write the tool call down only once it is answered.
+func permissionOpen(id string) bool {
+	files, _ := filepath.Glob(filepath.Join(ProfileOf(id).Home(), "sessions", "*.json"))
+	for _, f := range files {
+		var p struct{ JobID, Status, WaitingFor string }
+		if b, err := os.ReadFile(f); err == nil && json.Unmarshal(b, &p) == nil && p.JobID == id && p.Status == "waiting" && p.WaitingFor == "permission prompt" {
+			return true
+		}
+	}
+	return false
+}
+
+func asking(b []byte, dialogOpen func() bool) Block {
 	var st struct {
 		Tempo        string `json:"tempo"`
 		Needs        string `json:"needs"`
@@ -145,11 +158,8 @@ func asking(b []byte, toolPending bool) Block {
 	if st.Block != nil && len(st.Block.Questions) > 0 {
 		return Block{Questions: st.Block.Questions}
 	}
-	if st.NeedsOverlay != st.Needs && !toolPending {
-		return Block{}
-	}
 	approve, ok := strings.CutPrefix(st.Needs, "approve ")
-	if !ok {
+	if !ok || st.NeedsOverlay != st.Needs && !dialogOpen() {
 		return Block{}
 	}
 	return Block{Approve: approve}
