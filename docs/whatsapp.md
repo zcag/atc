@@ -156,7 +156,7 @@ pushes; without it they go to your chat.
 
 ## Speech services
 
-These services are for WhatsApp voice notes, in and out. They all speak the OpenAI API (a local
+These services are for WhatsApp voice notes, in and out; speech to text also serves [dictation](using.md#dictation). They all speak the OpenAI API (a local
 Whisper server works):
 
 ```sh

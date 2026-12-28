@@ -1,5 +1,6 @@
 package io.github.zcag.atc
 
+import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.assist.AssistContent
@@ -24,6 +25,7 @@ import android.webkit.CookieManager
 import android.webkit.WebResourceError
 import android.webkit.SslErrorHandler
 import android.webkit.ValueCallback
+import android.webkit.PermissionRequest
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
@@ -57,6 +59,7 @@ class MainActivity : Activity() {
         /** The activity while it is on the screen. */
         var shown: MainActivity? = null
             private set
+        private const val REQ_MIC = 5
         private const val COOKIE_AGE = 400 * 24 * 3600
     }
 
@@ -65,6 +68,7 @@ class MainActivity : Activity() {
     lateinit var updater: Updater
     private var web: WebView? = null
     private val attach = Attach(this)
+    private var mic: PermissionRequest? = null
     private val sslWaiting = mutableListOf<SslErrorHandler>()
     private var lastBack = 0L
     private var unlockThen: Intent? = null
@@ -531,9 +535,20 @@ class MainActivity : Activity() {
         w.webChromeClient = object : WebChromeClient() {
             override fun onShowFileChooser(view: WebView, callback: ValueCallback<Array<Uri>>, params: FileChooserParams) =
                 attach.choose(callback, params)
+
+            override fun onPermissionRequest(request: PermissionRequest) = microphone(request)
         }
         show(w)
         w.loadUrl(url)
+    }
+
+    /** Dictation in atc's own pages, never in a page shown from another host. */
+    private fun microphone(request: PermissionRequest) {
+        if (request.origin.host != serverHost() || PermissionRequest.RESOURCE_AUDIO_CAPTURE !in request.resources) return request.deny()
+        if (Calls.canRecord(this)) return request.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE))
+        mic?.deny()
+        mic = request
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
     }
 
     private fun openBridge(w: WebView) {
@@ -736,6 +751,11 @@ class MainActivity : Activity() {
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        if (requestCode == REQ_MIC) {
+            if (Calls.canRecord(this)) mic?.grant(arrayOf(PermissionRequest.RESOURCE_AUDIO_CAPTURE)) else mic?.deny()
+            mic = null
+            return
+        }
         if (!attach.permission(requestCode, grantResults)) super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 }

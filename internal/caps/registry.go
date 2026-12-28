@@ -108,6 +108,14 @@ func All() []Cap {
 			Cost:  "Free.",
 		},
 		{
+			ID: "stt", Title: "Speech to text", Group: Core, Optional: true, Why: "The microphone in every prompt box: your words appear as you say them. WhatsApp voice notes to atc are read with it too.",
+			Fields: []Field{{Key: "ATC_STT_URL", Label: "Speech to text (OpenAI-compatible)", Hint: "http://127.0.0.1:8000/v1/audio/transcriptions", URL: true},
+				{Key: "ATC_STT_MODEL", Label: "Model", Hint: "whisper-1"}},
+			Check: urlCheck("ATC_STT_URL", "The microphone in prompt boxes has nothing to write your words with."),
+			Fix:   Fix{Text: "Point it at a Whisper server or a paid speech API. The browser also needs atc's HTTPS address before it gives a page the microphone.", Guide: "using#dictation"},
+			Cost:  "A GPU or a paid key. Dictating sends the clip again as it grows, so a paid key is billed for several times the length you speak.",
+		},
+		{
 			ID: "reach", Title: "HTTPS address", Group: Core, Optional: true, Why: "The address you reach atc at from other devices. Browsers only give a page the microphone over HTTPS.",
 			Fields: []Field{{Key: "ATC_PUBLIC_URL", Label: "Address", Hint: "https://atc.example.com", URL: true}},
 			Check:  checkReach,
@@ -320,15 +328,6 @@ func All() []Cap {
 			Fields: []Field{{Key: "ATC_WHATSAPP_GROUP_MAKER", Label: "Command that makes a group when OpenWA can't (optional)", Hint: "~/.local/bin/make-wa-group"}},
 			Fix:    Fix{Text: "Set up the hub, then add \"whatsapp\": true to the agent.json of each agent that should have a group; atc makes the groups within ten minutes.", Guide: "whatsapp#agents-own-groups"},
 			Cost:   "A Claude process per agent while you write to it (it closes 15 minutes after the last message), plus plan tokens.",
-		},
-		{
-			ID: "stt", Title: "Voice notes: hearing", Group: WhatsApp, Optional: true, Why: "Turns the voice notes you send into text. Only WhatsApp voice notes use this.",
-			Needs: []string{"whatsapp"},
-			Fields: []Field{{Key: "ATC_STT_URL", Label: "Speech to text (OpenAI-compatible)", Hint: "http://127.0.0.1:8000/v1/audio/transcriptions", URL: true},
-				{Key: "ATC_STT_MODEL", Label: "Model", Hint: "whisper-1"}},
-			Check: urlCheck("ATC_STT_URL", "Voice notes are not transcribed."),
-			Fix:   Fix{Text: "Point it at a Whisper server or a paid speech API.", Guide: "whatsapp#speech-services"},
-			Cost:  "A GPU or a paid key.",
 		},
 		{
 			ID: "tts", Title: "Voice notes: speaking", Group: WhatsApp, Optional: true, Why: "Answers a voice note with one. Only WhatsApp voice notes use this.",

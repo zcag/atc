@@ -8,6 +8,7 @@ export const KEY_GROUPS = [
     ["alt.waiting", "alt w", "Next session waiting on you, any bay"],
     ["alt.last", "alt s", "Back to the session you were in before; again: back here"],
     ["alt.reply", "alt r", "Into the reply box, and back out to the transcript"],
+    ["dictate", "alt v", "Dictate into the prompt box, again to stop; hold it to talk and let go"],
     ["alt.scroll", "alt shift j k", "Scroll the transcript half a screen"],
   ]],
   ["Everywhere", "", [

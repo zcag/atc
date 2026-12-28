@@ -20,6 +20,7 @@ import { personOf, speakers, VIEWS, nextView, personLangs, langName, voiceName }
 import { PersonsPage, useSample, ROOMS } from "./persons-page.js";
 import { useCaps, useSetup, CapsBanner, CapsSections, SetupScreen, slug } from "./caps.js";
 import { DevicesSection } from "./devices.js";
+import { useDictation, dictationReady, DictButton, DictText, DictBar } from "./dictation.js";
 import { clipPath, clipWords, langOf } from "./text.js";
 import { Empty, Err } from "./copy.js";
 import { KEY_GROUPS, key as keyFor, tip, aria as ariaKeys, matches as keyMatches } from "./keys.js";
@@ -742,6 +743,7 @@ function App() {
   MULTI = (me.hosts || []).length > 1;
   HERE = me.host || "";
   CAN_CALL = !!me.call && (!!APP?.call || Call.supported());
+  dictationReady(!!me.dictate);
   const down = (me.peers || []).filter((p) => p.error);
   STALE = { off, hosts: staleHosts(down) };
   if (setup.machine) return html`<${SetupScreen} machine=${setup.machine} check=${setup.check} skip=${setup.skip} ui=${{ ...capsUI(say), home: me.host, shell: () => { setup.skip(); setShelling(true); } }} />`;
@@ -7377,7 +7379,6 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
   const phone = usePhone();
   focusRef.current = () => ta.current?.focus();
   useEffect(() => { if (!working) setConfirm(false); }, [working]);
-  useLayoutEffect(() => { const el = ta.current; if (el) { el.style.height = ""; if (el.scrollHeight > el.clientHeight + 2) el.style.height = Math.min(el.scrollHeight, phone ? 132 : 220) + "px"; } }, [draft]);
   const go = async () => {
     const paths = atts.map((a) => quotePath(a.path)).join("\n");
     const text = [...quotes.map((q) => q.split("\n").map((l) => `> ${l}`).join("\n")), draft.trim(), paths].filter(Boolean).join("\n\n");
@@ -7404,7 +7405,9 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
     ta.current?.focus();
   };
   uploadRef.current = upload;
-  const slashes = /^\/\S*$/.test(draft) ? SLASH.filter(([c]) => c.startsWith(draft)) : null;
+  const dict = useDictation({ value: draft, set: setDraft, area: ta, send: go, say });
+  useLayoutEffect(() => { const el = ta.current; if (el) { el.style.height = ""; if (el.scrollHeight > el.clientHeight + 2) el.style.height = Math.min(el.scrollHeight, phone ? 132 : 220) + "px"; } }, [draft, dict.phase]);
+  const slashes = !dict.phase && /^\/\S*$/.test(draft) ? SLASH.filter(([c]) => c.startsWith(draft)) : null;
   const pickSlash = (c) => { setDraft(c + " "); setSlash(0); requestAnimationFrame(() => { const el = ta.current; el?.focus(); el?.setSelectionRange(1e4, 1e4); }); };
   const onKey = (e) => {
     if (slashes?.length) {
@@ -7432,22 +7435,23 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
         ${slashes && html`<div class="slash" role="listbox" aria-label="Slash commands">${slashes.length ? slashes.map(([c, d], j) => html`<button class="sl ${j === Math.min(slash, slashes.length - 1) ? "on" : ""}" role="option" aria-selected=${j === slash} onMouseDown=${(e) => e.preventDefault()} onClick=${() => pickSlash(c)}><span class="c"><b>${draft}</b>${c.slice(draft.length)}</span><span class="d">${d}</span></button>`)
           : html`<div class="sl none">No command starts with ${draft}</div>`}<div class="slh"><span>enter runs</span><span>tab completes</span><span>esc closes</span></div></div>`}
         ${quotes.map((q, j) => html`<div class="cstrip quote"><span class="qx">${q}</span><span class="sp"></span><button class="btn quiet" onClick=${() => setQuotes(quotes.filter((_, k) => k !== j))}>Remove</button></div>`)}
-        <div class="box ${drop ? "drop" : ""}" onClick=${(e) => e.target === e.currentTarget && ta.current?.focus()}>
+        <div class="box ${drop ? "drop" : ""} ${dict.phase ? "dicting" : ""}" onClick=${(e) => e.target === e.currentTarget && ta.current?.focus()}>
           ${drop && html`<div class="cdrop" aria-hidden="true">${ICON.upload}Drop to attach</div>`}
-          ${chips.length > 0 && html`<div class="chips" aria-label="Suggested replies">${chips.map((r) => html`<button class="chip" disabled=${busy} title=${`Send “${r}”`} onClick=${async () => { setBusy(true); await send(r, { suggested: true }); setBusy(false); }}>${r}</button>`)}</div>`}
+          ${chips.length > 0 && !dict.phase && html`<div class="chips" aria-label="Suggested replies">${chips.map((r) => html`<button class="chip" disabled=${busy} title=${`Send “${r}”`} onClick=${async () => { setBusy(true); await send(r, { suggested: true }); setBusy(false); }}>${r}</button>`)}</div>`}
           <${AttChips} atts=${atts} up=${(a) => !a.path} zoom=${setBig} remove=${(a) => setAtts(atts.filter((x) => x.id !== a.id))} />
-          <div class="crow">${prompt}<textarea ref=${ta} rows="1" value=${draft} placeholder=${hint} aria-label=${`Reply to ${s.title || "the session"}`} enterkeyhint=${touch ? "enter" : "send"}
+          <div class="crow">${prompt}${dict.phase ? html`<${DictText} d=${dict} />` : html`<textarea ref=${ta} rows="1" value=${draft} placeholder=${hint} aria-label=${`Reply to ${s.title || "the session"}`} enterkeyhint=${touch ? "enter" : "send"}
             onInput=${(e) => { setDraft(e.target.value); setSlash(0); if (confirm) setConfirm(false); }} onKeyDown=${onKey}
-            onPaste=${(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); upload(fs); } }}></textarea></div>
-          <div class="cbar">
+            onPaste=${(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); upload(fs); } }}></textarea>`}</div>
+          ${dict.phase ? html`<${DictBar} d=${dict} sendLabel=${working ? "Queue" : "Send"} />` : html`<div class="cbar">
             <button class="btn quiet icon att-b" title="Attach files (or paste, or drop them on the session)" aria-label="Attach files" onClick=${() => file.current?.click()}>${ICON.attach}</button>
             <input type="file" multiple hidden ref=${file} onChange=${(e) => { upload([...e.target.files]); e.target.value = ""; }} />
             ${confirm ? html`<span class="cq" role="alert"><b>Stop this turn?</b> <span>What it has done so far stays.</span></span>
                 <button class="btn" onClick=${keep} title="Keep going (esc)">Keep going</button><button class="btn danger primary" onClick=${() => { setConfirm(false); interrupt(); }} title="Stop (enter)">${ICON.stop}Stop</button>`
               : html`<button class="slh0" onClick=${slashHint} title=${tip("slash", "Slash commands")}>${phone ? "/" : "/ for commands"}</button><span class="sp"></span>${doors}
                 ${working && !hasText && html`<button class="btn quiet" onClick=${() => setConfirm(true)} title=${tip("stop", "Stop its turn")}>${ICON.stop}Stop</button>`}
+                <${DictButton} d=${dict} />
                 <button class="btn send ${ready ? "primary" : ""}" disabled=${!ready} onClick=${go} title=${working ? "Queue: it sends when this turn ends (enter)" : slashes ? "Run (enter)" : "Send (enter)"}>${ICON.send}${slashes ? "Run" : working ? "Queue" : "Send"}</button>`}
-          </div>
+          </div>`}
         </div>
       </div>
     </div></div>
@@ -9054,7 +9058,8 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
   const addFiles = (fs) => setFiles([...files, ...fs.map((f) => ({ id: Math.random().toString(36).slice(2), name: f.name || "pasted.png", size: f.size, file: f, url: f.type.startsWith("image/") ? URL.createObjectURL(f) : null }))]);
   const [big, setBig] = useState(null);
   const [dropping, setDropping] = useState(false);
-  const pickFile = useRef();
+  const pickFile = useRef(), area = useRef();
+  const dict = useDictation({ value: prompt, set: setPrompt, area, say, send: () => area.current?.form.requestSubmit() });
   const [name, setName] = useState(from?.title || "");
   const [wt, setWt] = useState(null);
   const [presets, setPresets] = useState([]);
@@ -9204,13 +9209,14 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
         <div class="db">
           ${later && html`<div class="nsfld"><label class="nslb" for="ns-title">Title <span>what the backlog shows, in a few words</span></label>
             <input id="ns-title" class="nsin" value=${name} onInput=${(e) => setName(e.target.value)} onKeyDown=${submitOnEnter} ref=${touch ? null : focusOnMount} /></div>`}
-          <div class="nsbox ${dropping ? "drop" : ""}">
+          <div class="nsbox ${dropping ? "drop" : ""} ${dict.phase ? "dicting" : ""}">
             <${AttChips} atts=${files} up=${() => !!busy} zoom=${setBig} remove=${(a) => setFiles(files.filter((x) => x.id !== a.id))} />
-            <textarea id="ns-prompt" class="nsprompt" value=${prompt} onInput=${(e) => setPrompt(e.target.value)} onKeyDown=${submitOnEnter} aria-label="Prompt"
-              ref=${touch || later ? null : focusOnMount} placeholder=${later ? "The session's first message when you start it" : "What should it do?"}></textarea>
+            ${dict.phase ? html`<${DictText} d=${dict} cls="big" /><${DictBar} d=${dict} sendLabel=${later ? "Add" : "Start"} />` : html`<textarea id="ns-prompt" class="nsprompt" value=${prompt} onInput=${(e) => setPrompt(e.target.value)} onKeyDown=${submitOnEnter} aria-label="Prompt"
+              ref=${(el) => { area.current = el; if (!touch && !later) focusOnMount(el); }} placeholder=${later ? "The session's first message when you start it" : "What should it do?"}></textarea>
             <div class="nsatt"><button type="button" class="btn sm quiet" onClick=${() => pickFile.current?.click()}>${ICON.attach}<span>${dropping ? "Drop to attach" : "Paste or drop images and files"}</span></button>
               ${!later && html`<span class="hint">Leave it empty to start with the composer ready</span>`}
-              <input type="file" multiple hidden ref=${pickFile} onChange=${(e) => { addFiles([...e.target.files]); e.target.value = ""; }} /></div>
+              <${DictButton} d=${dict} cls="btn sm quiet icon" />
+              <input type="file" multiple hidden ref=${pickFile} onChange=${(e) => { addFiles([...e.target.files]); e.target.value = ""; }} /></div>`}
           </div>
           <div class="nspicks">
             ${!priv && html`<button type="button" class="nspick folder" aria-expanded=${picking} aria-controls="ns-fl" onClick=${() => setPicking(!picking)}>
@@ -9538,6 +9544,8 @@ function Share({ live, hosts, home, say }) {
   });
   const [files, setFiles] = useState(shared.files || []);
   const [ask, setAsk] = useState("");
+  const area = useRef();
+  const dict = useDictation({ value: ask, set: setAsk, area, say, send: () => area.current?.form.requestSubmit() });
   const running = (live || []).filter((s) => s.attachable && !away(s));
   const [to, setTo] = useState(shared.to ? "running" : screen ? "assistant" : "new");
   const [target, setTarget] = useState(null);
@@ -9610,9 +9618,9 @@ function Share({ live, hosts, home, say }) {
         </div>`}
         ${!screen && (text || !files.length) && html`<label class="field"><span>Shared</span><textarea class="shared" rows=${Math.min(6, Math.max(2, text.split("\n").length))} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Paste or type what this is about"></textarea></label>`}
         ${!screen && files.length > 0 && html`<${FileList} files=${files} remove=${(i) => setFiles(files.filter((_, j) => j !== i))} />`}
-        <label class="field"><span>What should ${to === "assistant" ? "the assistant" : "Claude"} do?</span>
-          <textarea rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${touch ? null : focusOnMount}></textarea>
-        </label>
+        <div class="field"><label for="sh-ask">What should ${to === "assistant" ? "the assistant" : "Claude"} do?</label>
+          <div class="shbox ${dict.phase ? "dicting" : ""}">${dict.phase ? html`<${DictText} d=${dict} /><${DictBar} d=${dict} />` : html`<textarea id="sh-ask" rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${(el) => { area.current = el; if (!touch) focusOnMount(el); }}></textarea><${DictButton} d=${dict} />`}</div>
+        </div>
         <div class="field"><span>Where</span>
           <div class="seg wide">
             <button type="button" class=${to === "assistant" ? "on" : ""} onClick=${() => setTo("assistant")}>Assistant</button>

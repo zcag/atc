@@ -102,7 +102,7 @@ class ChecklistActivity : Activity() {
             if (Build.VERSION.SDK_INT >= 31) open(Intent(Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:$packageName")))
             else details()
         },
-        Item("Microphone", "Calls to the assistant.", granted(Manifest.permission.RECORD_AUDIO), "Allow") {
+        Item("Microphone", "Calls to the assistant, and dictating prompts.", granted(Manifest.permission.RECORD_AUDIO), "Allow") {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_MIC)
         },
         Item("Notifications", "Tells you when a session needs you or finishes.", notifications(), "Allow") {

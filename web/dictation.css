@@ -1,0 +1,51 @@
+/* dictation: the box you were writing in, listening. Green while the microphone is open; the wave turns to ink as its words arrive */
+.micb.unset { opacity: .55; }
+.micb { touch-action: none; }
+
+:is(.tx-wrap .box, .nsbox, .shbox).dicting { --lvl: 0; transition: background var(--t) var(--ease); }
+:is(.tx-wrap .box, .nsbox, .shbox).dicting:has(.on) {
+  box-shadow: inset 0 0 0 1.5px var(--live), 0 0 0 calc(var(--lvl) * 5px) color-mix(in oklch, var(--live) 16%, transparent), 0 0 calc(8px + var(--lvl) * 26px) color-mix(in oklch, var(--live) calc(var(--lvl) * 34%), transparent);
+}
+:is(.tx-wrap .box, .nsbox, .shbox).dicting:not(:has(.on)) { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+
+.dtx { position: relative; flex: 1; min-width: 0; outline: none; cursor: text; overflow-y: auto; scrollbar-width: thin; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); font-family: var(--sans); font-variation-settings: var(--v-you); font-size: var(--fs-title); line-height: 24px; padding: 4px 6px; min-height: 32px; max-height: 220px; }
+.dtx.big { box-sizing: border-box; min-height: 140px; max-height: 40dvh; line-height: 1.45; padding: var(--s2) var(--s3); }
+.dtx .dw { transition: color .3s var(--ease); animation: dword .24s var(--ease); }
+.dtx .dw.live { color: var(--dim); }
+.dtx .dhint { color: var(--faint); margin-left: 6px; }
+.dtx.opening .dhint { animation: dbreathe 1.2s ease-in-out infinite alternate; }
+.dtx .daft { color: var(--faint); }
+.dtx .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.dcar { display: inline-block; width: 3px; height: 1.15em; margin: 0 2px -0.2em 1px; border-radius: 2px; background: var(--live); transform-origin: 50% 85%; transform: scale(calc(1 + var(--lvl, 0) * .5), calc(.72 + var(--lvl, 0) * .5)); }
+.dtx:not(.on) .dcar { background: var(--line-strong); animation: dbreathe .7s ease-in-out infinite alternate; }
+
+.dbar { display: flex; align-items: center; gap: var(--s2); min-width: 0; animation: dbar .18s var(--ease); }
+.dbar .btn { flex: none; }
+.dwave { flex: 1; min-width: 0; height: 28px; color: var(--ink); accent-color: var(--live); caret-color: var(--line-strong); -webkit-mask-image: linear-gradient(90deg, transparent, #000 48px); mask-image: linear-gradient(90deg, transparent, #000 48px); }
+.dbar.ending .dwave { opacity: .7; }
+.dtm { flex: none; min-width: 4ch; text-align: right; font-family: var(--mono); font-size: var(--fs-small); color: var(--dim); }
+.dmsg { flex: 1; min-width: 0; font-size: var(--fs-ui); color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dmsg b { color: var(--ink); font-weight: 600; }
+.dmsg.slim { flex: none; font-size: var(--fs-small); color: var(--fail); }
+.nsbox > .dbar, .shbox > .dbar { padding: 0 var(--s1) var(--s1); }
+.shbox { position: relative; border-radius: var(--r2); background: var(--strip); }
+.shbox textarea { padding-right: 48px; }
+.shbox .micb { position: absolute; right: 2px; bottom: 6px; }
+
+@keyframes dword { from { opacity: 0; filter: blur(4px); } }
+@keyframes dbreathe { from { opacity: .35; } }
+@keyframes dbar { from { opacity: 0; transform: translateY(3px); } }
+
+@media (max-width: 739px) { .dbar .btn { height: 44px; min-width: 44px; justify-content: center; } .dwave { height: 32px; } }
+:root[data-fold] {
+  .tx-wrap .dicting > :is(.crow, .dbar) { grid-column: 1 / -1; }
+  .tx-wrap .dicting .dtx { padding: 10px 14px 4px; max-height: 34dvh; }
+  .dbar .btn { height: 44px; min-width: 44px; justify-content: center; border-radius: 22px; }
+  .dbar .btn:not(.ddone, .icon) > span { display: none; }
+  .dbar .send { width: 44px; padding: 0; }
+  .dbar.stuck .btn { padding: 0 var(--s3); }
+  .dbar { gap: 6px; }
+  .tx-wrap .cbar .micb { width: 44px; }
+  .tx-wrap .cmp:not(.has-text) .cbar .send { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .dtx .dw, .dtx .dhint, .dcar, .dbar { animation: none !important; } }

@@ -69,6 +69,21 @@
 When two screens show the same session, the one you last typed in decides the terminal size, and
 the other scales to fit. **Fit to this one** takes it back.
 
+## Dictation
+
+Every prompt box (a session's, New session's, the backlog's, Share's) has a microphone. Tap it and talk: your words appear in
+the box at the cursor while you speak, and the wave turns from green to ink as each stretch of your voice becomes text.
+
+- **Send** (Enter) stops, waits for the last words and sends. **Done** (Esc, or a tap on the text) stops and leaves the words in
+  the box to edit. The cross throws away what you said and puts back what was there.
+- **Hold to talk**: press and hold the microphone, or `alt v`, and let go when you are finished. `alt v` pressed once starts,
+  and again stops.
+- Nothing you said is lost when the server can't be reached: atc keeps the sound and tries again, and offers **Try again** if it
+  still can't. A minute of silence closes the microphone.
+- It needs a speech to text server (`ATC_STT_URL`, any with OpenAI's `/v1/audio/transcriptions`, such as a local Whisper) and
+  atc's HTTPS address, since browsers give a page the microphone only over HTTPS. The sound goes to that server and atc does not
+  keep it. `ATC_STT_LANGUAGES=en,tr` limits which languages it may hear, and lets it settle on one early, which is faster.
+
 ## Wisp links
 
 With `ATC_WISP` set to the address of Wisp, a self-hosted inbox, a
