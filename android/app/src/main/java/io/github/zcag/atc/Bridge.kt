@@ -13,15 +13,16 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun clearShared() = Shared.clear(a)
     /** Back to the app underneath, saying [note] there. */
     @JavascriptInterface fun leave(note: String) = a.runOnUiThread {
-        Toast.makeText(a, note, Toast.LENGTH_SHORT).show()
+        note(note)
         a.moveTaskToBack(true)
     }
+    @JavascriptInterface fun note(text: String) = a.runOnUiThread { Toast.makeText(a, text, Toast.LENGTH_SHORT).show() }
     /** Hands the captured screen to another app, over the app underneath, so closing the sheet lands there. */
     @JavascriptInterface fun shareOut() = a.runOnUiThread {
         val sheet = runCatching { Shared.sheet(a) }.getOrNull()
         if (sheet == null) return@runOnUiThread Toast.makeText(a, "The screenshot is gone. Hold the side key again.", Toast.LENGTH_LONG).show()
         a.startActivity(sheet)
-        a.moveTaskToBack(true)
+        if (!Shared.ownScreen) a.moveTaskToBack(true)
         a.js("window.atcSharedOut?.()")
     }
     /** Whether this hold of the side key should go straight to a call; true once. */

@@ -108,13 +108,13 @@ as usual. A locked phone asks to unlock first either way.
 The assistant screen also shows a small thumbnail of the screen you held the key on. Tap it to send that screen, with the app's
 name, the link when the app gives one and the text Android could read, to the assistant, a running session or a new one, with
 your words. The session is told it is a quick share from your phone and, when atc has WhatsApp, to answer there (the assistant's
-answer comes there by itself). You land back in the app you were in. **Share to another app** opens Android's own share sheet with the
+answer comes there by itself). You land back in the app you were in, or on the atc page if it was atc's own. **Share to another app** opens Android's own share sheet with the
 picture instead.
 
 It needs one switch, **Use screen and app data**, under Settings → Apps → Default apps → Digital assistant app; the app's
 checklist shows its state and opens it. Android turns it off again when the digital assistant app changes. The capture stays in
 the phone's memory until you send it, and is dropped when you leave the screen or hold the key again. There is none from the lock
-screen, on top of atc itself, or from an app that blocks screenshots.
+screen or from an app that blocks screenshots.
 
 What the session is told is in `modes/screen.md` and the `screen.` lines of `modes/lines.json`; your own files in
 `~/.config/atc/modes/` replace them.

@@ -12,7 +12,7 @@ import android.view.View
 import java.io.ByteArrayOutputStream
 
 /** One held side key's picture and text of the screen, which Android hands over separately and in either order. Offers them
- *  to the hold screen through [Shared] once both are in, unless it is atc itself or an app that keeps its screen to itself. */
+ *  to the hold screen through [Shared] once both are in, unless the app keeps its screen to itself. */
 class Capture(private val c: Context, private val done: () -> Unit) {
     private var shot: Bitmap? = null
     private var shotIn = false
@@ -44,7 +44,6 @@ class Capture(private val c: Context, private val done: () -> Unit) {
         over = true
         done()
         val pkg = component?.packageName ?: return
-        if (pkg == c.packageName) return
         Thread {
             val b = shot
             val dm = c.resources.displayMetrics
@@ -52,7 +51,7 @@ class Capture(private val c: Context, private val done: () -> Unit) {
             val seen = b?.takeUnless { text.isEmpty() && blank(it) }
             if (seen == null && text.isEmpty()) return@Thread
             val label = runCatching { c.packageManager.run { getApplicationLabel(getApplicationInfo(pkg, 0)).toString() } }.getOrDefault("")
-            Shared.screen(label, url, text, seen?.let { ByteArrayOutputStream().also { o -> it.compress(Bitmap.CompressFormat.JPEG, 85, o) }.toByteArray() })
+            Shared.screen(label, url, text, pkg == c.packageName, seen?.let { ByteArrayOutputStream().also { o -> it.compress(Bitmap.CompressFormat.JPEG, 85, o) }.toByteArray() })
         }.start()
     }
 

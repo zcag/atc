@@ -9559,10 +9559,11 @@ function Share({ live, hosts, home, say }) {
   const [err, setErr] = useState(null);
 
   useEffect(() => {
-    window.atcSharedOut = () => { APP.clearShared(); history.back(); };
+    window.atcSharedOut = () => { APP.clearShared(); back(); };
     return () => { delete window.atcSharedOut; };
   }, []);
-  const leave = (note) => { APP.clearShared(); history.back(); APP.leave(note); };
+  const back = () => history.go(screen?.own ? -2 : -1);
+  const leave = (note) => { APP.clearShared(); back(); screen.own ? APP.note(note) : APP.leave(note); };
   const close = (id) => { APP?.clearShared?.(); id ? go(id) : go(null); };
 
   const send = async (e) => {

@@ -37,12 +37,21 @@ class AssistService : VoiceInteractionService() {
 }
 
 /** Opens the hold screen, or the page it was asked for. The screen underneath comes a moment later, and only while the
- *  session is still shown: hiding it cancels what Android has yet to hand over, so it stays, with no window, until then. */
+ *  session is still shown: hiding it cancels what Android has yet to hand over, so it stays, with no window, until then.
+ *  Over atc itself the hold screen would replace the page being captured, so there it opens once the capture is in. */
 class AssistSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?) = object : VoiceInteractionSession(this) {
         private val ui = Handler(Looper.getMainLooper())
-        private val giveUp = Runnable { hide() }
+        private val giveUp = Runnable { captured() }
         private var capture: Capture? = null
+        private var waiting: Intent? = null
+
+        private fun captured() {
+            ui.removeCallbacks(giveUp)
+            waiting?.let { startAssistantActivity(it) }
+            waiting = null
+            hide()
+        }
 
         override fun onPrepareShow(args: Bundle?, showFlags: Int) {
             setUiEnabled(false)
@@ -53,19 +62,23 @@ class AssistSessionService : VoiceInteractionSessionService() {
             super.onShow(args, showFlags)
             ui.removeCallbacks(giveUp)
             Shared.dropScreen()
+            waiting = null
             val page = args?.getString(MainActivity.EXTRA_PATH)
-            val coming = page == null && showFlags and SHOW_WITH_ASSIST != 0 && userDisabledShowContext and SHOW_WITH_ASSIST == 0 &&
+            val over = MainActivity.shown
+            val coming = page == null && over?.onHold() != true && showFlags and SHOW_WITH_ASSIST != 0 && userDisabledShowContext and SHOW_WITH_ASSIST == 0 &&
                 !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
-            capture = if (coming) Capture(context) { ui.removeCallbacks(giveUp); hide() } else null
-            startAssistantActivity(Intent(context, MainActivity::class.java).apply {
+            capture = if (coming) Capture(context, ::captured) else null
+            val open = Intent(context, MainActivity::class.java).apply {
                 if (page != null) putExtra(MainActivity.EXTRA_PATH, page) else putExtra(MainActivity.EXTRA_ASSIST, true)
-            })
-            if (coming) ui.postDelayed(giveUp, 3000) else hide()
+            }
+            if (coming && over != null) waiting = open else startAssistantActivity(open)
+            if (coming) ui.postDelayed(giveUp, if (over != null) 1000 else 3000) else hide()
         }
 
         override fun onHide() {
             super.onHide()
             capture = null
+            waiting = null
         }
 
         override fun onHandleAssist(state: AssistState) { capture?.app(state) }

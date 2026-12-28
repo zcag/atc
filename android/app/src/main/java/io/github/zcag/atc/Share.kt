@@ -84,13 +84,14 @@ object Shared {
             .put("files", list)
     }
 
-    /** What was on the screen under a held side key. It stays in memory: nothing of it is written or sent until the user does. */
-    fun screen(app: String, url: String, text: String, jpeg: ByteArray?) {
+    /** What was on the screen under a held side key. It stays in memory: nothing of it is written or sent until the user does.
+     *  [own] says it was atc itself, so there is no other app to go back to. */
+    fun screen(app: String, url: String, text: String, own: Boolean, jpeg: ByteArray?) {
         val root = "$PREFIX${randomHex()}/"
         files = listOfNotNull(jpeg?.let { Item("image/jpeg") { ByteArrayInputStream(it) } })
         base = root
         payload = JSONObject()
-            .put("screen", JSONObject().put("app", app).put("url", url).put("text", text))
+            .put("screen", JSONObject().put("app", app).put("url", url).put("text", text).put("own", own))
             .put("files", JSONArray().apply {
                 if (jpeg != null) put(JSONObject().put("name", "screen.jpg").put("type", "image/jpeg").put("size", jpeg.size).put("url", "${root}0"))
             })
@@ -113,6 +114,8 @@ object Shared {
             .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, ShareActivity::class.java)))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
+
+    val ownScreen get() = payload?.optJSONObject("screen")?.optBoolean("own") == true
 
     fun dropScreen() {
         if (payload?.has("screen") != true) return

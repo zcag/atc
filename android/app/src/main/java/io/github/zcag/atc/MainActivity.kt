@@ -2,6 +2,7 @@ package io.github.zcag.atc
 
 import android.app.Activity
 import android.app.KeyguardManager
+import android.app.assist.AssistContent
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Intent
@@ -52,6 +53,10 @@ class MainActivity : Activity() {
         const val EXTRA_ASSIST = "assist"
         const val EXTRA_PATH = "path"
         const val HOLD = "/#/hold"
+        const val SHARE_SCREEN = "/#/share?screen"
+        /** The activity while it is on the screen. */
+        var shown: MainActivity? = null
+            private set
         private const val COOKIE_AGE = 400 * 24 * 3600
     }
 
@@ -105,6 +110,16 @@ class MainActivity : Activity() {
         route(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        shown = this
+    }
+
+    override fun onProvideAssistContent(content: AssistContent) {
+        super.onProvideAssistContent(content)
+        content.webUri = web?.url?.let(Uri::parse)?.buildUpon()?.clearQuery()?.build()
+    }
+
     override fun onResume() {
         super.onResume()
         web?.onResume()
@@ -124,6 +139,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (shown === this) shown = null
         if (onHold()) {
             Shared.dropScreen()
             holding = false
@@ -153,7 +169,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun onHold() = holding && web?.url?.endsWith(HOLD) == true
+    fun onHold() = holding && web?.url?.endsWith(HOLD) == true
 
     fun js(code: String) { web?.evaluateJavascript(code, null) }
 
@@ -351,6 +367,7 @@ class MainActivity : Activity() {
         if (path == null) return
         if (again) return js("window.atcHoldAgain?.()")
         if (path == HOLD) veilUntil(w, ".hold")
+        if (assist && path == HOLD && w.url?.endsWith(SHARE_SCREEN) == true) return js("history.back()")
         w.loadUrl(server + path)
     }
 
