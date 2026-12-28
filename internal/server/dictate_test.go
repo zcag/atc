@@ -53,3 +53,55 @@ func TestLooped(t *testing.T) {
 		t.Error("ordinary speech taken for a loop")
 	}
 }
+
+func TestTidy(t *testing.T) {
+	says := ""
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintf(w, `{"choices":[{"message":{"content":%q}}]}`, says)
+	}))
+	defer up.Close()
+	s := &Server{Voice: Voice{LLM: up.URL}}
+	for _, c := range []struct {
+		says string
+		code int
+		body string
+	}{
+		{"<dictation>Why is it slow?</dictation>", 200, `{"text":"Why is it slow?"}`},
+		{strings.Repeat("It is slow because of the index. ", 9), 502, "the small model wrote something else instead of tidying this"},
+		{"", 502, "the small model wrote something else instead of tidying this"},
+	} {
+		says = c.says
+		w := httptest.NewRecorder()
+		s.tidy(w, httptest.NewRequest("POST", "/api/dictate/tidy", strings.NewReader(`{"text":"So um why is it, like, slow?"}`)))
+		if body := strings.TrimSpace(w.Body.String()); w.Code != c.code || body != c.body {
+			t.Errorf("%q: %d %s", c.says, w.Code, body)
+		}
+	}
+}
+
+func TestTidyKeepsQuotes(t *testing.T) {
+	says, saw := "", ""
+	up := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		saw = string(b)
+		fmt.Fprintf(w, `{"choices":[{"message":{"content":%q}}]}`, says)
+	}))
+	defer up.Close()
+	s := &Server{Voice: Voice{LLM: up.URL}}
+	ask := func() (int, string) {
+		w := httptest.NewRecorder()
+		s.tidy(w, httptest.NewRequest("POST", "/api/dictate/tidy", strings.NewReader(`{"text":"So um \"the Hedaer\" and\n\n> one\n> two\n\nis like wrong"}`)))
+		return w.Code, strings.TrimSpace(w.Body.String())
+	}
+	says = "[[1]] and\n\n[[2]]\n\nis wrong."
+	if code, body := ask(); code != 200 || body != `{"text":"\"the Hedaer\" and\n\n\u003e one\n\u003e two\n\nis wrong."}` {
+		t.Errorf("%d %s", code, body)
+	}
+	if strings.Contains(saw, "Hedaer") {
+		t.Error("the model saw a quote")
+	}
+	says = "[[1]] is wrong."
+	if code, _ := ask(); code != 502 {
+		t.Errorf("a lost quote: %d", code)
+	}
+}

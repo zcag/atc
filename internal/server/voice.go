@@ -67,12 +67,13 @@ var voiceClient = &http.Client{Timeout: 90 * time.Second}
 // is transcribed in each of them, and the first that writes letters plain English has none
 // (ç, ğ, ı) wins, else the first listed. Pinned to Turkish, English speech still comes out as
 // English, so that tells them apart. Without it, ATC_STT_LANGUAGE pins every clip.
-func (s *Server) transcribe(ctx context.Context, audio []byte, filename string) (string, string, error) {
+// words are names likely to be said, which Whisper then spells right.
+func (s *Server) transcribe(ctx context.Context, audio []byte, filename, words string) (string, string, error) {
 	allowed := s.Voice.STTLanguages
 	if len(allowed) == 0 {
-		return s.whisper(ctx, audio, filename, s.Voice.STTLanguage)
+		return s.whisper(ctx, audio, filename, s.Voice.STTLanguage, words)
 	}
-	text, got, err := s.whisper(ctx, audio, filename, "")
+	text, got, err := s.whisper(ctx, audio, filename, "", words)
 	if err != nil || slices.Contains(allowed, got) {
 		return text, got, err
 	}
@@ -82,7 +83,7 @@ func (s *Server) transcribe(ctx context.Context, audio []byte, filename string) 
 	var wg sync.WaitGroup
 	for i, l := range allowed {
 		wg.Go(func() {
-			tries[i].text, _, errs[i] = s.whisper(ctx, audio, filename, l)
+			tries[i].text, _, errs[i] = s.whisper(ctx, audio, filename, l, words)
 			tries[i].lang = l
 		})
 	}
@@ -98,7 +99,7 @@ func (s *Server) transcribe(ctx context.Context, audio []byte, filename string) 
 	return tries[pick].text, tries[pick].lang, errs[pick]
 }
 
-func (s *Server) whisper(ctx context.Context, audio []byte, filename, lang string) (string, string, error) {
+func (s *Server) whisper(ctx context.Context, audio []byte, filename, lang, words string) (string, string, error) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	fw, _ := mw.CreateFormFile("file", filename)
@@ -108,8 +109,8 @@ func (s *Server) whisper(ctx context.Context, audio []byte, filename, lang strin
 	if lang != "" {
 		mw.WriteField("language", lang)
 	}
-	if s.Voice.STTPrompt != "" {
-		mw.WriteField("prompt", s.Voice.STTPrompt)
+	if p := strings.TrimSpace(s.Voice.STTPrompt + " " + words); p != "" {
+		mw.WriteField("prompt", p)
 	}
 	mw.Close()
 	req, _ := http.NewRequestWithContext(ctx, "POST", s.Voice.STT, &body)

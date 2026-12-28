@@ -307,7 +307,7 @@ func TestTranscribe(t *testing.T) {
 	}))
 	defer up.Close()
 	s := &Server{Voice: Voice{STT: up.URL, STTModel: "whisper-1", STTLanguage: "en"}}
-	if text, lang, err := s.transcribe(context.Background(), []byte("RIFFfake"), "voice.ogg"); err != nil || text != "merhaba dünya" || lang != "en" {
+	if text, lang, err := s.transcribe(context.Background(), []byte("RIFFfake"), "voice.ogg", ""); err != nil || text != "merhaba dünya" || lang != "en" {
 		t.Fatalf("transcribe: %q %q %v", text, lang, err)
 	}
 }
@@ -328,7 +328,7 @@ func TestVoiceLanguages(t *testing.T) {
 	defer up.Close()
 	s := &Server{Voice: Voice{STT: up.URL, STTModel: "whisper-1", STTLanguage: "tr", STTLanguages: []string{"en", "tr"}}}
 	for audio, want := range map[string][2]string{"turkish": {"tr", "Merhaba, nasılsın?"}, "english": {"en", "How are you?"}} {
-		if text, lang, err := s.transcribe(context.Background(), []byte(audio), "voice.ogg"); err != nil || lang != want[0] || text != want[1] {
+		if text, lang, err := s.transcribe(context.Background(), []byte(audio), "voice.ogg", ""); err != nil || lang != want[0] || text != want[1] {
 			t.Errorf("%s heard as %q %q %v, want %v", audio, lang, text, err, want)
 		}
 	}

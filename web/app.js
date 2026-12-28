@@ -20,7 +20,7 @@ import { personOf, speakers, VIEWS, nextView, personLangs, langName, voiceName }
 import { PersonsPage, useSample, ROOMS } from "./persons-page.js";
 import { useCaps, useSetup, CapsBanner, CapsSections, SetupScreen, slug } from "./caps.js";
 import { DevicesSection } from "./devices.js";
-import { useDictation, dictationReady, DictButton, DictText, DictBar } from "./dictation.js";
+import { useDictation, dictationReady, dictating, DictTidy, DictButton, DictText, DictBar } from "./dictation.js";
 import { clipPath, clipWords, langOf } from "./text.js";
 import { Empty, Err } from "./copy.js";
 import { KEY_GROUPS, key as keyFor, tip, aria as ariaKeys, matches as keyMatches } from "./keys.js";
@@ -743,7 +743,7 @@ function App() {
   MULTI = (me.hosts || []).length > 1;
   HERE = me.host || "";
   CAN_CALL = !!me.call && (!!APP?.call || Call.supported());
-  dictationReady(!!me.dictate);
+  dictationReady(!!me.dictate, !!me.tidy);
   const down = (me.peers || []).filter((p) => p.error);
   STALE = { off, hosts: staleHosts(down) };
   if (setup.machine) return html`<${SetupScreen} machine=${setup.machine} check=${setup.check} skip=${setup.skip} ui=${{ ...capsUI(say), home: me.host, shell: () => { setup.skip(); setShelling(true); } }} />`;
@@ -7364,7 +7364,7 @@ function AttChips({ atts, up, zoom, remove }) {
     <button type="button" class="rm" aria-label=${`Remove ${a.name}`} onClick=${() => remove(a)}></button></span>`)}</div>`;
 }
 
-function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, focusRef, uploadRef, working, asking, interrupt, top, prompt, doors, hintFor, drop }) {
+function Composer({ s, words, say, draft, setDraft, quotes, setQuotes, send, replies, focusRef, uploadRef, working, asking, interrupt, top, prompt, doors, hintFor, drop }) {
   const ta = useRef(), file = useRef();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
@@ -7405,7 +7405,7 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
     ta.current?.focus();
   };
   uploadRef.current = upload;
-  const dict = useDictation({ value: draft, set: setDraft, area: ta, send: go, say });
+  const dict = useDictation({ value: draft, set: setDraft, area: ta, send: go, say, words });
   useLayoutEffect(() => { const el = ta.current; if (el) { el.style.height = ""; if (el.scrollHeight > el.clientHeight + 2) el.style.height = Math.min(el.scrollHeight, phone ? 132 : 220) + "px"; } }, [draft, dict.phase]);
   const slashes = !dict.phase && /^\/\S*$/.test(draft) ? SLASH.filter(([c]) => c.startsWith(draft)) : null;
   const pickSlash = (c) => { setDraft(c + " "); setSlash(0); requestAnimationFrame(() => { const el = ta.current; el?.focus(); el?.setSelectionRange(1e4, 1e4); }); };
@@ -7439,6 +7439,7 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
           ${drop && html`<div class="cdrop" aria-hidden="true">${ICON.upload}Drop to attach</div>`}
           ${chips.length > 0 && !dict.phase && html`<div class="chips" aria-label="Suggested replies">${chips.map((r) => html`<button class="chip" disabled=${busy} title=${`Send “${r}”`} onClick=${async () => { setBusy(true); await send(r, { suggested: true }); setBusy(false); }}>${r}</button>`)}</div>`}
           <${AttChips} atts=${atts} up=${(a) => !a.path} zoom=${setBig} remove=${(a) => setAtts(atts.filter((x) => x.id !== a.id))} />
+          <${DictTidy} d=${dict} />
           <div class="crow">${prompt}${dict.phase ? html`<${DictText} d=${dict} />` : html`<textarea ref=${ta} rows="1" value=${draft} placeholder=${hint} aria-label=${`Reply to ${s.title || "the session"}`} enterkeyhint=${touch ? "enter" : "send"}
             onInput=${(e) => { setDraft(e.target.value); setSlash(0); if (confirm) setConfirm(false); }} onKeyDown=${onKey}
             onPaste=${(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); upload(fs); } }}></textarea>`}</div>
@@ -7448,7 +7449,7 @@ function Composer({ s, say, draft, setDraft, quotes, setQuotes, send, replies, f
             ${confirm ? html`<span class="cq" role="alert"><b>Stop this turn?</b> <span>What it has done so far stays.</span></span>
                 <button class="btn" onClick=${keep} title="Keep going (esc)">Keep going</button><button class="btn danger primary" onClick=${() => { setConfirm(false); interrupt(); }} title="Stop (enter)">${ICON.stop}Stop</button>`
               : html`<button class="slh0" onClick=${slashHint} title=${tip("slash", "Slash commands")}>${phone ? "/" : "/ for commands"}</button><span class="sp"></span>${doors}
-                ${working && !hasText && html`<button class="btn quiet" onClick=${() => setConfirm(true)} title=${tip("stop", "Stop its turn")}>${ICON.stop}Stop</button>`}
+                ${working && !hasText && html`<button class="btn quiet stopb" onClick=${() => setConfirm(true)} aria-label="Stop its turn" title=${tip("stop", "Stop its turn")}>${ICON.stop}Stop</button>`}
                 <${DictButton} d=${dict} />
                 <button class="btn send ${ready ? "primary" : ""}" disabled=${!ready} onClick=${go} title=${working ? "Queue: it sends when this turn ends (enter)" : slashes ? "Run (enter)" : "Send (enter)"}>${ICON.send}${slashes ? "Run" : working ? "Queue" : "Send"}</button>`}
           </div>`}
@@ -7477,6 +7478,8 @@ const unpathed = (t) => t.replace(UPLOADED, "").trim();
 const SEL_ASKS = [["Explain", "explain this part:"], ["Push back", "i'm not sure about this:"], ["Do this", "go ahead with this:"]];
 
 function SelBar({ sel, live, act }) {
+  if (live && dictating()) return html`<div class="selbar" style=${`left:${sel.x}px;top:${sel.y}px`} onMouseDown=${(e) => e.preventDefault()}>
+    <button class="point" onClick=${() => act("point")}>Point at this</button><button onClick=${() => act("copy")}>Copy</button></div>`;
   return html`<div class="selbar" style=${`left:${sel.x}px;top:${sel.y}px`} onMouseDown=${(e) => e.preventDefault()}>
     ${live && html`<button onClick=${() => act("quote")}>Quote</button>`}
     ${live && SEL_ASKS.map(([label, lead]) => html`<button onClick=${() => act("ask", lead)}>${label}</button>`)}
@@ -8528,12 +8531,15 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     getSelection().removeAllRanges();
     setSel(null);
     if (what === "copy") return copyText(text);
+    if (what === "point") return dictating()?.point(text);
     if (what === "find") { findQ.current = text; return setPop("find"); }
     setQuotes((q) => [...q, text]);
     if (what === "ask") setDraft((d) => d || lead + " ");
     requestAnimationFrame(() => focusInput.current());
   };
 
+  const words = () => [project(s.cwd).name, ...turns.slice(-12).reverse().flatMap((t) => (t.files || []).map((f) => f.path.split("/").pop())).slice(0, 12),
+    ...[...document.querySelectorAll(".tx .read .prose code")].reverse().map((c) => c.textContent.trim()).filter((t) => /^[^\n]{3,24}$/.test(t)).slice(0, 15)];
   const last = turns[turns.length - 1], lastBody = last && bodies[last.from];
   const running = working && lastBody ? txSteps(lastBody.items).findLast((x) => !x.out) : null;
   const replies = live && !working && !pending.some((p) => p.state !== "failed") && s.state === "your-turn" && !s.asks?.length ? s.summary?.replies : null;
@@ -8758,7 +8764,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     ${below && fresh > 0 && html`<button class="btn to-end" onClick=${() => { letGo(); atEnd.current = true; setFresh(0); box.current?.scrollTo({ top: box.current.scrollHeight }); }}>${working ? "New activity below" : "New reply below"}</button>`}
     </div>
     ${!live && resume && s.kind !== "interactive" && html`<${EndBar} s=${s} resume=${resume} busy=${busy} />`}
-    ${live && html`<${Composer} s=${s} say=${say} draft=${draft} setDraft=${setDraft} quotes=${quotes} setQuotes=${setQuotes} send=${send} replies=${replies}
+    ${live && html`<${Composer} s=${s} words=${words} say=${say} draft=${draft} setDraft=${setDraft} quotes=${quotes} setQuotes=${setQuotes} send=${send} replies=${replies}
       focusRef=${composerFocus} uploadRef=${uploadRef} working=${working} asking=${!!asking && !asking.permission} interrupt=${interrupt} drop=${drop}
       prompt=${cmp.prompt} doors=${cmp.doors} hintFor=${cmp.hint} top=${html`${cmp.top}<${BgStrip} s=${s} />`} />`}
     ${shot && html`<div class="lightbox" onClick=${() => setShot(null)}><img src=${shot} alt="" /></div>`}
@@ -9059,7 +9065,7 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
   const [big, setBig] = useState(null);
   const [dropping, setDropping] = useState(false);
   const pickFile = useRef(), area = useRef();
-  const dict = useDictation({ value: prompt, set: setPrompt, area, say, send: () => area.current?.form.requestSubmit() });
+  const dict = useDictation({ value: prompt, set: setPrompt, area, say, words: () => dirs.slice(0, 25).map((d) => d.path.split("/").pop()), send: () => area.current?.form.requestSubmit() });
   const [name, setName] = useState(from?.title || "");
   const [wt, setWt] = useState(null);
   const [presets, setPresets] = useState([]);
@@ -9211,6 +9217,7 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
             <input id="ns-title" class="nsin" value=${name} onInput=${(e) => setName(e.target.value)} onKeyDown=${submitOnEnter} ref=${touch ? null : focusOnMount} /></div>`}
           <div class="nsbox ${dropping ? "drop" : ""} ${dict.phase ? "dicting" : ""}">
             <${AttChips} atts=${files} up=${() => !!busy} zoom=${setBig} remove=${(a) => setFiles(files.filter((x) => x.id !== a.id))} />
+            <${DictTidy} d=${dict} />
             ${dict.phase ? html`<${DictText} d=${dict} cls="big" /><${DictBar} d=${dict} sendLabel=${later ? "Add" : "Start"} />` : html`<textarea id="ns-prompt" class="nsprompt" value=${prompt} onInput=${(e) => setPrompt(e.target.value)} onKeyDown=${submitOnEnter} aria-label="Prompt"
               ref=${(el) => { area.current = el; if (!touch && !later) focusOnMount(el); }} placeholder=${later ? "The session's first message when you start it" : "What should it do?"}></textarea>
             <div class="nsatt"><button type="button" class="btn sm quiet" onClick=${() => pickFile.current?.click()}>${ICON.attach}<span>${dropping ? "Drop to attach" : "Paste or drop images and files"}</span></button>
@@ -9619,7 +9626,7 @@ function Share({ live, hosts, home, say }) {
         ${!screen && (text || !files.length) && html`<label class="field"><span>Shared</span><textarea class="shared" rows=${Math.min(6, Math.max(2, text.split("\n").length))} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Paste or type what this is about"></textarea></label>`}
         ${!screen && files.length > 0 && html`<${FileList} files=${files} remove=${(i) => setFiles(files.filter((_, j) => j !== i))} />`}
         <div class="field"><label for="sh-ask">What should ${to === "assistant" ? "the assistant" : "Claude"} do?</label>
-          <div class="shbox ${dict.phase ? "dicting" : ""}">${dict.phase ? html`<${DictText} d=${dict} /><${DictBar} d=${dict} />` : html`<textarea id="sh-ask" rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${(el) => { area.current = el; if (!touch) focusOnMount(el); }}></textarea><${DictButton} d=${dict} />`}</div>
+          <div class="shbox ${dict.phase ? "dicting" : ""}"><${DictTidy} d=${dict} />${dict.phase ? html`<${DictText} d=${dict} /><${DictBar} d=${dict} />` : html`<textarea id="sh-ask" rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${(el) => { area.current = el; if (!touch) focusOnMount(el); }}></textarea><${DictButton} d=${dict} />`}</div>
         </div>
         <div class="field"><span>Where</span>
           <div class="seg wide">

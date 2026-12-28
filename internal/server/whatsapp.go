@@ -415,7 +415,7 @@ func (s *Server) waPrompt(ctx context.Context, d whatsapp.Message) (string, stri
 			return "", "", fmt.Errorf("could not fetch the %s: %w", d.Type, err)
 		}
 		if (d.Type == "voice" || d.Type == "audio") && s.Voice.STT != "" {
-			text, lang, err := s.transcribe(ctx, data, "voice"+extFor(mt))
+			text, lang, err := s.transcribe(ctx, data, "voice"+extFor(mt), "")
 			if err == nil && text != "" {
 				label := "voice note"
 				if d.Type == "voice" {

@@ -74,10 +74,16 @@ the other scales to fit. **Fit to this one** takes it back.
 Every prompt box (a session's, New session's, the backlog's, Share's) has a microphone. Tap it and talk: your words appear in
 the box at the cursor while you speak, and the wave turns from green to ink as each stretch of your voice becomes text.
 
-- **Send** (Enter) stops, waits for the last words and sends. **Done** (Esc, or a tap on the text) stops and leaves the words in
+- **Send** (Enter) stops, waits for the last words and sends. The lit microphone (Esc, or a tap on the text) stops and leaves the words in
   the box to edit. The cross throws away what you said and puts back what was there.
-- **Hold to talk**: press and hold the microphone, or `alt v`, and let go when you are finished. `alt v` pressed once starts,
-  and again stops.
+- A tap on the microphone, or `alt v`, keeps it on until you do the same again. **Hold** either to talk only while you hold it.
+- **Point while you talk**: select something in the conversation and tap **Point at this**. It lands in your prompt where you were
+  in the sentence, a few words inline and more as a quote.
+- **Say "scratch that"** as a sentence of its own to take back the one before it, and **"send it"** followed by a pause of two
+  seconds to send.
+- **Tidy** appears over a dictated text: it takes out the ums, false starts and repeats and keeps what you asked for. **As I said
+  it** puts your exact words back. It needs a small model (`ATC_SPEECH_LLM_URL`).
+- Names from the session (its files and the terms in its replies) go along as a hint, so they are spelled right.
 - Nothing you said is lost when the server can't be reached: atc keeps the sound and tries again, and offers **Try again** if it
   still can't. A minute of silence closes the microphone.
 - It needs a speech to text server (`ATC_STT_URL`, any with OpenAI's `/v1/audio/transcriptions`, such as a local Whisper) and

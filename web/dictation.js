@@ -1,10 +1,11 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from "./vendor/preact-htm.js";
 import { Call } from "./call.js";
-import { Dictate, join } from "./dictate.js";
+import { Dictate, join, quoted } from "./dictate.js";
 import { ICON_PATHS } from "./tile.js";
 import { tip } from "./keys.js";
 
-const HOLD_MS = 400;
+const HOLD_MS = 500;
+const LANG = "atc.dictLang";
 const IDLE_S = 60;
 const SILENT_S = 4;
 const STEP = 5, THICK = 3, PER_BAR = 3;
@@ -12,13 +13,19 @@ const TOUCH = matchMedia("(pointer: coarse)").matches;
 const icon = (k) => html`<svg class="i" viewBox="0 0 16 16" width="16" height="16" aria-hidden="true" dangerouslySetInnerHTML=${{ __html: ICON_PATHS[k] }}></svg>`;
 
 let READY = false;
-export const dictationReady = (on) => { READY = on; };
+let TIDY = false;
+export const dictationReady = (on, tidy) => { READY = on; TIDY = tidy; };
+/** The dictation going on, for a selection made while talking to point at. */
+export const dictating = () => (ON?.phase === "on" ? ON : null);
+
+const TIPS = ["", "Select something in the conversation to point at it", "Say \u201cscratch that\u201d to take back a sentence", "Say \u201csend it\u201d and pause to send"];
+const TIPPED = "atc.dictTips", TIP_TIMES = 12;
 
 const BOXES = [];
 let ON = null, pressedAt = 0;
 
-async function read(body, lang) {
-  const res = await fetch(`/api/dictate${lang ? `?lang=${lang}` : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav" }, body });
+async function read(body, lang, words) {
+  const res = await fetch(`/api/dictate${lang ? `?lang=${lang}` : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav", ...(words && { "X-Words": encodeURIComponent(words) }) }, body });
   if (!res.ok) throw Object.assign(new Error((await res.text()).trim() || res.statusText), { status: res.status });
   return res.json();
 }
@@ -57,7 +64,11 @@ class Box {
     this.settled = "";
     this.then = null;
     this.mic = null;
-    const d = this.d = new Dictate({ read, changed: () => this.changed(d) });
+    this.last = null;
+    const words = [...new Set(this.now.words?.() || [])].join(", ").slice(0, 400), told = +localStorage.getItem(TIPPED) || 0;
+    this.hint = told < TIP_TIMES ? TIPS[told % TIPS.length] : "";
+    localStorage.setItem(TIPPED, told + 1);
+    const d = this.d = new Dictate({ read: (body, l) => read(body, l, words), lang: localStorage.getItem(LANG) || "", changed: () => this.changed(d) });
     this.to("opening");
     try {
       const mic = await openMic((f) => this.frame(d, f));
@@ -88,8 +99,26 @@ class Box {
   changed(d) {
     if (this.d !== d) return;
     if (d.said !== this.settled) { this.settled = d.said; this.now.set(join(join(this.before, d.said), this.after)); }
+    if (d.over && this.phase === "on") return void this.done("send");
     this.tick();
   }
+
+  point(text) { this.d.mark(quoted(text)); this.root.current?.focus({ preventScroll: true }); }
+
+  async tidy() {
+    const { said, now, tidied } = this.last, put = (text, t) => { this.now.set(text); this.last = { said, now: text, tidied: t }; };
+    if (tidied) return void put(said, false);
+    this.busy(true);
+    try {
+      const res = await fetch("/api/dictate/tidy", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text: said }) });
+      if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
+      const { text } = await res.json();
+      if (this.last && this.now.value === now) put(text, true);
+    } catch (e) { this.now.say?.(`Couldn't tidy it: ${e.message}`); }
+    this.busy(false);
+  }
+
+  busy(on) { this.tidying = on; this.tick(); }
 
   to(phase) { this.phase = phase; this.tick(); }
 
@@ -101,6 +130,7 @@ class Box {
 
   end() {
     this.closeMic();
+    if (this.d?.said) localStorage.setItem(LANG, this.d.lang);
     this.d?.cancel();
     this.d = null;
     this.silent = false;
@@ -123,6 +153,8 @@ class Box {
 
   finished() {
     const send = this.then === "send", at = join(this.before, this.settled).length, had = !!this.settled;
+    const now = join(join(this.before, this.settled), this.after);
+    this.last = had && !send ? { said: now, now, tidied: false } : null;
     this.end();
     setTimeout(() => {
       if (!this.now.on) return;
@@ -145,14 +177,14 @@ class Box {
   }
 }
 
-/** value and set are the box's text, area its textarea's ref, send what Enter does. */
-export function useDictation({ value, set, area, send, say }) {
+/** value and set are the box's text, area its textarea's ref, send what Enter does, words() names likely to be said. */
+export function useDictation({ value, set, area, send, say, words }) {
   const [, tick] = useState(0);
   const root = useRef();
   const box = useRef();
   if (!box.current) box.current = new Box(() => tick((n) => n + 1));
   const b = box.current;
-  Object.assign(b.now, { value, set, area, send, say });
+  Object.assign(b.now, { value, set, area, send, say, words });
   b.root = root;
   useEffect(() => {
     b.now.on = true;
@@ -162,12 +194,12 @@ export function useDictation({ value, set, area, send, say }) {
   return b;
 }
 
-const held = () => Date.now() - pressedAt > HOLD_MS;
-const letGo = () => { if (pressedAt && held()) ON?.done(); pressedAt = 0; };
+/** By the events' own times: opening the microphone can hold the page up long enough to make a tap look held. */
+const letGo = (e) => { if (pressedAt && e.timeStamp - pressedAt > HOLD_MS) ON?.done(); pressedAt = 0; };
 
 addEventListener("pointerup", letGo, true);
-addEventListener("pointercancel", letGo, true);
-addEventListener("keyup", (e) => { if (e.code === "KeyV" || e.key === "Alt") letGo(); }, true);
+addEventListener("pointercancel", () => { pressedAt = 0; }, true);
+addEventListener("keyup", (e) => { if (e.code === "KeyV" || e.key === "Alt") letGo(e); }, true);
 addEventListener("blur", () => { pressedAt = 0; });
 addEventListener("keydown", (e) => {
   const swallow = () => { e.preventDefault(); e.stopImmediatePropagation(); };
@@ -177,7 +209,7 @@ addEventListener("keydown", (e) => {
     swallow();
     if (e.repeat) return;
     if (ON) return void ON.done();
-    pressedAt = Date.now();
+    pressedAt = e.timeStamp;
     return void front.start();
   }
   if (!ON || !(e.target === document.body || ON.root.current?.contains(e.target)) || e.metaKey || e.ctrlKey || e.altKey) return;
@@ -191,11 +223,18 @@ export function DictButton({ d, cls = "btn quiet icon" }) {
   const press = (e) => {
     if (e.button) return;
     e.preventDefault();
-    pressedAt = Date.now();
+    pressedAt = e.timeStamp;
     d.start();
   };
-  return html`<button type="button" class="${cls} micb ${READY ? "" : "unset"}" aria-label="Dictate" aria-keyshortcuts="Alt+V" title=${READY ? tip("dictate", "Dictate, or hold to talk") : "Dictate: needs speech to text, set it up"}
+  return html`<button type="button" class="${cls} micb ${READY ? "" : "unset"}" aria-label="Dictate" aria-keyshortcuts="Alt+V" title=${READY ? tip("dictate", "Dictate: tap to start and again to stop, or hold to talk") : "Dictate: needs speech to text, set it up"}
     onPointerDown=${READY ? press : null} onClick=${(e) => (!READY || e.detail === 0) && d.start()} onContextMenu=${(e) => e.preventDefault()}>${icon("mic")}</button>`;
+}
+
+/** Offered under a dictated text until it is edited: the prompt it was meant to be, and back to what was said. */
+export function DictTidy({ d }) {
+  if (!TIDY || d.phase || !d.last || d.now.value !== d.last.now || d.last.said.split(/\s+/).length < 8) return null;
+  return html`<div class="chips dtidy"><button type="button" class="chip" disabled=${d.tidying} aria-busy=${!!d.tidying} onClick=${() => d.tidy()}
+    title=${d.last.tidied ? "Put back your exact words" : "Take out the ums, false starts and repeats"}>${icon(d.last.tidied ? "back" : "wand")}${d.last.tidied ? "As I said it" : d.tidying ? "Tidying" : "Tidy"}</button></div>`;
 }
 
 const words = (t) => t.match(/\S+\s*/g) || [];
@@ -204,14 +243,14 @@ const words = (t) => t.match(/\S+\s*/g) || [];
 export function DictText({ d, cls = "" }) {
   const el = useRef(), caret = useRef();
   const { said, live } = d.d || { said: "", live: "" };
-  const kept = words(said), all = words(join(said, live)), lead = join(d.before || "", all.length ? "\0" : "").replace("\0", "");
+  const kept = words(said), all = words(d.d?.text || ""), lead = join(d.before || "", all.length ? "\0" : "").replace("\0", "");
   useLayoutEffect(() => { d.root.current = el.current.closest(".dicting") || el.current; el.current.focus({ preventScroll: true }); return () => { d.root.current = null; }; }, []);
   useLayoutEffect(() => {
     const box = el.current, c = caret.current;
     const low = c.offsetTop + c.offsetHeight + 6 - box.clientHeight;
     if (box.scrollTop < low) box.scrollTop = low;
   }, [said, live]);
-  const hint = all.length ? "" : d.phase === "opening" ? "Opening the microphone" : d.silent ? `Nothing heard yet${d.mic?.track.label ? ` from ${d.mic.track.label}` : ""}` : d.phase === "on" ? "Listening" : "";
+  const hint = all.length ? "" : d.phase === "opening" ? "Opening the microphone" : d.silent ? `Nothing heard yet${d.mic?.track.label ? ` from ${d.mic.track.label}` : ""}` : d.phase === "on" ? (d.hint && (d.root.current?.closest(".tx-wrap") || !d.hint.startsWith("Select")) ? `Listening. ${d.hint}` : "Listening") : "";
   return html`<div class="dtx ${cls} ${d.phase}" ref=${el} tabindex="-1" aria-label="Dictation" onClick=${() => d.done()}>
     ${lead}${all.map((w, i) => html`<span key=${`${i}:${w.trim()}`} class="dw ${i < kept.length ? "" : "live"}">${w}</span>`)}<i class="dcar" ref=${caret} aria-hidden="true"></i>${hint && html`<span class="dhint" role="status">${hint}</span>`}${d.after && html`<span class="daft">${d.after}</span>`}
     <span class="sr" aria-live="polite">${said}</span>
@@ -269,7 +308,7 @@ export function DictBar({ d, sendLabel = "Send" }) {
     ${stuck ? html`<span class="dmsg" role="alert" title=${trouble}><b>The last words aren't written yet.</b> <span>${trouble}</span></span>
         <button type="button" class="btn" onClick=${() => d.finished()}>Leave them out</button><button type="button" class="btn primary" onClick=${() => d.done(d.then)}>Try again</button>`
       : html`<${Wave} d=${d} />${trouble && html`<span class="dmsg slim" role="status" title=${trouble}>Trying again</span>`}
-        <button type="button" class="btn ddone" disabled=${ending} aria-busy=${ending && d.then !== "send"} title="Stop and keep the words in the box (esc)" onClick=${() => d.done()}>${icon("check")}<span>Done</span></button>
+        <button type="button" class="btn ddone" disabled=${ending} aria-busy=${ending && d.then !== "send"} aria-label="Stop dictating" title="Stop and keep the words in the box (esc)" onClick=${() => d.done()}>${icon("mic")}<span>Done</span></button>
         <button type="button" class="btn primary send" disabled=${ending && d.then === "send"} aria-busy=${ending && d.then === "send"} title=${`${sendLabel} (enter)`} onClick=${() => d.done("send")}>${icon("send")}<span>${sendLabel}</span></button>`}
   </div>`;
 }
