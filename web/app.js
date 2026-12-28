@@ -3840,6 +3840,27 @@ const leaveDialog = (id, finish) => {
   } else left();
 };
 
+/** Back closes what is open over the page. Returns leave(then): close it first, then run what it opens. */
+function useBackCloses(close) {
+  const id = useRef(), gone = useRef(false), shut = useRef();
+  shut.current = close;
+  useLayoutEffect(() => {
+    id.current = `layer${performance.timeOrigin + performance.now()}`;
+    history.pushState({ ...history.state, atcDialog: id.current }, "");
+    const back = () => { if (history.state?.atcDialog !== id.current) { gone.current = true; shut.current(); } };
+    addEventListener("popstate", back);
+    return () => {
+      removeEventListener("popstate", back);
+      if (!gone.current && history.state?.atcDialog === id.current) history.back();
+    };
+  }, []);
+  return (then) => {
+    if (gone.current) return;
+    gone.current = true;
+    leaveDialog(id.current, () => { shut.current(); then?.(); });
+  };
+}
+
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled), textarea, select, a[href], [tabindex]:not([tabindex='-1'])";
 
 function Dialog({ d, onGone }) {
@@ -9176,6 +9197,8 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
   const [past, setPast] = useState([]);
   const [preview, setPreview] = useState(null);
   const list = useRef(), input = useRef(), from = useRef(location.hash);
+  const leave = useBackCloses(onClose);
+  const cancel = () => leave(() => { if (preview && location.hash !== from.current) history.back(); });
   useEffect(() => {
     api("/api/presets").then((p) => setPresets(p || []), () => {});
     api("/api/pages").then((p) => setPages(p || []), () => {});
@@ -9187,10 +9210,9 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
   }, [q]);
 
   const remember = (k) => store(PAL_RECENT, [k, ...stored(PAL_RECENT, []).filter((x) => x !== k)].slice(0, 8));
-  const leave = (ran) => { if (!ran && preview && location.hash !== from.current) history.back(); onClose(); };
   const items = [];
   const add = (group, label, opts) => items.push({ group, label, ...opts });
-  const run = (key, f) => () => { if (key) remember(key); onClose(); f(); };
+  const run = (key, f) => () => { if (key) remember(key); leave(f); };
   const bays = baysOf(bayLive, BAY.only);
   const cur = SESSION_API;
   if (cur && sel) {
@@ -9314,7 +9336,7 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
   const peek = () => {
     if (!top?.to) return;
     setPreview(top.label);
-    if (location.hash !== top.to) location.hash = top.to;
+    if (location.hash !== top.to) { const oldURL = location.href; history.replaceState(history.state, "", top.to); dispatchEvent(new HashChangeEvent("hashchange", { oldURL, newURL: location.href })); }
     setTimeout(() => input.current?.focus(), 60);
   };
   const keyRef = useRef();
@@ -9324,7 +9346,7 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
     else if (e.key === "ArrowUp" || (c && (e.key === "k" || e.key === "p"))) { e.preventDefault(); setAt((pick - 1 + flat.length) % Math.max(1, flat.length)); }
     else if (e.key === "Tab") { e.preventDefault(); peek(); }
     else if (e.key === "Enter") { e.preventDefault(); top?.run(); }
-    else if (e.key === "Escape") { e.preventDefault(); leave(false); }
+    else if (e.key === "Escape") { e.preventDefault(); cancel(); }
     else return false;
   };
   useEffect(() => {
@@ -9342,14 +9364,15 @@ function Palette({ live, bayLive, sel, say, home, hosts, actions, onClose }) {
     : it.hint ? it.hint.split(" ").map((k) => html`<kbd>${k}</kbd>`) : "";
   let n = -1;
   return html`
-    <div class="pal-scrim ${preview ? "previewing" : ""}" onPointerDown=${() => leave(false)}></div>
+    <div class="pal-scrim ${preview ? "previewing" : ""}" onClick=${cancel}></div>
     <div class="pal" role="dialog" aria-modal="true" aria-label="Palette">
-      <div class="pal-hd"><b>Go to</b><button class="pal-x" onClick=${() => leave(false)}>Close</button></div>
+      <div class="pal-hd"><b>Go to</b><button class="pal-x" onClick=${cancel}>Close</button></div>
       <div class="pal-in"><span class="pr" aria-hidden="true">/</span>
         <input ref=${(el) => { input.current = el; focusOnMount(el); }} value=${q} onInput=${(e) => setQ(e.target.value)} role="combobox" aria-expanded="true" aria-controls="pal-list" aria-autocomplete="list"
           aria-activedescendant=${flat.length ? `pal-o${pick}` : ""} aria-label="Search sessions, pages, actions, folders and agents"
           placeholder=${PHONE.matches ? "Sessions, pages, actions, folders" : "Go to a session, page, action, folder or agent"} autocapitalize="off" autocomplete="off" spellcheck="false" />
-        <span class="cnt">${ql ? flat.length : ""}</span></div>
+        <span class="cnt">${ql ? flat.length : ""}</span>
+        <button class="btn quiet icon pal-close" onClick=${cancel} aria-label="Close">${ICON.x}</button></div>
       <div class="pal-list" id="pal-list" role="listbox" aria-label="Results" ref=${list}>
         ${closest && html`<div class="pal-near">Nothing matches <b>${q.trim()}</b>; closest to <b>${closest}</b>.</div>`}
         ${groups.map(([g, its, more]) => html`

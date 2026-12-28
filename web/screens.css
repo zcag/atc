@@ -139,7 +139,8 @@ html.pal-bar .tx .toc { top: calc(104px + var(--pal-bar-h, 0px)); }
 .pal-none b { color: var(--ink); }
 .pal-f { flex: none; display: flex; flex-wrap: wrap; gap: var(--s1) var(--s4); padding: 6px var(--s4); border-top: 1px solid var(--line); background: var(--sunk); font-size: var(--fs-small); color: var(--faint); }
 .pal-f kbd { margin-right: 3px; line-height: 16px; padding: 0 4px; min-width: 0; }
-.pal-hd, .pal-top { display: none; }
+.pal-hd, .pal-top, .pal-close { display: none; }
+@media (min-width: 740px) and (pointer: coarse) { .pal-close { display: inline-flex; width: 44px; height: 44px; justify-content: center; } }
 
 /* usage */
 .ubody { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--s6); max-width: 1320px; padding: var(--s4) var(--s5) var(--s7); }
