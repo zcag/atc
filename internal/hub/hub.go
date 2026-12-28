@@ -490,11 +490,26 @@ func (h *Hub) busy() []string {
 	return out
 }
 
+func (h *Hub) heard(ch string) bool {
+	if aside(ch) {
+		return true
+	}
+	for s := range h.subs {
+		if s.all || s.channel == ch {
+			return true
+		}
+	}
+	return false
+}
+
 func (h *Hub) release() {
+	if len(h.held) == 0 {
+		return
+	}
 	held := h.held
 	h.held = nil
 	for _, m := range held {
-		if h.holds(m.channel) || !h.alive {
+		if h.holds(m.channel) || !h.alive || !h.heard(m.channel) {
 			h.held = append(h.held, m)
 			continue
 		}
@@ -583,7 +598,9 @@ func (h *Hub) read(cmd *exec.Cmd, out io.Reader) {
 			var l line
 			if json.Unmarshal(b, &l) == nil {
 				h.mu.Lock()
-				h.event(l)
+				if !h.stopped {
+					h.event(l)
+				}
 				h.mu.Unlock()
 			}
 		}
@@ -807,6 +824,7 @@ func (h *Hub) Subscribe(channel string) (<-chan Event, func()) {
 	if s.all && h.sid != "" {
 		s.ch <- Event{Type: "session", Text: h.sid}
 	}
+	h.release()
 	h.mu.Unlock()
 	return s.ch, func() {
 		h.mu.Lock()

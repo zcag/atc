@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -857,6 +858,53 @@ func TestHeldSurvivesARestart(t *testing.T) {
 	}
 	if _, err := os.Stat(h.heldPath()); !os.IsNotExist(err) {
 		t.Fatalf("held.json left behind: %v", err)
+	}
+}
+
+func TestStoppedHubKeepsWhatIsHeld(t *testing.T) {
+	r := newRig(t, CallConfig{})
+	phone, wa := r.dial("phone"), r.dial("whatsapp")
+	phone.send("message", "TOOL check")
+	phone.until("tool")
+	wa.send("message", "hello")
+	wa.until("held")
+	r.h.mu.Lock()
+	r.h.stopped = true
+	r.h.in.Close()
+	cmd := r.h.cmd
+	r.h.mu.Unlock()
+	for deadline := time.Now().Add(5 * time.Second); r.h.Status().Alive; time.Sleep(time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("claude %d never exited", cmd.Process.Pid)
+		}
+	}
+	if b, _ := os.ReadFile(r.h.heldPath()); !strings.Contains(string(b), "hello") {
+		t.Fatalf("held.json is %q after claude's last words to a stopped hub", b)
+	}
+}
+
+func TestHeldWaitsForItsChannelAfterARestart(t *testing.T) {
+	for _, watcher := range []string{"whatsapp", ""} {
+		exe, _ := os.Executable()
+		t.Setenv("HUB_FAKE_CLAUDE", "1")
+		state := t.TempDir()
+		os.WriteFile(filepath.Join(state, "held.json"), []byte(`[{"Channel":"whatsapp","Text":"hello"}]`), 0o644)
+		h := New(Config{Bin: exe, Dir: t.TempDir(), State: state})
+		srv := httptest.NewServer(h.Handler())
+		t.Cleanup(func() { srv.Close(); h.Stop() })
+		r := &rig{t, h, srv}
+		if err := h.Start(); err != nil {
+			t.Fatal(err)
+		}
+		atc := r.dial("atc")
+		atc.send("message", "hi")
+		atc.until("done")
+		if st := h.Status(); !slices.Equal(st.Held, []string{"whatsapp"}) {
+			t.Fatalf("held %v with whatsapp not connected yet", st.Held)
+		}
+		if got := said(r.dial(watcher).until("done")); got != "echo: hello" {
+			t.Fatalf("watcher %q got %q once connected", watcher, got)
+		}
 	}
 }
 
