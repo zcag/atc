@@ -38,6 +38,7 @@ class AssistService : VoiceInteractionService() {
 
 /** Opens the hold screen, or the page it was asked for. The screen underneath comes a moment later, and only while the
  *  session is still shown: hiding it cancels what Android has yet to hand over, so it stays, with no window, until then.
+ *  It opens in atc's own task, not with startAssistantActivity: that one makes a second atc whose card in recents is blank.
  *  Over atc itself the hold screen would replace the page being captured, so there it opens once the capture is in. */
 class AssistSessionService : VoiceInteractionSessionService() {
     override fun onNewSession(args: Bundle?) = object : VoiceInteractionSession(this) {
@@ -48,7 +49,7 @@ class AssistSessionService : VoiceInteractionSessionService() {
 
         private fun captured() {
             ui.removeCallbacks(giveUp)
-            waiting?.let { startAssistantActivity(it) }
+            waiting?.let(context::startActivity)
             waiting = null
             hide()
         }
@@ -70,8 +71,9 @@ class AssistSessionService : VoiceInteractionSessionService() {
             capture = if (coming) Capture(context, ::captured) else null
             val open = Intent(context, MainActivity::class.java).apply {
                 if (page != null) putExtra(MainActivity.EXTRA_PATH, page) else putExtra(MainActivity.EXTRA_ASSIST, true)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
-            if (coming && over != null) waiting = open else startAssistantActivity(open)
+            if (coming && over != null) waiting = open else context.startActivity(open)
             if (coming) ui.postDelayed(giveUp, if (over != null) 1000 else 3000) else hide()
         }
 

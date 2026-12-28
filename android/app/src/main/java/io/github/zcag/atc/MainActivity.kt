@@ -90,7 +90,6 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         prefs = Prefs(this)
         paint()
         bridge = Bridge(this)
@@ -345,12 +344,14 @@ class MainActivity : Activity() {
     private fun unlock(intent: Intent) = getSystemService(KeyguardManager::class.java)
         .requestDismissKeyguard(this, object : KeyguardManager.KeyguardDismissCallback() {
             override fun onDismissSucceeded() = open(intent, true)
-            override fun onDismissCancelled() = finish()
+            override fun onDismissCancelled() = stepBack()
             override fun onDismissError() {
                 Toast.makeText(this@MainActivity, "Could not ask to unlock", Toast.LENGTH_LONG).show()
-                finish()
+                stepBack()
             }
         })
+
+    private fun stepBack() { if (web == null) finish() else moveTaskToBack(true) }
 
     private fun open(intent: Intent, assist: Boolean) {
         val server = prefs.server ?: return setup()
