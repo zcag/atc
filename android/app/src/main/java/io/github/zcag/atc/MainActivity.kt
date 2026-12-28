@@ -45,6 +45,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.io.File
 import java.security.cert.X509Certificate
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : Activity() {
     companion object {
@@ -73,6 +74,8 @@ class MainActivity : Activity() {
     private var offline: View? = null
     private var veil: View? = null
     private var failed: String? = null
+    private var holding = false
+    val callNow = AtomicBoolean()
     private val ui = Handler(Looper.getMainLooper())
     private val retry = Runnable { failed?.let { web?.loadUrl(it) } }
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -92,6 +95,7 @@ class MainActivity : Activity() {
         if (prefs.server != null) started()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
         scope.launch { Calls.state.collect { showCall(it) } }
+        scope.launch { Shared.screens.collect { js("window.atcScreen?.()") } }
         Hinge.watch(this, scope) { hinge = it; tellHinge() }
     }
 
@@ -120,6 +124,10 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        if (onHold()) {
+            Shared.dropScreen()
+            holding = false
+        }
         js("window.leaveHold?.()")
     }
 
@@ -145,7 +153,9 @@ class MainActivity : Activity() {
         }
     }
 
-    fun js(code: String) = web?.evaluateJavascript(code, null)
+    private fun onHold() = holding && web?.url?.endsWith(HOLD) == true
+
+    fun js(code: String) { web?.evaluateJavascript(code, null) }
 
     private fun tellHinge() {
         val w = web ?: return
@@ -334,8 +344,12 @@ class MainActivity : Activity() {
             }
             ?: if (assist) HOLD else null
         val w = web
+        val again = assist && path == HOLD && onHold()
+        holding = path == HOLD
+        callNow.set(assist && holding && !again && Car.connected)
         if (w == null) return browse(server + (path ?: "/"))
         if (path == null) return
+        if (again) return js("window.atcHoldAgain?.()")
         if (path == HOLD) veilUntil(w, ".hold")
         w.loadUrl(server + path)
     }

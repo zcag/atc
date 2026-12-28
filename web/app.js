@@ -263,6 +263,9 @@ const openAssistant = () => { if (location.hash === ASSIST) return; if (location
 const closeAssistant = () => (location.hash = ASSIST_FROM && ASSIST_FROM !== ASSIST ? ASSIST_FROM : "#/");
 const HOLD = "#/hold";
 let HOLD_FROM = null;
+const SHARE_SCREEN = "#/share?screen";
+/** The side key held again on the hold screen, or in a car: the call, without a tap. */
+window.atcHoldAgain = () => { if (location.hash === HOLD) callOrSetup(); };
 window.leaveHold = () => { if (location.hash !== HOLD) return; HOLD_FROM ? history.back() : location.replace("#/"); };
 const CALLDOCK = { open: true, set(v) { CALLDOCK.open = v; dispatchEvent(new Event("atc-calldock")); } };
 const BP = { phone: "(max-width: 739px)", desk: "(min-width: 740px)" };
@@ -498,7 +501,7 @@ function App() {
   const [calling, setCalling] = useState(location.hash === CALL);
   const [holding, setHolding] = useState(location.hash === HOLD);
   useEffect(() => {
-    const f = (e) => { if (inSettings() && e.oldURL && !new URL(e.oldURL).hash.startsWith(SETTINGS)) SETTINGS_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash === HOLD && e.oldURL) HOLD_FROM = new URL(e.oldURL).hash || "#/"; setHolding(location.hash === HOLD); setAssisting(fromCall() || location.hash === ASSIST); setCalling(location.hash === CALL); setScr(screenOf()); setAgentName(agentRoute()); setSharing(shareRoute()); setAlone(aloneRoute()); setPagesAt(readPages()); setSettings(inSettings()); setAgentSheet(null); setShellAt(shellRoute()); };
+    const f = (e) => { if (inSettings() && e.oldURL && !new URL(e.oldURL).hash.startsWith(SETTINGS)) SETTINGS_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash === HOLD && e.oldURL && !e.oldURL.endsWith(SHARE_SCREEN)) HOLD_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash !== HOLD && location.hash !== SHARE_SCREEN && sharedScreen()) APP.clearShared(); setHolding(location.hash === HOLD); setAssisting(fromCall() || location.hash === ASSIST); setCalling(location.hash === CALL); setScr(screenOf()); setAgentName(agentRoute()); setSharing(shareRoute()); setAlone(aloneRoute()); setPagesAt(readPages()); setSettings(inSettings()); setAgentSheet(null); setShellAt(shellRoute()); };
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, []);
@@ -1684,11 +1687,24 @@ function HoldRow({ s, say }) {
 
 const holdEmpty = { wait: "Nothing is waiting on you.", work: "Nothing is running.", recent: "No sessions yet." };
 
+/** What was on the phone's screen when the side key was held, while the app still has it. */
+const sharedScreen = () => { try { const got = APP?.shared && JSON.parse(APP.shared() || "null"); return got?.screen ? got : null; } catch { return null; } };
+function useSharedScreen() {
+  const [got, setGot] = useState(sharedScreen);
+  useEffect(() => {
+    window.atcScreen = () => setGot(sharedScreen());
+    window.atcScreen();
+    return () => { delete window.atcScreen; };
+  }, []);
+  return got;
+}
+
 /** What holding the phone's side key opens: how the machines stand, the sessions in three tabs, questions answered in place, the call under the thumb. */
 function Hold({ live, me, down, limits, say }) {
   useCall();
   useNow(30000);
-  useEffect(() => { if (Call.live()) location.replace(CALL); }, []);
+  useEffect(() => { if (Call.live()) location.replace(CALL); else if (APP?.callNow?.()) callOrSetup(); }, []);
+  const shot = useSharedScreen();
   const brief = useMachineBrief();
   const open = (live || []).filter((s) => s.kind !== "hub");
   const wait = open.filter(waiting).sort((a, b) => (b.state === "needs-you") - (a.state === "needs-you") || byRecent(a, b));
@@ -1732,6 +1748,8 @@ function Hold({ live, me, down, limits, say }) {
     <div class="hband">
       <div class="hbase">
         <${HoldLine} wait=${wait.length} work=${work.length} end=${72} />
+        ${shot && html`<button class="hshot" onClick=${() => (location.hash = SHARE_SCREEN)} aria-label=${`Share what was on the screen${shot.screen.app ? ` in ${shot.screen.app}` : ""}`}>
+          ${shot.files[0] ? html`<img src=${shot.files[0].url} alt="" />` : ICON.page}</button>`}
         <button class="sess" onClick=${sessions}><b>Sessions</b><span class="c"><span class="a"><em>${wait.length}</em> waiting</span><span class="w"><em>${work.length}</em> working</span></span></button>
         <button class="dial" onClick=${call} aria-label="Call the assistant" aria-keyshortcuts=".">
           ${ICON.phone}</button>
@@ -9423,6 +9441,7 @@ const fileSize = (n) => (n > 1 << 20 ? `${(n / (1 << 20)).toFixed(1)} MB` : `${M
 
 function Share({ live, hosts, home, say }) {
   const shared = useMemo(readShared, []);
+  const screen = shared.screen;
   const [text, setText] = useState(() => {
     const t = (shared.text || "").trim(), sub = (shared.subject || "").trim();
     return sub && !t.includes(sub) ? `${sub}\n${t}`.trim() : t;
@@ -9430,7 +9449,7 @@ function Share({ live, hosts, home, say }) {
   const [files, setFiles] = useState(shared.files || []);
   const [ask, setAsk] = useState("");
   const running = (live || []).filter((s) => s.attachable && !away(s));
-  const [to, setTo] = useState(shared.to ? "running" : "new");
+  const [to, setTo] = useState(shared.to ? "running" : screen ? "assistant" : "new");
   const [target, setTarget] = useState(null);
   useEffect(() => {
     if (shared.to && !target) setTarget(running.find((s) => s.sessionId === shared.to) || null);
@@ -9446,6 +9465,11 @@ function Share({ live, hosts, home, say }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
 
+  useEffect(() => {
+    window.atcSharedOut = () => { APP.clearShared(); history.back(); };
+    return () => { delete window.atcSharedOut; };
+  }, []);
+  const leave = (note) => { APP.clearShared(); history.back(); APP.leave(note); };
   const close = (id) => { APP?.clearShared?.(); id ? go(id) : go(null); };
 
   const send = async (e) => {
@@ -9453,21 +9477,26 @@ function Share({ live, hosts, home, say }) {
     setBusy(true);
     setErr(null);
     try {
+      const at = to === "running" ? target : to === "assistant" ? await api("/api/assist", { method: "POST" }) : null;
       const paths = [];
       for (const f of files) {
         const blob = await (await fetch(f.url)).blob();
-        const url = to === "new" ? `/api/uploads${hostQ(host, home)}` : `/api/sessions/${target.sessionId}/upload`;
+        const url = at ? `/api/sessions/${at.sessionId || at.id}/upload` : `/api/uploads${hostQ(host, home)}`;
         paths.push(await uploadFile(url, blob, f.name).catch((e) => { throw new Error(`Uploading ${f.name} failed: ${e.message}`); }));
       }
-      const prompt = [ask.trim(), text.trim(), paths.map(quotePath).join("\n")].filter(Boolean).join("\n\n");
+      const seen = screen && { app: screen.app, url: screen.url, text: screen.text, shot: paths[0] || "" };
+      const prompt = screen ? ask.trim() : [ask.trim(), text.trim(), paths.map(quotePath).join("\n")].filter(Boolean).join("\n\n");
       if (to === "new") {
-        const r = await api(`/api/sessions${hostQ(host, home)}`, { method: "POST", body: { dir: dir.trim(), prompt, worktree: wtOn } });
+        const r = await api(`/api/sessions${hostQ(host, home)}`, { method: "POST", body: { dir: dir.trim(), prompt, worktree: wtOn, screen: seen } });
+        if (screen) return leave("Session started");
         say("Session started.");
         close(r.id);
       } else {
-        await api(`/api/sessions/${target.id}/send`, { method: "POST", body: { text: prompt } });
-        say(`Sent to ${target.title}.`);
-        close(target.id);
+        await api(`/api/sessions/${at.id}/send`, { method: "POST", body: { text: prompt, screen: seen } });
+        const name = target && to === "running" ? target.title : "the assistant";
+        if (screen) return leave(`Sent to ${name}`);
+        say(`Sent to ${name}.`);
+        to === "running" ? close(target.id) : (APP?.clearShared?.(), location.replace(ASSIST));
       }
     } catch (e) {
       setErr(e.message);
@@ -9475,20 +9504,30 @@ function Share({ live, hosts, home, say }) {
     setBusy(false);
   };
 
-  const ready = !busy && (ask.trim() || text.trim() || files.length) && (to === "new" ? dir.trim() : target);
+  const ready = !busy && (screen || ask.trim() || text.trim() || files.length) && (to === "new" ? dir.trim() : to === "assistant" || target);
   return html`
     <div class="share">
       <form class="sheet" onSubmit=${send}>
-        <h3>Send to Claude</h3>
-        ${(text || !files.length) && html`<label class="field"><span>Shared</span><textarea class="shared" rows=${Math.min(6, Math.max(2, text.split("\n").length))} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Paste or type what this is about"></textarea></label>`}
-        ${files.length > 0 && html`<${FileList} files=${files} remove=${(i) => setFiles(files.filter((_, j) => j !== i))} />`}
-        <label class="field"><span>What should Claude do?</span>
-          <textarea rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder="Look into this" ref=${touch ? null : focusOnMount}></textarea>
+        <h3>${screen ? "Share this screen" : "Send to Claude"}</h3>
+        ${screen && html`<div class="shscreen">
+          ${files[0] && html`<img src=${files[0].url} alt="What was on the screen" />`}
+          <div>
+            <b>${screen.app || "The screen"}</b>
+            ${screen.url && html`<a href=${screen.url} onClick=${(e) => { e.preventDefault(); openOut(screen.url); }}>${screen.url.replace(/^https?:\/\/(www\.)?/, "")}</a>`}
+            ${screen.text ? html`<details><summary>With the text on it</summary><p>${screen.text}</p></details>` : html`<small>Without any text: the app gave none.</small>`}
+            ${APP?.shareOut && html`<button type="button" class="btn" onClick=${() => APP.shareOut()}>${ICON.out}Share to another app</button>`}
+          </div>
+        </div>`}
+        ${!screen && (text || !files.length) && html`<label class="field"><span>Shared</span><textarea class="shared" rows=${Math.min(6, Math.max(2, text.split("\n").length))} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Paste or type what this is about"></textarea></label>`}
+        ${!screen && files.length > 0 && html`<${FileList} files=${files} remove=${(i) => setFiles(files.filter((_, j) => j !== i))} />`}
+        <label class="field"><span>What should ${to === "assistant" ? "the assistant" : "Claude"} do?</span>
+          <textarea rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${touch ? null : focusOnMount}></textarea>
         </label>
         <div class="field"><span>Where</span>
           <div class="seg wide">
-            <button type="button" class=${to === "new" ? "on" : ""} onClick=${() => setTo("new")}>New session</button>
+            <button type="button" class=${to === "assistant" ? "on" : ""} onClick=${() => setTo("assistant")}>Assistant</button>
             <button type="button" class=${to === "running" ? "on" : ""} disabled=${!running.length} onClick=${() => setTo("running")}>Running session</button>
+            <button type="button" class=${to === "new" ? "on" : ""} onClick=${() => setTo("new")}>New session</button>
           </div>
         </div>
         ${to === "new" ? html`
@@ -9497,7 +9536,7 @@ function Share({ live, hosts, home, say }) {
             ${hosts.length > 1 && html`<div class="nsfld"><div class="nslb" id="ns-hl">Host</div><${HostPick} hosts=${hosts} down=${[]} host=${host} setHost=${(h) => { setHost(h); setChosen(null); setWorktree(null); }} /></div>`}
             ${git && html`<${WorktreeSwitch} on=${wtOn} setOn=${setWorktree} why=${wtWhy(busyHere.length, dir, host)} />`}
           </div>
-        ` : html`
+        ` : to === "running" && html`
           <div class="targets">
             ${running.map((s) => html`
               <button type="button" class=${target?.sessionId === s.sessionId ? "on" : ""} onClick=${() => setTarget(s)}>
@@ -9507,7 +9546,7 @@ function Share({ live, hosts, home, say }) {
           </div>`}
         ${err && html`<p class="err">${err}</p>`}
         <div class="actions">
-          <button type="button" class="btn" onClick=${() => close()}>Cancel</button>
+          <button type="button" class="btn" onClick=${() => (screen ? history.back() : close())}>Cancel</button>
           <button class="btn primary" disabled=${!ready}>${busy ? "Sending…" : to === "new" ? "Start session" : "Send"}</button>
         </div>
       </form>

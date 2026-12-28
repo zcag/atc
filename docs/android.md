@@ -31,7 +31,7 @@ a server you log in to with a token.
 
 ## Setting up the phone
 
-After the first server, a checklist shows the digital assistant role, battery exemption, links,
+After the first server, a checklist shows the digital assistant role, sharing what's on the screen, battery exemption, links,
 microphone, notifications and the push distributor, each with its state and a button to its system
 screen. Back twice › Set up this phone, or Settings › Devices, reopens it.
 
@@ -98,6 +98,26 @@ kept current by a silent push (and a refresh button); tap one to open it. Its mi
 Choose atc under Settings → Apps → Default apps → Digital assistant app. Holding the side key then
 opens the assistant screen; on a call, it opens the call. Its assistant line opens the session named
 `assistant` in `ATC_ASSIST_DIR` (default: `~/.local/share/atc/assistant`), starting or resuming it as needed.
+
+Holding it again on that screen calls the assistant, the same as its call button. While the phone is connected to Android Auto,
+holding it once calls straight away; a car connected over Bluetooth alone can't be told from a speaker, so there the screen opens
+as usual. A locked phone asks to unlock first either way.
+
+### Sharing what's on the screen
+
+The assistant screen also shows a small thumbnail of the screen you held the key on. Tap it to send that screen, with the app's
+name, the link when the app gives one and the text Android could read, to the assistant, a running session or a new one, with
+your words. The session is told it is a quick share from your phone and, when atc has WhatsApp, to answer there (the assistant's
+answer comes there by itself). You land back in the app you were in. **Share to another app** opens Android's own share sheet with the
+picture instead.
+
+It needs one switch, **Use screen and app data**, under Settings → Apps → Default apps → Digital assistant app; the app's
+checklist shows its state and opens it. Android turns it off again when the digital assistant app changes. The capture stays in
+the phone's memory until you send it, and is dropped when you leave the screen or hold the key again. There is none from the lock
+screen, on top of atc itself, or from an app that blocks screenshots.
+
+What the session is told is in `modes/screen.md` and the `screen.` lines of `modes/lines.json`; your own files in
+`~/.config/atc/modes/` replace them.
 
 The assistant can also put a page straight on the phone's screen with `atc show <file> --open` (on a
 call, say), or any session's or agent's page at a section with `atc open @reports/summary#intro`,

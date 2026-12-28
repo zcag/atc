@@ -962,6 +962,7 @@ func (s *Server) route(next http.Handler) http.Handler {
 type startReq struct {
 	Dir, Name, Prompt, Preset, Engine, Profile string
 	Worktree                                   bool
+	Screen                                     *sharedScreen
 	guest                                      bool
 }
 
@@ -976,6 +977,9 @@ func (s *Server) start(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.guest = s.guestCaller(r)
+	if req.Screen != nil {
+		req.Prompt = req.Screen.prompt(req.Prompt, s.screenAnswer())
+	}
 	id, err := s.startSession(r.Context(), req)
 	if errors.As(err, new(badRequest)) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -1095,12 +1099,20 @@ func (s *Server) send(w http.ResponseWriter, r *http.Request) {
 		Text      string
 		Suggested bool
 		From      string
+		Screen    *sharedScreen
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Text) == "" {
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || strings.TrimSpace(req.Text) == "" && req.Screen == nil {
 		http.Error(w, "text is required", http.StatusBadRequest)
 		return
 	}
 	id := r.PathValue("id")
+	if req.Screen != nil {
+		if l := s.linkOf(id); l != nil && l == s.hub && s.WhatsApp != nil && s.hubUp() {
+			s.done(w, id, s.waType(r.Context(), waMsg{}, req.Screen.prompt(req.Text, modes.Line("screen.wa_assistant")), ""))
+			return
+		}
+		req.Text = req.Screen.prompt(req.Text, s.screenAnswer())
+	}
 	if req.Suggested {
 		log.Printf("send %s: suggested reply %q", id, req.Text)
 	}

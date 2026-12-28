@@ -1,6 +1,8 @@
 package io.github.zcag.atc
 
 import android.app.Activity
+import android.content.ClipData
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -8,10 +10,14 @@ import android.os.Bundle
 import android.provider.OpenableColumns
 import android.webkit.WebResourceResponse
 import android.widget.Toast
+import androidx.core.content.FileProvider
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileInputStream
+import java.io.InputStream
 
 class ShareActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -36,8 +42,12 @@ object Shared {
     private const val MAX = 64L shl 20
     private const val PREFIX = "/__shared/"
     @Volatile private var payload: JSONObject? = null
-    @Volatile private var files: List<Pair<File, String>> = emptyList()
+    @Volatile private var files: List<Item> = emptyList()
     @Volatile private var base: String? = null
+    /** Counts the screens captured, so an open page learns of one that arrives after it. */
+    val screens = MutableStateFlow(0)
+
+    private class Item(val type: String, val open: () -> InputStream)
 
     private fun dir(c: Context) = File(c.cacheDir, "shared")
 
@@ -51,7 +61,7 @@ object Shared {
             else -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
         }
         val root = "$PREFIX${randomHex()}/"
-        val kept = mutableListOf<Pair<File, String>>()
+        val kept = mutableListOf<Item>()
         val list = JSONArray()
         var skipped = 0
         uris.forEachIndexed { i, uri ->
@@ -62,7 +72,7 @@ object Shared {
             val copied = c.contentResolver.openInputStream(uri)?.use { input -> f.outputStream().use { input.copyTo(it) } } ?: return@forEachIndexed
             if (copied > MAX) return@forEachIndexed run { f.delete(); skipped++ }
             list.put(JSONObject().put("name", name).put("type", type).put("size", copied).put("url", "$root${kept.size}"))
-            kept += f to type
+            kept += Item(type) { FileInputStream(f) }
         }
         var text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString().orEmpty()
         if (skipped > 0) text = "$text\n($skipped file(s) over 64 MB were left out)".trim()
@@ -72,6 +82,43 @@ object Shared {
             .put("text", text)
             .put("subject", intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty())
             .put("files", list)
+    }
+
+    /** What was on the screen under a held side key. It stays in memory: nothing of it is written or sent until the user does. */
+    fun screen(app: String, url: String, text: String, jpeg: ByteArray?) {
+        val root = "$PREFIX${randomHex()}/"
+        files = listOfNotNull(jpeg?.let { Item("image/jpeg") { ByteArrayInputStream(it) } })
+        base = root
+        payload = JSONObject()
+            .put("screen", JSONObject().put("app", app).put("url", url).put("text", text))
+            .put("files", JSONArray().apply {
+                if (jpeg != null) put(JSONObject().put("name", "screen.jpg").put("type", "image/jpeg").put("size", jpeg.size).put("url", "${root}0"))
+            })
+        screens.value++
+    }
+
+    /** Android's own share sheet for the captured screen: the picture alone, or what it said when there is none. Null when it is gone. */
+    fun sheet(c: Context): Intent? {
+        val screen = payload?.optJSONObject("screen") ?: return null
+        val send = Intent(Intent.ACTION_SEND)
+        val shot = files.firstOrNull()
+        if (shot == null) send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, listOf(screen.optString("url"), screen.optString("text")).filter { it.isNotEmpty() }.joinToString("\n\n"))
+        else {
+            val f = File(File(c.cacheDir, "open").apply { deleteRecursively(); mkdirs() }, "screen.jpg")
+            f.outputStream().use { out -> shot.open().use { it.copyTo(out) } }
+            val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
+            send.setType(shot.type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).clipData = ClipData.newRawUri(null, uri)
+        }
+        return Intent.createChooser(send, null)
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, ShareActivity::class.java)))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    fun dropScreen() {
+        if (payload?.has("screen") != true) return
+        payload = null
+        files = emptyList()
+        base = null
     }
 
     private fun describe(c: Context, uri: Uri, i: Int): Pair<String, Long> {
@@ -99,7 +146,7 @@ object Shared {
 
     fun serve(path: String?): WebResourceResponse? {
         if (path?.startsWith(PREFIX) != true) return null
-        val (f, type) = sharedIndex(path, base)?.let(files::getOrNull) ?: return WebResourceResponse("text/plain", null, 404, "Not Found", null, null)
-        return WebResourceResponse(type, null, FileInputStream(f))
+        val item = sharedIndex(path, base)?.let(files::getOrNull) ?: return WebResourceResponse("text/plain", null, 404, "Not Found", null, null)
+        return WebResourceResponse(item.type, null, item.open())
     }
 }

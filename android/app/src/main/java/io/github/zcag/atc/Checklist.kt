@@ -92,6 +92,9 @@ class ChecklistActivity : Activity() {
         Item("Digital assistant", "Holding the side key opens atc, even on the lock screen.", assistant(), "Open default apps") {
             open(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
         },
+        Item("Share what's on the screen", screen().second, screen().first, "Open the switch") {
+            open(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS))
+        },
         Item("Battery", "Lets notifications and calls reach atc while the phone sleeps.", battery(), "Allow in the background") {
             open(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
         },
@@ -111,6 +114,15 @@ class ChecklistActivity : Activity() {
 
     private fun assistant() =
         if (getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_ASSISTANT)) State.DONE else State.TODO
+
+    /** Android keeps this switch, on its digital assistant screen, for whichever app has the role. */
+    private fun screen(): Pair<State, String> {
+        val why = "Holding the side key also offers the screen you were on, to send to a session. Turn on Use screen and app data. Nothing leaves the phone until you press Send."
+        if (assistant() != State.DONE) return State.TODO to "$why Make atc the digital assistant first."
+        val on = listOf("assist_structure_enabled", "assist_screenshot_enabled")
+            .all { runCatching { Settings.Secure.getInt(contentResolver, it, 1) }.getOrDefault(1) != 0 }
+        return (if (on) State.DONE else State.TODO) to why
+    }
 
     private fun battery() =
         if (getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)) State.DONE else State.TODO

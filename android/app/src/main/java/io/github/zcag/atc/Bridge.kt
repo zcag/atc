@@ -2,6 +2,7 @@ package io.github.zcag.atc
 
 import android.util.Log
 import android.webkit.JavascriptInterface
+import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -10,6 +11,21 @@ import java.security.MessageDigest
 class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun shared() = Shared.json()
     @JavascriptInterface fun clearShared() = Shared.clear(a)
+    /** Back to the app underneath, saying [note] there. */
+    @JavascriptInterface fun leave(note: String) = a.runOnUiThread {
+        Toast.makeText(a, note, Toast.LENGTH_SHORT).show()
+        a.moveTaskToBack(true)
+    }
+    /** Hands the captured screen to another app, over the app underneath, so closing the sheet lands there. */
+    @JavascriptInterface fun shareOut() = a.runOnUiThread {
+        val sheet = runCatching { Shared.sheet(a) }.getOrNull()
+        if (sheet == null) return@runOnUiThread Toast.makeText(a, "The screenshot is gone. Hold the side key again.", Toast.LENGTH_LONG).show()
+        a.startActivity(sheet)
+        a.moveTaskToBack(true)
+        a.js("window.atcSharedOut?.()")
+    }
+    /** Whether this hold of the side key should go straight to a call; true once. */
+    @JavascriptInterface fun callNow() = a.callNow.getAndSet(false)
     @JavascriptInterface fun setTargets(json: String) { Targets.update(a, Targets.parse(json)) }
     @JavascriptInterface fun setSessions(json: String) {
         val feed = Feed.parse(json) ?: return

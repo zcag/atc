@@ -206,6 +206,16 @@ pre:hover > .copy, pre > .copy:focus-visible { opacity: 1; }
 .share { position: fixed; inset: 0; z-index: 25; background: var(--scrim); display: grid; place-items: center; padding: var(--s4); }
 .share .sheet { padding-bottom: max(var(--s4), env(safe-area-inset-bottom)); }
 .share textarea.shared { font: var(--fs-ui)/1.45 var(--mono); }
+.shscreen { display: flex; gap: var(--s3); margin-bottom: var(--s4); }
+.shscreen img { flex: none; max-width: 45%; height: min(260px, 34dvh); object-fit: contain; object-position: left top; border-radius: var(--r2); }
+.shscreen > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); }
+.shscreen b { font-size: var(--fs-title); overflow-wrap: anywhere; }
+.shscreen a { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-ui); }
+.shscreen :is(small, summary) { font-size: var(--fs-ui); color: var(--dim); }
+.shscreen summary { padding: var(--s1) 0; cursor: pointer; }
+.shscreen .btn { margin-top: auto; min-height: var(--hit); }
+.shscreen details { max-width: 100%; }
+.shscreen details p { margin: 0; max-height: min(200px, 24dvh); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-small); color: var(--dim); }
 .field .note { font: italic 400 var(--fs-small) var(--sans); color: var(--work); margin-left: var(--s1); }
 .seg.wide { display: flex; }
 .seg.wide button { flex: 1; height: 32px; }
@@ -224,6 +234,8 @@ pre:hover > .copy, pre > .copy:focus-visible { opacity: 1; }
 .targets .t small { display: block; font: 400 var(--fs-small) var(--mono); color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 739px) {
   .share { padding: 0; place-items: stretch; }
+  .share .actions .btn { flex: 1; height: var(--hit); justify-content: center; font-size: var(--fs-body); }
+  .share .seg.wide button { height: var(--hit); }
 }
 
 .seg .count { margin-left: var(--s2); color: var(--dim); font: 500 var(--fs-micro) var(--sans); opacity: .8; }
