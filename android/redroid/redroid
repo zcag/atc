@@ -1,10 +1,10 @@
 #!/bin/bash
-# Headless Android 12 (redroid in Docker, arm64 apps via libndk_translation, host AMD GPU) for testing the atc app on marko.
+# Headless Android 12 (redroid in Docker, arm64 apps via libndk_translation, host AMD GPU) for testing the atc app.
 # usage: [REDROID_N=n] redroid up | install [apk] | start | shot [out.png] | log | serial | down | rebuild
 # Each REDROID_N (default 0) is its own device on 127.0.0.1:5555+n with its own /data volume, which "down" keeps.
 set -e
 here=$(dirname "$(readlink -f "$0")")
-d=$HOME/.local/share/atc-redroid # the two big binaries: libndk_translation-12.tar, espeak.apk
+d=$HOME/.local/share/atc-redroid # libndk_translation-12.tar, espeak.apk, and hosts: the names the device should know, like your atc server
 n=${REDROID_N:-0}
 name=atc-redroid$([ "$n" = 0 ] || echo "-$n")
 dev=127.0.0.1:$((5555 + n))
@@ -14,7 +14,10 @@ apk_default=$HOME/proj/atc/android/dist/atc.apk
 
 export REDROID_NAME=$name REDROID_ADDR=$dev
 compose=(docker compose -f "$here/compose.yml")
-image() { docker build -q -t atc-redroid:12 -f "$here/Dockerfile" --build-context "here=$here" "$d"; }
+image() {
+  [ -f "$d/hosts" ] || printf '127.0.0.1 localhost\n::1 ip6-localhost\n' > "$d/hosts"
+  docker build -q -t atc-redroid:12 -f "$here/Dockerfile" "$d"
+}
 run() {
   docker rm -f $name >/dev/null 2>&1 || true
   docker volume create $name-data >/dev/null
