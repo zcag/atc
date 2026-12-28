@@ -114,7 +114,7 @@ picture instead.
 It needs one switch, **Use screen and app data**, under Settings → Apps → Default apps → Digital assistant app; the app's
 checklist shows its state and opens it. Android turns it off again when the digital assistant app changes. The capture stays in
 the phone's memory until you send it, and is dropped when you leave the screen or hold the key again. There is none from the lock
-screen. An app that blocks screenshots sends the text Android could read instead.
+screen or from an app that blocks screenshots.
 
 What the session is told is in `modes/screen.md` and the `screen.` lines of `modes/lines.json`; your own files in
 `~/.config/atc/modes/` replace them.

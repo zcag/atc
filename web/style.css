@@ -211,11 +211,7 @@ pre:hover > .copy, pre > .copy:focus-visible { opacity: 1; }
 .shscreen > div { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--s1); }
 .shscreen b { font-size: var(--fs-title); overflow-wrap: anywhere; }
 .shscreen a { max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: var(--fs-ui); }
-.shscreen :is(small, summary) { font-size: var(--fs-ui); color: var(--dim); }
-.shscreen summary { padding: var(--s1) 0; cursor: pointer; }
 .shscreen .btn { margin-top: auto; min-height: var(--hit); }
-.shscreen details { max-width: 100%; }
-.shscreen details p { margin: 0; max-height: min(200px, 24dvh); overflow-y: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--fs-small); color: var(--dim); }
 .field .note { font: italic 400 var(--fs-small) var(--sans); color: var(--work); margin-left: var(--s1); }
 .seg.wide { display: flex; }
 .seg.wide button { flex: 1; height: 32px; }

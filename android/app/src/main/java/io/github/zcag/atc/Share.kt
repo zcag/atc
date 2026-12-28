@@ -86,30 +86,25 @@ object Shared {
 
     /** What was on the screen under a held side key. It stays in memory: nothing of it is written or sent until the user does.
      *  [own] says it was atc itself, so there is no other app to go back to. */
-    fun screen(app: String, url: String, text: String, own: Boolean, jpeg: ByteArray?) {
+    fun screen(app: String, url: String, own: Boolean, jpeg: ByteArray) {
         val root = "$PREFIX${randomHex()}/"
-        files = listOfNotNull(jpeg?.let { Item("image/jpeg") { ByteArrayInputStream(it) } })
+        files = listOf(Item("image/jpeg") { ByteArrayInputStream(jpeg) })
         base = root
         payload = JSONObject()
-            .put("screen", JSONObject().put("app", app).put("url", url).put("text", text).put("own", own))
-            .put("files", JSONArray().apply {
-                if (jpeg != null) put(JSONObject().put("name", "screen.jpg").put("type", "image/jpeg").put("size", jpeg.size).put("url", "${root}0"))
-            })
+            .put("screen", JSONObject().put("app", app).put("url", url).put("own", own))
+            .put("files", JSONArray().put(JSONObject().put("name", "screen.jpg").put("type", "image/jpeg").put("size", jpeg.size).put("url", "${root}0")))
         screens.value++
     }
 
-    /** Android's own share sheet for the captured screen: the picture alone, or what it said when there is none. Null when it is gone. */
+    /** Android's own share sheet for the captured screen: the picture alone. Null when it is gone. */
     fun sheet(c: Context): Intent? {
-        val screen = payload?.optJSONObject("screen") ?: return null
-        val send = Intent(Intent.ACTION_SEND)
-        val shot = files.firstOrNull()
-        if (shot == null) send.setType("text/plain").putExtra(Intent.EXTRA_TEXT, listOf(screen.optString("url"), screen.optString("text")).filter { it.isNotEmpty() }.joinToString("\n\n"))
-        else {
-            val f = File(File(c.cacheDir, "open").apply { deleteRecursively(); mkdirs() }, "screen.jpg")
-            f.outputStream().use { out -> shot.open().use { it.copyTo(out) } }
-            val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
-            send.setType(shot.type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION).clipData = ClipData.newRawUri(null, uri)
-        }
+        if (payload?.has("screen") != true) return null
+        val shot = files.firstOrNull() ?: return null
+        val f = File(File(c.cacheDir, "open").apply { deleteRecursively(); mkdirs() }, "screen.jpg")
+        f.outputStream().use { out -> shot.open().use { it.copyTo(out) } }
+        val uri = FileProvider.getUriForFile(c, "${c.packageName}.files", f)
+        val send = Intent(Intent.ACTION_SEND).setType(shot.type).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(null, uri)
         return Intent.createChooser(send, null)
             .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(c, ShareActivity::class.java)))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

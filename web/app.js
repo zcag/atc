@@ -1697,7 +1697,7 @@ function HoldRow({ s, say }) {
 const holdEmpty = { wait: "Nothing is waiting on you.", work: "Nothing is running.", recent: "No sessions yet." };
 
 /** What was on the phone's screen when the side key was held, while the app still has it. */
-const sharedScreen = () => { try { const got = APP?.shared && JSON.parse(APP.shared() || "null"); return got?.screen ? got : null; } catch { return null; } };
+const sharedScreen = () => { try { const got = APP?.shared && JSON.parse(APP.shared() || "null"); return got?.screen && got.files?.[0] ? got : null; } catch { return null; } };
 function useSharedScreen() {
   const [got, setGot] = useState(sharedScreen);
   useEffect(() => {
@@ -1758,7 +1758,7 @@ function Hold({ live, me, down, limits, say }) {
       <div class="hbase">
         <${HoldLine} wait=${wait.length} work=${work.length} end=${72} />
         ${shot && html`<button class="hshot" onClick=${() => (location.hash = SHARE_SCREEN)} aria-label=${`Share what was on the screen${shot.screen.app ? ` in ${shot.screen.app}` : ""}`}>
-          ${shot.files[0] ? html`<img src=${shot.files[0].url} alt="" />` : ICON.page}</button>`}
+          <img src=${shot.files[0].url} alt="" /></button>`}
         <button class="sess" onClick=${sessions}><b>Sessions</b><span class="c"><span class="a"><em>${wait.length}</em> waiting</span><span class="w"><em>${work.length}</em> working</span></span></button>
         <button class="dial" onClick=${call} aria-label="Call the assistant" aria-keyshortcuts=".">
           ${ICON.phone}</button>
@@ -9578,7 +9578,7 @@ function Share({ live, hosts, home, say }) {
         const url = at ? `/api/sessions/${at.sessionId || at.id}/upload` : `/api/uploads${hostQ(host, home)}`;
         paths.push(await uploadFile(url, blob, f.name).catch((e) => { throw new Error(`Uploading ${f.name} failed: ${e.message}`); }));
       }
-      const seen = screen && { app: screen.app, url: screen.url, text: paths[0] ? "" : screen.text, shot: paths[0] || "" };
+      const seen = screen && { app: screen.app, url: screen.url, shot: paths[0] || "" };
       const prompt = screen ? ask.trim() : [ask.trim(), text.trim(), paths.map(quotePath).join("\n")].filter(Boolean).join("\n\n");
       if (to === "new") {
         const r = await api(`/api/sessions${hostQ(host, home)}`, { method: "POST", body: { dir: dir.trim(), prompt, worktree: wtOn, screen: seen } });
@@ -9604,11 +9604,10 @@ function Share({ live, hosts, home, say }) {
       <form class="sheet" onSubmit=${send}>
         <h3>${screen ? "Share this screen" : "Send to Claude"}</h3>
         ${screen && html`<div class="shscreen">
-          ${files[0] && html`<img src=${files[0].url} alt="What was on the screen" />`}
+          <img src=${files[0].url} alt="What was on the screen" />
           <div>
             <b>${screen.app || "The screen"}</b>
             ${screen.url && html`<a href=${screen.url} onClick=${(e) => { e.preventDefault(); openOut(screen.url); }}>${screen.url.replace(/^https?:\/\/(www\.)?/, "")}</a>`}
-            ${!files.length && screen.text && html`<details><summary>No picture: the app blocks them. Its text goes instead</summary><p>${screen.text}</p></details>`}
             ${APP?.shareOut && html`<button type="button" class="btn" onClick=${() => APP.shareOut()}>${ICON.out}Share to another app</button>`}
           </div>
         </div>`}
