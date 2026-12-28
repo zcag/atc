@@ -89,15 +89,20 @@ class Updater(private val a: MainActivity) {
             return
         }
         runCatching {
-            a.startActivity(Intent(Intent.ACTION_VIEW)
+            val view = Intent(Intent.ACTION_VIEW)
                 .setDataAndType(FileProvider.getUriForFile(a, "${a.packageName}.files", apk), "application/vnd.android.package-archive")
                 .putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
                 .putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, PLAY_STORE)
                 .putExtra("android.content.pm.extra.VERIFICATION_INSTALLER_PACKAGE", PLAY_STORE)
                 .putExtra(Intent.EXTRA_REFERRER_NAME, "android-app://$PLAY_STORE")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            a.startActivity(view.setPackage(systemInstaller(view)))
         }.onFailure { fallback(it.message) }
     }
+
+    /** Android's own installer: another app set as the default for APK files may not open one from atc. */
+    private fun systemInstaller(view: Intent) =
+        a.packageManager.queryIntentActivities(view, PackageManager.MATCH_SYSTEM_ONLY).firstOrNull()?.activityInfo?.packageName
 
     private fun fallback(reason: String?) {
         val link = "${prefs.server}/app/atc.apk"
