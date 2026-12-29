@@ -49,6 +49,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .views { display: flex; align-items: center; gap: var(--s1); padding: 0 var(--s2); flex: none; }
 .views > .btn:hover { background: var(--chrome-hi); }
 .views .seg { background: var(--chrome-hi); }
+@media (max-width: 999px) { .views .find .lb { display: none; } }
 .bays .meta { display: flex; align-items: center; gap: var(--s3); padding: 0 var(--s4) 0 var(--s2); font-size: var(--fs-small); color: var(--dim); white-space: nowrap; flex: none; }
 .bays .meta:empty { display: none; }
 .bays .meta .st { display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 var(--s1); border: 0; border-radius: var(--r1); background: none; color: var(--dim); font: inherit; }

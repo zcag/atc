@@ -1051,12 +1051,12 @@ function BayBar({ bays, hid, only, view, off, live, peek, onPeek }) {
       </div>
       ${folded.length > 0 && html`<div class="parkedm" ref=${pm}><span class="bay-sep" aria-hidden="true"></span><${Menu} cls="bay parked" left width=${260} aria="Parked bays"
           label=${html`${folded.length} parked${ICON.down}`}
-          render=${(close) => html`<div class="pmenu" role="menu">${folded.map(({ b, i }) => html`<button role="menuitem" aria-label=${bayWords(b, i)} onClick=${() => { close(); goBay(b.name, live); }}>
+          render=${(pick) => html`<div class="pmenu">${folded.map(({ b, i }) => html`<button role="menuitem" aria-label=${bayWords(b, i)} onClick=${() => pick(() => goBay(b.name, live))}>
             <span class="k">${i + 1}</span><span class="n">${b.name}</span>${bayCounts(b)}</button>`)}</div>`} /></div>`}
       <${HiddenChip} hid=${hid} />
       ${hidden > 0 && html`<button class="offneeds" onClick=${() => onPeek(peek === "*" ? null : "*")} aria-label=${`${hidden} more need you in other bays`}><i class="cn n">+${hidden}</i>need you</button>`}
       <div class="views">
-        <button class="btn quiet icon" onClick=${() => PALETTE_OPEN()} aria-label="Search and commands" aria-keyshortcuts=${ariaKeys("palette")} title=${tip("palette", "Search and commands")}>${ICON.search}</button>
+        <button class="btn quiet find" onClick=${() => PALETTE_OPEN()} aria-label="Search and commands" aria-keyshortcuts=${ariaKeys("palette")} title=${tip("palette", "Search and commands")}>${ICON.search}<span class="lb">Search</span></button>
         <span class="seg" role="group" aria-label="View">
           ${view_("session", "Session", () => (view === "session" && flipSession(true)) || goBay(only, live, true))}
           ${view_("board", "Board", () => { rememberBay(only, { view: "board" }); go(null); })}
@@ -1149,17 +1149,17 @@ function ConsoleAgents({ agents, runs }) {
   const list = (agents || []).filter((a) => !a.error && a.name !== "assistant" && !hiddenAcct(runOf(a))).sort((a, b) => last(b) - last(a));
   if (!list.length) return null;
   const needs = list.filter((a) => { const r = runOf(a); return r && waiting(r); }).length;
-  const row = (a, close) => {
+  const row = (a, pick) => {
     const r = runOf(a), keeps = agentKeeps(a) || oneLine(r?.summary?.status || r?.lastReply) || "Keeps nothing";
-    return html`<button class="ar ${r && waiting(r) ? "nd" : ""}" role="menuitem" onClick=${() => { close(); openAgent(a.name); }}>
+    return html`<button class="ar ${r && waiting(r) ? "nd" : ""}" role="menuitem" onClick=${() => pick(() => openAgent(a.name))}>
       <b>@${a.name}</b><span class="ag" title=${last(a) ? stamp(last(a)) : null}>${last(a) ? age(last(a)) : ""}</span><span class="k">${keeps}</span></button>`;
   };
   return html`<${Menu} cls="btn quiet sm agentsb" up width=${360} aria="Agents"
     label=${html`Agents${needs > 0 ? html`<i class="cn n" aria-label=${`${needs} waiting on you`}>${needs}</i>` : html`<span class="num">${list.length}</span>`}`}
-    render=${(close) => html`<div class="agpop" role="menu">
+    render=${(pick) => html`<div class="agpop">
       <div class="ah"><b>Agents</b><span class="num">${list.length}</span><span class="sp"></span><span>what each keeps</span></div>
-      ${list.slice(0, 8).map((a) => row(a, close))}
-      <button class="more" onClick=${() => { close(); location.hash = AGENTS_ROUTE; }}>${list.length > 8 ? `All ${list.length} agents…` : "Agents page"}</button></div>`} />`;
+      ${list.slice(0, 8).map((a) => row(a, pick))}
+      <button class="more" role="menuitem" onClick=${() => pick(() => (location.hash = AGENTS_ROUTE))}>${list.length > 8 ? `All ${list.length} agents…` : "Agents page"}</button></div>`} />`;
 }
 
 const WINDOW_MS = { session: 5 * 3.6e6, weekly_all: 7 * 24 * 3.6e6 };
@@ -3212,7 +3212,7 @@ function useMenuKeys(box, open, close) {
   useEffect(() => {
     if (!open) return;
     const back = document.activeElement;
-    const all = () => [...(box.current?.querySelectorAll(".mitem:not(:disabled)") || [])];
+    const all = () => [...(box.current?.querySelectorAll("[role=menuitem]:not(:disabled)") || [])];
     if (!touch) all()[0]?.focus({ preventScroll: true });
     const k = (e) => {
       if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); back?.focus?.({ preventScroll: true }); return; }
@@ -3235,12 +3235,13 @@ function MenuSheet({ aria, head, foot, onClose, children }) {
     <div class="msheet" role="menu" aria-label=${aria}><i class="grab" aria-hidden="true"></i>${head}${children}${foot}</div></div>`;
 }
 
-function Menu({ busy, items, label = ICON.more, cls = "icon", aria = "More actions", width = 200, left, up, title }) {
+function Menu({ busy, items, render, label = ICON.more, cls = "icon", aria = "More actions", width = 200, left, up, title }) {
   const [open, setOpen] = useState(false);
   const box = useRef();
   const bottom = usePhone();
   const close = () => setOpen(false);
-  const pick = (it) => pickFrom(close, it.run);
+  const pick = (run) => pickFrom(close, run);
+  const body = (sheet) => render ? render(pick) : html`<${MenuItems} items=${items} busy=${busy} onPick=${(it) => pick(it.run)} sheet=${sheet} />`;
   useMenuKeys(box, open, close);
   useLayer(close, open && !bottom);
   useLayoutEffect(() => {
@@ -3257,10 +3258,10 @@ function Menu({ busy, items, label = ICON.more, cls = "icon", aria = "More actio
   return html`
     <div class="mwrap">
       <button type="button" class=${cls} aria-label=${aria} title=${title} aria-haspopup="menu" aria-expanded=${open} onClick=${() => setOpen(!open)}>${label}</button>
-      ${open && bottom && html`<${MenuSheet} aria=${aria} onClose=${close}><div ref=${box}><${MenuItems} items=${items} busy=${busy} onPick=${pick} sheet /></div><//>`}
+      ${open && bottom && html`<${MenuSheet} aria=${aria} onClose=${close}><div ref=${box}>${body(true)}</div><//>`}
       ${open && !bottom && html`
         <div ref=${box} class="menu" role="menu" aria-label=${aria} style="${left ? "left" : "right"}: 0; ${up ? "bottom" : "top"}: calc(100% + 6px); ${typeof width === "number" ? `min-width: min(${width}px, calc(100vw - 16px))` : `width: ${width}`}">
-          <${MenuItems} items=${items} busy=${busy} onPick=${pick} />
+          ${body()}
         </div>`}
     </div>
   `;
