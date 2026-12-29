@@ -1195,26 +1195,36 @@ function UsageChip({ limits }) {
 const tellHub = (hub, text, say) => api(`/api/sessions/${hub.id || hub.sessionId}/send`, { method: "POST", body: { text } })
   .then(() => say("Sent to the assistant."), (e) => { say(`Couldn't send to the assistant: ${e.message}`); throw e; });
 
-function Console({ hub, agents, runs, limits, onTalk, onKeys, say }) {
-  useCall();
-  const docked = useCallDock();
+/** A line to the assistant outside its own conversation, typed or dictated. */
+function useHubLine(hub, say) {
   const [text, setText] = useState("");
-  if (Call.live()) return html`<${CallLine} docked=${docked} />`;
+  const area = useRef();
   const send = () => {
     const t = text.trim();
     if (!t) return;
-    if (!hub) return onTalk();
+    if (!hub) return openAssistant();
     setText("");
     tellHub(hub, t, say).catch(() => setText(t));
   };
+  return { text, setText, area, send, dict: useDictation({ value: text, set: setText, area, send, say, aside: true }) };
+}
+const HubDict = ({ d }) => html`<div class="hubdict dicting"><${DictText} d=${d} /><${DictBar} d=${d} /></div>`;
+
+function Console({ hub, agents, runs, limits, onTalk, onKeys, say }) {
+  useCall();
+  const docked = useCallDock();
+  const { text, setText, area, send, dict } = useHubLine(hub, say);
+  const calling = !!Call.live();
+  useEffect(() => { if (calling) dict.done(); }, [calling]);
+  if (calling) return html`<${CallLine} docked=${docked} />`;
   return html`
     <footer class="console" aria-label="Assistant">
       <button class="who" onClick=${onTalk} aria-keyshortcuts="." title=${tip("assistant", "Open the assistant")}>assistant</button>
       <span class="last">${hubLine(hub)}</span>
       ${hub && html`<span class="ago" title=${stamp(rowAt(hub))}>${ago(hub)}</span>`}
-      <label class="ask"><input value=${text} placeholder="Talk to the assistant" aria-label="Talk to the assistant" autocomplete="off" spellcheck="false"
+      <div class="askw"><label class="ask"><input ref=${area} value=${text} placeholder="Talk to the assistant" aria-label="Talk to the assistant" autocomplete="off" spellcheck="false"
         onInput=${(e) => setText(e.target.value)} onKeyDown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } else if (e.key === "Escape") e.target.blur(); }} />
-        ${text.trim() && html`<kbd>enter</kbd>`}</label>
+        ${text.trim() && html`<kbd>enter</kbd>`}<${DictButton} d=${dict} /></label>${dict.phase && html`<${HubDict} d=${dict} />`}</div>
       <${UsageChip} limits=${limits} />
       <button class="btn quiet sm" onClick=${callOrSetup}>${ICON.phone}Call</button>
       <${ConsoleAgents} agents=${agents} runs=${runs} />
@@ -1270,18 +1280,18 @@ function SessionStrip({ live, only, sel }) {
 
 /** Wide with nothing open: the right page says what the assistant last said, what the agents hold and what was made. */
 function Glance({ hub, live, agents, runs, only, say }) {
-  const [text, setText] = useState("");
+  const { text, setText, area, send, dict } = useHubLine(hub, say);
   const last = (a) => Date.parse(a.last || 0) || 0;
   const held = (agents || []).filter((a) => !a.error && a.name !== "assistant" && !hiddenAcct(agentRun(runs || [], a.name)))
     .map((a) => { const r = agentRun(runs || [], a.name); return { a, needs: r && waiting(r), keeps: agentKeeps(a) || oneLine(r?.summary?.status || r?.lastReply) }; })
     .filter((x) => x.keeps).sort((x, y) => (y.needs ? 1 : 0) - (x.needs ? 1 : 0) || last(y.a) - last(x.a)).slice(0, 4);
   const pages = bayPages(live, only).slice(0, 6);
-  const send = () => { const t = text.trim(); if (!t) return; if (!hub) return openAssistant(); setText(""); tellHub(hub, t, say).catch(() => setText(t)); };
   return html`<main class="glance" aria-label="At a glance">
     <section class="gsay"><button class="gt" onClick=${openAssistant}><b>Assistant</b>${hub && html`<span class="ago">${ago(hub)}</span>`}<p>${hubLine(hub)}</p></button>
-      <div class="gask"><input value=${text} placeholder="Talk to the assistant" aria-label="Talk to the assistant" autocomplete="off" enterkeyhint="send" onInput=${(e) => setText(e.target.value)}
+      ${dict.phase ? html`<${HubDict} d=${dict} />` : html`<div class="gask"><input ref=${area} value=${text} placeholder="Talk to the assistant" aria-label="Talk to the assistant" autocomplete="off" enterkeyhint="send" onInput=${(e) => setText(e.target.value)}
         onKeyDown=${(e) => { if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); send(); } }} />
-        ${text.trim() ? html`<button class="btn icon primary" aria-label="Send" onClick=${send}>${ICON.send}</button>` : html`<button class="btn icon" aria-label="Call the assistant" onClick=${callOrSetup}>${ICON.phone}</button>`}</div></section>
+        <${DictButton} d=${dict} cls="btn icon" />
+        ${text.trim() ? html`<button class="btn icon primary" aria-label="Send" onClick=${send}>${ICON.send}</button>` : html`<button class="btn icon" aria-label="Call the assistant" onClick=${callOrSetup}>${ICON.phone}</button>`}</div>`}</section>
     ${pages.length > 0 && html`<section><h2>Pages</h2>${pages.map((x) => html`<${PageRow} ...${x} />`)}</section>`}
     ${held.length > 0 && html`<section><h2>Agents</h2>${held.map(({ a, needs, keeps }) => html`<button class="pirow ${needs ? "nd" : ""}" onClick=${() => openAgent(a.name)}>
       <span class="h"><b>@${a.name}</b>${last(a) > 0 && html`<span class="ago">${age(a.last)}</span>`}</span><span class="n">${keeps}</span></button>`)}</section>`}

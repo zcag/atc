@@ -2,11 +2,11 @@
 .micb.unset { opacity: .55; }
 .micb { touch-action: none; }
 
-:is(.tx-wrap .box, .nsbox, .shbox).dicting { --lvl: 0; transition: background var(--t) var(--ease); }
-:is(.tx-wrap .box, .nsbox, .shbox).dicting:has(.on) {
+:is(.tx-wrap .box, .nsbox, .shbox, .hubdict).dicting { --lvl: 0; transition: background var(--t) var(--ease); }
+:is(.tx-wrap .box, .nsbox, .shbox, .hubdict).dicting:has(.on) {
   box-shadow: inset 0 0 0 1.5px var(--live), 0 0 0 calc(var(--lvl) * 5px) color-mix(in oklch, var(--live) 16%, transparent), 0 0 calc(8px + var(--lvl) * 26px) color-mix(in oklch, var(--live) calc(var(--lvl) * 34%), transparent);
 }
-:is(.tx-wrap .box, .nsbox, .shbox).dicting:not(:has(.on)) { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
+:is(.tx-wrap .box, .nsbox, .shbox, .hubdict).dicting:not(:has(.on)) { box-shadow: inset 0 0 0 1.5px var(--line-strong); }
 
 .dtx { position: relative; flex: 1; min-width: 0; outline: none; cursor: text; overflow-y: auto; scrollbar-width: thin; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); font-family: var(--sans); font-variation-settings: var(--v-you); font-size: var(--fs-title); line-height: 24px; padding: 4px 6px; min-height: 32px; max-height: 220px; }
 .dtx.big { box-sizing: border-box; min-height: 140px; max-height: 40dvh; line-height: 1.45; padding: var(--s2) var(--s3); }
@@ -30,6 +30,9 @@
 .dmsg b { color: var(--ink); font-weight: 600; }
 .dmsg.slim { flex: none; font-size: var(--fs-small); color: var(--fail); }
 .nsbox > .dbar, .shbox > .dbar { padding: 0 var(--s1) var(--s1); }
+.hubdict { display: grid; gap: 2px; min-width: 0; padding: 6px; border-radius: var(--r3); background: var(--strip); }
+.console .hubdict { position: absolute; z-index: 40; left: 0; bottom: -3px; width: max(100%, 440px); }
+.console .micb { flex: none; width: 22px; height: 20px; min-width: 0; padding: 0; justify-content: center; }
 .shbox { position: relative; border-radius: var(--r2); background: var(--strip); }
 .shbox textarea { padding-right: 48px; }
 .shbox .micb { position: absolute; right: 2px; bottom: 6px; }

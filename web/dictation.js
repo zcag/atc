@@ -196,8 +196,9 @@ class Box {
   }
 }
 
-/** value and set are the box's text, area its textarea's ref, send what Enter does, words() names likely to be said. */
-export function useDictation({ value, set, area, send, say, words }) {
+/** value and set are the box's text, area its textarea's ref, send what Enter does, words() names likely to be said. An aside
+ * box gets alt+v only when you are in it, or when no other box is on the screen. */
+export function useDictation({ value, set, area, send, say, words, aside }) {
   const [, tick] = useState(0);
   const root = useRef();
   const box = useRef();
@@ -207,7 +208,7 @@ export function useDictation({ value, set, area, send, say, words }) {
   b.root = root;
   useEffect(() => {
     b.now.on = true;
-    BOXES.push(b);
+    aside ? BOXES.unshift(b) : BOXES.push(b);
     return () => { b.now.on = false; BOXES.splice(BOXES.indexOf(b), 1); b.done(); };
   }, []);
   return b;
@@ -226,7 +227,7 @@ addEventListener("blur", () => { pressedAt = 0; });
 addEventListener("keydown", (e) => {
   const swallow = () => { e.preventDefault(); e.stopImmediatePropagation(); };
   if (e.code === "KeyV" && e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.target.closest?.(".xterm")) {
-    const front = BOXES.findLast((b) => (b.root.current || b.now.area.current)?.offsetParent);
+    const front = BOXES.find((b) => b.now.area.current && b.now.area.current === document.activeElement) || BOXES.findLast((b) => (b.root.current || b.now.area.current)?.offsetParent);
     if (!front && !ON) return;
     swallow();
     if (e.repeat) return;

@@ -71,7 +71,7 @@ the other scales to fit. **Fit to this one** takes it back.
 
 ## Dictation
 
-Every prompt box (a session's, New session's, the backlog's, Share's) has a microphone. Tap it and talk: your words appear in
+Every prompt box (a session's, the assistant's line at the bottom, New session's, the backlog's, Share's) has a microphone. Tap it and talk: your words appear in
 the box at the cursor while you speak, and the wave turns from green to ink as each stretch of your voice becomes text.
 
 - **Send** (Enter) stops, waits for the last words and sends. The lit microphone (Esc, or a tap on the text) stops and leaves the words in
