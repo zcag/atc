@@ -6562,7 +6562,11 @@ function KeptWarm({ pings, warmed, profile = "" }) {
     <ol>${pings.map((p) => html`<li class=${/^ok\.?$/i.test((p.reply || "").trim()) ? "" : "odd"}><time>${whenAt(p.at)}</time><span class="r">${p.reply || "no reply"}</span><span>${p.ms ? duration(p.ms / 1000) : ""}</span><span>${p.cost ? inPlan(p.cost, profile) : ""}</span></li>`)}</ol></details>`;
 }
 
-function bodyOf(msgs) {
+const TxImage = ({ x, ...rest }) => html`<img src=${x.src} style=${x.w ? `--w:${x.w};--h:${x.h}` : null} width=${x.w} height=${x.h} loading="lazy" decoding="async" ...${rest} />`;
+
+// bodyOf reads a turn or an agent's thread; at is the URL its images hang off.
+function bodyOf(msgs, at) {
+  const pics = (xs) => (xs || []).map((x) => ({ ...x, src: `${at}/${x.src}` }));
   const items = [];
   let cost = 0, ms = 0;
   for (const m of msgs) {
@@ -6572,13 +6576,13 @@ function bodyOf(msgs) {
     else if (m.role === "assistant") items.push({ t: "text", text: m.text, time: m.time });
     else if (m.role === "event") items.push({ t: "event", text: m.text, time: m.time, task: m.task, kind: m.kind, channel: m.channel });
     else if (m.role === "note") items.push({ t: "note", text: m.text, time: m.time, via: m.via, pastes: m.pastes });
-    else if (m.role === "tool") items.push({ t: "step", ...m, input: m.input || {} });
+    else if (m.role === "tool") items.push({ t: "step", ...m, input: m.input || {}, out: m.out?.pics ? { ...m.out, images: pics(m.out.pics) } : m.out });
   }
   const last = items.findLastIndex((it) => it.t === "step");
   const tail = items.slice(last + 1).filter((it) => it.t === "text"), answer = tail.map((it) => it.text).join("\n\n");
   const work = items.slice(0, last + 1).concat(items.slice(last + 1).filter((it) => it.t === "event" || it.t === "note"));
   const user = msgs.find((m) => m.role === "user");
-  return { items: work, answer, answerAt: tail[0]?.time, images: user?.images || [], prompt: user?.text, via: user?.via, pastes: user?.pastes, cost, ms };
+  return { items: work, answer, answerAt: tail[0]?.time, images: pics(user?.pics), prompt: user?.text, via: user?.via, pastes: user?.pastes, cost, ms };
 }
 
 
@@ -6733,7 +6737,7 @@ function Diff({ edits, cap = 400, path }) {
   })}${all.length > cap && html`<div class="gap">${all.length - cap} more lines not shown; the file has them</div>`}</div>`;
 }
 
-const Shots = ({ st, zoom }) => (st.out?.images || []).map((src) => html`<img class="snap" src=${src} alt="Screenshot Claude looked at" onClick=${() => zoom(src)} />`);
+const Shots = ({ st, zoom }) => (st.out?.images || []).map((x) => html`<${TxImage} x=${x} class="snap" alt="Screenshot Claude looked at" onClick=${() => zoom(x.src)} />`);
 const Failed = ({ st }) => st.out?.error && html`<span class="end bad">failed</span>`;
 
 function answersOf(st) {
@@ -6807,7 +6811,7 @@ function AgentThread({ st, s, zoom, brief }) {
     return () => clearInterval(t);
   }, [st.id, done]);
   if (!page) return html`<p class="cont">Reading the agent's work…</p>`;
-  const b = bodyOf(page.messages || []);
+  const b = bodyOf(page.messages || [], `/api/sessions/${s.sessionId}/agents/${st.id}`);
   return html`<div class="thread">
     ${b.prompt && html`<p class="thread-ask">${firstSentence(b.prompt)}</p>`}
     ${b.items.length > 0 && (brief
@@ -7890,7 +7894,7 @@ function SentFiles({ st, zoom }) {
   return html`<div class="sent ${failed ? "bad" : ""}">
     <div class="snh"><span class="sni">${ICON.page}</span><span class="sto">To <b>you</b></span><span class="vat">${hhmm(st.time)}</span></div>
     ${(m?.caption || i.caption) && html`<p class="sncap">${m?.caption || i.caption}</p>`}
-    ${(st.out?.images || []).map((src) => html`<img class="snap" src=${src} alt="Image Claude sent you" onClick=${() => zoom(src)} />`)}
+    ${(st.out?.images || []).map((x) => html`<${TxImage} x=${x} class="snap" alt="Image Claude sent you" onClick=${() => zoom(x.src)} />`)}
     ${files.map((f) => html`<p class="wamedia">${ICON.page}<span class="arg farg" data-file=${f} data-exact tabindex="0" role="link" title="Open this file">${f.split("/").pop()}</span></p>`)}
     ${failed && html`<p class="snerr">Not sent: ${oneLine(st.out?.text)}</p>`}
   </div>`;
@@ -7919,7 +7923,7 @@ function Lead({ text, images, files, at, when, via, channel, pastes, mark }) {
     ${mark?.alt && html`<p class="alt">or «${mark.alt}»</p>`}${mark?.altOnly && html`<p class="alt">only the second reading heard this</p>`}
     ${long && html`<button class="kb more" onClick=${() => setAll(!all)}>${all ? "Show less" : "Show all"}</button>`}<${WispEmbeds} text=${text} />
     ${files > 0 && html`<span class="attl">${plural(files, "attachment")}</span>`}
-    ${(images || []).length > 0 && html`<span class="imgs">${images.map((src) => html`<img src=${src} alt="Image you attached" />`)}</span>`}</div>`;
+    ${(images || []).length > 0 && html`<span class="imgs">${images.map((x) => html`<${TxImage} x=${x} alt="Image you attached" />`)}</span>`}</div>`;
 }
 
 const TX_GAP = 90 * 60e3;
@@ -8129,6 +8133,20 @@ function IssuePop({ pop, keep, leave, close }) {
   </div>`;
 }
 
+// Where the browser holds the text still as something above it grows; elsewhere, and at the very top, we do.
+const ANCHORS = CSS.supports("overflow-anchor", "auto");
+
+// TurnSkel stands in for an open turn not read yet, and asks for it as it comes near the screen.
+function TurnSkel({ t, need, err, bars }) {
+  const ref = useRef();
+  useEffect(() => {
+    const io = new IntersectionObserver((es) => es.some((e) => e.isIntersecting) && need(), { root: ref.current.closest(".tx"), rootMargin: "150% 0px" });
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [t.to, err]);
+  return html`<div ref=${ref} class="skel" aria-label="Loading">${bars && html`<i></i><i></i><i></i>`}</div>`;
+}
+
 function Transcript({ s, say, resume, busy, cmp = {} }) {
   const [ref, setRef] = useState(null), [repo, setRepo] = useState(""), [issuePop, setIssuePop] = useState(null), popTimer = useRef(null);
   useEffect(() => {
@@ -8168,7 +8186,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   const setDraft = (v) => setDraftRaw((d) => { const n = typeof v === "function" ? v(d) : v; if (n !== d) draftPut(sid, n); return n; });
   const [quotes, setQuotes] = useState([]);
   const box = useRef(), landed = useRef(false), atEnd = useRef(false), hold = useRef(null), loading = useRef(new Set());
-  const placeFrom = useRef(null), reflowed = useRef(false), composerFocus = useRef(() => {});
+  const placeFrom = useRef(null), composerFocus = useRef(() => {});
   const focusInput = useRef(() => {}), uploadRef = useRef(null), findQ = useRef(""), askKey = useRef(null), mark = useRef(undefined);
   const live = s.attachable || s.harness === "opencode";
   const working = s.state === "working" && !s.turnDone;
@@ -8179,26 +8197,25 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   const stream = useHubStream(s, () => loadIdx());
   const setContents = (v) => { setContentsRaw(v); txStore.set("contents", v); };
   const [zen, setZenRaw] = useState(false);
-  const notePlace = () => {
+  const topSpot = (of = ".prose > *, .lead, .fold") => {
     const sc = box.current, top = sc?.getBoundingClientRect().top;
-    const el = sc && !atEnd.current && [...sc.querySelectorAll(".prose > *, .lead, .fold")].find((e) => e.getBoundingClientRect().bottom > top);
+    const el = sc && !atEnd.current && [...sc.querySelectorAll(of)].find((e) => e.getBoundingClientRect().bottom > top);
     const r = el && el.getBoundingClientRect();
-    placeFrom.current = el ? { el, into: (top - r.top) / r.height } : null;
-    reflowed.current = true;
+    return el ? { el, into: (top - r.top) / r.height } : null;
+  };
+  const notePlace = () => {
+    placeFrom.current = topSpot();
     hold.current = null;
   };
   const restorePlace = () => {
     const from = placeFrom.current, sc = box.current;
     placeFrom.current = null;
     if (from?.el.isConnected && sc) { const r = from.el.getBoundingClientRect(); sc.scrollTop += r.top - sc.getBoundingClientRect().top + from.into * r.height; }
-    requestAnimationFrame(() => requestAnimationFrame(() => { reflowed.current = false; }));
   };
   const readAt = useRef(null), readTimer = useRef(0);
   const noteRead = () => {
-    const sc = box.current, top = sc?.getBoundingClientRect().top;
-    const el = !sc || atEnd.current ? null : [...sc.querySelectorAll(".prose > *, .lead, .fold")].find((e) => e.getBoundingClientRect().bottom > top);
-    const b = el?.getBoundingClientRect();
-    readAt.current = el ? { el, into: (top - b.top) / b.height, w: sc.clientWidth } : null;
+    const at = topSpot();
+    readAt.current = at && { ...at, w: box.current.clientWidth };
   };
   const keepRead = () => {
     const sc = box.current, at = readAt.current;
@@ -8267,7 +8284,8 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     loading.current.add(key);
     try {
       const p = await api(`/api/sessions/${sid}/transcript?from=${t.from}&to=${t.to}`);
-      setBodies((b) => (b[t.from]?.to > t.to ? b : { ...b, [t.from]: { to: t.to, ...bodyOf(p.messages || []) } }));
+      if (landed.current && !hold.current && !(ANCHORS && box.current?.scrollTop > 1)) placeFrom.current = topSpot(".tb:not([data-k=day], :has(.skel))");
+      setBodies((b) => (b[t.from]?.to > t.to ? b : { ...b, [t.from]: { to: t.to, ...bodyOf(p.messages || [], `/api/sessions/${sid}`) } }));
     } catch (e) { setErr(e.message); }
     loading.current.delete(key);
   };
@@ -8303,8 +8321,8 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   const [calls, setCalls] = useState(() => new Set());
   const flip = (k) => setExpanded((o) => { const n = new Set(o); n.has(k) ? n.delete(k) : n.add(k); return n; });
 
-  useEffect(() => { for (let i = level === 3 ? 0 : firstOpen; i < turns.length; i++) if (isOpen(i)) need(i); }, [idx, firstOpen, level]);
-  useEffect(() => { opened.forEach((i) => need(i)); }, [opened]);
+  useEffect(() => { turns.forEach((t, i) => { if (isOpen(i) && (i >= firstOpen || bodies[t.from])) need(i); }); }, [idx, firstOpen, level]);
+  useLayoutEffect(() => { if (placeFrom.current) restorePlace(); }, [bodies]);
   useEffect(() => {
     if (!pending.length || !idx) return;
     const head = (p) => plain(unpathed(p.text)).slice(0, 24);
@@ -8401,9 +8419,12 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     if (by === "end") return el.scrollTo({ top: d > 0 ? el.scrollHeight : 0, behavior });
     el.scrollBy({ top: d * el.clientHeight * (by === "half" ? 0.5 : 0.85), behavior });
   };
-  const openBodies = turns.filter((_, i) => isOpen(i) && i >= firstOpen).map((t) => bodies[t.from]);
-  const ready = idx && SYNC.seen && openBodies.every(Boolean);
+  const has = (i) => !turns[i] || !isOpen(i) || !!bodies[turns[i].from];
+  const ready = idx && SYNC.seen && has(firstOpen), unseenRead = ready && turns.every((_, i) => i < firstOpen || has(i));
+  const show = landed.current || ready || (idx && err);
   useLayoutEffect(() => { if (landed.current) letGo(); }, [turns.at(-1)?.to]);
+  const latest = turns.at(-1), news = latest && `${turns.length} ${latest.steps} ${(latest.notes || []).length} ${latest.reply || ""}`;
+  useLayoutEffect(() => { if (landed.current && !atEnd.current) setFresh((n) => n + 1); }, [news]);
   useLayoutEffect(() => {
     const el = box.current;
     if (!el || !idx) return;
@@ -8414,23 +8435,21 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
       settle();
       if (el.scrollHeight <= el.clientHeight) atEnd.current = true;
       document.fonts.ready.then(() => requestAnimationFrame(settle));
-      if (atEnd.current) markLooked(s);
       if (!touch && document.hasFocus() && document.activeElement === document.body) el.focus({ preventScroll: true });
     } else if (landed.current) settle();
   }, [idx, bodies, ready, pending]);
-  useEffect(() => { if (landed.current && atEnd.current) markLooked(s); }, [s.updated]);
+  useEffect(() => { if (landed.current && atEnd.current && unseenRead) markLooked(s); }, [s.updated, unseenRead]);
   useEffect(() => { if (!touch && landed.current && !pop && document.hasFocus() && document.activeElement === document.body) box.current?.focus({ preventScroll: true }); });
 
   useEffect(() => {
     const el = box.current, inner = el?.querySelector(".read");
     if (!inner) return;
-    let h = 0, tall = el.clientHeight, wide = el.clientWidth;
+    let tall = el.clientHeight, wide = el.clientWidth;
     const ro = new ResizeObserver(() => {
       if (FOLD.layout && landed.current && el.clientWidth === wide && el.clientHeight !== tall) el.scrollTop += tall - el.clientHeight;
       tall = el.clientHeight; wide = el.clientWidth;
       if (landed.current && (hold.current !== null || atEnd.current)) settle();
-      else if (landed.current && !keepRead() && el.scrollHeight > h + 40 && !reflowed.current) { setFresh((n) => n + 1); setBelow(farFromEnd(el)); }
-      h = el.scrollHeight;
+      else if (landed.current && !keepRead()) setBelow(farFromEnd(el));
     });
     ro.observe(inner);
     ro.observe(el);
@@ -8447,6 +8466,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   const scrollTo = (el, smooth = true) => {
     const sc = box.current;
     if (!el || !sc) return;
+    if (el.id && sc.querySelector(".tb .skel")) return reveal(`#${CSS.escape(el.id)}`);
     letGo();
     sc.scrollTo({ top: el.getBoundingClientRect().top - sc.getBoundingClientRect().top + sc.scrollTop - 12, behavior: smooth ? "smooth" : "instant" });
   };
@@ -8474,14 +8494,14 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
       const el = box.current?.querySelector(`#tx${i}`);
       if (!el) return n < 20 && setTimeout(() => jump(n + 1), 100);
       scrollTo(el, !instant);
-      if (q) { if (el.parentElement.querySelector(".prose") || n > 20) highlight(box.current.querySelector(".read"), q); else setTimeout(() => jump(n + 1), 150); }
+      if (q) { if (el.parentElement.querySelector(".prose") || n > 20) letGo(), highlight(box.current.querySelector(".read"), q); else setTimeout(() => jump(n + 1), 150); }
     });
     jump();
   };
   const spotDone = useRef("");
   const goSpot = () => {
     const spot = spotOf(location.hash);
-    if (!spot || spot.sid !== s.sessionId || !turns[spot.turn] || spotDone.current === location.hash) return;
+    if (!landed.current || !spot || spot.sid !== s.sessionId || !turns[spot.turn] || spotDone.current === location.hash) return;
     spotDone.current = location.hash;
     go(spot.turn, true);
     if (!spot.heading) return;
@@ -8578,7 +8598,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     }
     if (bg) { rows.push({ k: quietBg ? "anchor" : "bgfail", key: `y${t.from}`, at: t.at, i, bg, anchor: true, call, callFrom }); shownFail.add(bg.id); }
     else rows.push({ k: t.notice ? "notice" : t.partial ? "partial" : t.kind === "wake" || t.kind === "restart" ? t.kind : "you", key: `y${t.from}`, at: t.at, i, t, b, call, callFrom });
-    if (!b) return (t.steps || t.reply) && rows.push({ k: "skel", key: `s${t.from}`, i, call });
+    if (!b) return rows.push({ k: "skel", key: `s${t.from}`, i, t, call });
     agentRows(b).forEach((r, j) => {
       if (t.notice && j === 0 && r.k === "evt") return;
       const ebg = r.k === "evt" && bgCmd({ prompt: r.text, task: r.task }) && bgEnd({ prompt: r.text, task: r.task });
@@ -8669,7 +8689,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
           ${r.reason && html`<span class="cfl">${r.reason}</span>`}${r.first && html`<span class="cfl q">“${r.first}”</span>`}${r.letters.length > 0 && html`<span class="cfl">${r.letters.join(", ")}</span>`}</button>`;
       case "day": return html`<div class="tgap day"><span>${r.text}</span></div>`;
       case "partial": return html`<p class="evt" id=${`tx${r.i}`}>This turn started before what is loaded here.</p>`;
-      case "skel": return html`<div class="skel" aria-label="Loading"><i></i><i></i><i></i></div>`;
+      case "skel": return html`<${TurnSkel} t=${r.t} need=${() => need(r.i)} err=${err} bars=${r.t.steps > 0 || !!r.t.reply} />`;
       case "say": case "steps":
         return html`${r.answer && html`<h2 class="sr">${s.agent ? `@${s.agent}` : "agent"}, ${hhmm(r.at)}</h2>`}${r.steps && html`${!zen && html`<${InlineSteps} steps=${r.steps} s=${s} open=${gOpen} toggle=${() => flip(gk)} />`}<${GroupBody} steps=${zen ? r.steps.filter((x) => txKind(x) === "ask" || txKind(x) === "letter") : r.steps} s=${s} open=${gOpen && !zen} zoom=${setShot} live=${r.live && !r.text} />`}
             ${r.text && html`<div id=${`said-${r.key}`} data-said data-stop=${r.answer ? "" : null}>${(() => { const c = !zen && clock(r.textAt || r.at); return c && html`<time class="rclk" datetime=${r.textAt || r.at}>${c}</time>`; })()}<${Prose} text=${r.text} cut=${r.cut} dest=${r.dest} id=${`h-${r.key.replace(":", "-")}`} /></div>`}`;
@@ -8756,9 +8776,9 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
       <div class="read">
         <article class="flow">
           ${err && html`<p class="evt fail" role="alert"><b>Couldn't load the transcript.</b> ${err}</p>`}
-          ${idx === null && !err && html`<div class="skel big" aria-label="Loading"><i></i><i></i><i></i><i></i></div>`}
+          ${!show && !err && html`<div class="skel big" aria-label="Loading"><i></i><i></i><i></i><i></i></div>`}
           ${idx && turns.length === 0 && !rows.length && html`<p class="evt">No messages yet.${live ? " Write the first one below." : ""}</p>`}
-          <${SessionPeek} />${rows.map((r, j) => html`<div class=${`tb${r.call ? ` incall${rows[j + 1]?.call ? "" : " callend"}` : ""}`} key=${r.key} data-k=${r.k}>${cell(r)}</div>`)}
+          <${SessionPeek} />${show && rows.map((r, j) => html`<div class=${`tb${r.call ? ` incall${rows[j + 1]?.call ? "" : " callend"}` : ""}`} key=${r.key} data-k=${r.k}>${cell(r)}</div>`)}
         </article>
         ${contents && html`<nav class="toc" aria-label="Contents"><div class="th">Contents <button class="kb" onClick=${() => setContents(false)} title="Close (c)">Close</button></div><ol>${toc.map((x) => html`<li class=${x.folded ? "folded" : ""}>
           <a href=${`#${x.id}`} onClick=${(e) => { e.preventDefault(); const n = +x.id.slice(2); if (x.folded) go(n); else scrollTo(box.current.querySelector(`#${CSS.escape(x.id)}`)); }}><time>${x.at}</time>${x.text.length > 60 ? x.text.slice(0, 56).replace(/\s+\S*$/, "") + "..." : x.text}</a>

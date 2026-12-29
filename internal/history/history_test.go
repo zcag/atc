@@ -130,8 +130,11 @@ func TestReadPageShowsFilesSentToTheUser(t *testing.T) {
 		t.Fatal(err)
 	}
 	o := p.Messages[0].Out
-	if len(o.Images) != 1 || o.Images[0] != "data:image/png;base64,cG5n" {
+	if len(o.Images) != 1 || !strings.HasSuffix(o.Images[0].Src, ".0") {
 		t.Fatalf("images %v", o.Images)
+	}
+	if kind, data, err := ReadImage(path, strings.TrimPrefix(o.Images[0].Src, "images/")); err != nil || kind != "image/png" || string(data) != "png" {
+		t.Fatalf("%v %s %q", err, kind, data)
 	}
 	if s, _ := o.Meta["sent"].(map[string]any); s["caption"] != "look" || fmt.Sprint(s["files"]) != "["+doc+"]" {
 		t.Fatalf("sent %+v", o.Meta)

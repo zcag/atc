@@ -93,7 +93,7 @@ func (rd *reader) warming(m rawMsg) bool {
 			w.Ms = m.Timestamp.Sub(w.Time).Milliseconds()
 		}
 	case m.Type == "assistant":
-		for _, x := range convert(m) {
+		for _, x := range convert(m, nil) {
 			if x.Role == "assistant" {
 				w.Text = strings.TrimSpace(w.Text + "\n" + x.Text)
 			}

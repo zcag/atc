@@ -289,7 +289,7 @@ func (x *Index) Turns(path string) ([]Turn, int64, error) {
 	}
 	defer f.Close()
 	f.Seek(from, io.SeekStart)
-	rd := newReader(true)
+	rd := newReader()
 	end := rd.read(bufio.NewReaderSize(f, 1<<20), from)
 	fresh := buildTurns(rd.msgs, rd.offs, end, x.Price, &prefix)
 	if len(keep) > 0 && len(fresh) > 0 && fresh[0].Partial {
@@ -416,7 +416,7 @@ func Search(path, q string, turns []Turn, limit int) ([]Hit, error) {
 			t++
 		}
 		if len(line) < 4<<20 && bytes.Contains(bytes.ToLower(line), needle) {
-			rd := newReader(true)
+			rd := newReader()
 			rd.line(line, off)
 			for _, m := range rd.msgs {
 				for _, s := range []string{m.Text, m.Detail} {

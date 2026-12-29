@@ -105,13 +105,13 @@ func workflowEnds(transcript, run string) map[string]flowEnd {
 	return out
 }
 
-func (a subagent) messages(noImages bool) ([]Message, error) {
+func (a subagent) messages() ([]Message, error) {
 	f, err := os.Open(a.path)
 	if err != nil {
 		return nil, err
 	}
 	defer f.Close()
-	rd := newReader(noImages)
+	rd := newReader()
 	rd.sidechain = true
 	rd.read(bufio.NewReaderSize(f, 1<<20), 0)
 	return rd.msgs, nil
@@ -148,7 +148,7 @@ func Agents(transcript string) []AgentRun {
 		got, ok := agentRuns.by[a.path]
 		agentRuns.Unlock()
 		if !ok || got.size != st.Size() || got.done != a.meta.Finished {
-			msgs, err := a.messages(true)
+			msgs, err := a.messages()
 			if err != nil {
 				continue
 			}

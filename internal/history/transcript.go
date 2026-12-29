@@ -3,13 +3,13 @@ package history
 import (
 	"bufio"
 	"bytes"
-	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 )
@@ -23,7 +23,7 @@ type Message struct {
 	ID     string          `json:"id,omitempty"`
 	Input  json.RawMessage `json:"input,omitempty"`
 	Out    *Output         `json:"out,omitempty"`
-	Images []string        `json:"images,omitempty"`
+	Images []Image         `json:"pics,omitempty"`
 	Model  string          `json:"model,omitempty"`
 	Usage  *Usage          `json:"-"`
 	Cost   float64         `json:"cost,omitempty"`
@@ -44,7 +44,7 @@ type Output struct {
 	More   int            `json:"more,omitempty"`
 	Tail   int            `json:"tail,omitempty"`
 	Error  bool           `json:"error,omitempty"`
-	Images []string       `json:"images,omitempty"`
+	Images []Image        `json:"pics,omitempty"`
 	Meta   map[string]any `json:"meta,omitempty"`
 	Time   time.Time      `json:"time,omitzero"`
 }
@@ -110,11 +110,14 @@ type block struct {
 const (
 	maxOutLines   = 80
 	maxInputLines = 240
-	maxImage      = 400 << 10
+	maxImage      = 300 << 10
 	maxSentImage  = 20 << 20
 )
 
 func (x *Index) Find(sid string) (Transcript, bool) {
+	if t, ok := x.known(sid); ok {
+		return t, true
+	}
 	all := x.Scan()
 	for _, t := range all {
 		if t.SessionID == sid {
@@ -177,7 +180,7 @@ func ReadPage(path string, before, window int64) (Page, error) {
 		skipped, _ := r.ReadBytes('\n')
 		p.Start += int64(len(skipped))
 	}
-	rd := newReader(false)
+	rd := newReader()
 	rd.read(r, p.Start)
 	p.Messages = rd.msgs
 	return p, nil
@@ -194,24 +197,37 @@ func ReadRange(path string, from, to int64) (Page, error) {
 		to = st.Size()
 	}
 	f.Seek(from, io.SeekStart)
-	rd := newReader(false)
+	rd := newReader()
 	end := rd.read(bufio.NewReaderSize(io.LimitReader(f, to-from), 1<<20), from)
 	return Page{Messages: rd.msgs, Start: from, Size: st.Size(), End: end}, nil
 }
 
 // ReadAgent reads one agent's transcript, named by the tool call that started it or, for a workflow's agent, its own id.
 func ReadAgent(transcript, id string) (Page, error) {
-	for _, a := range subagents(transcript) {
-		if a.meta.ToolUseID != id && a.id() != id {
-			continue
-		}
-		if a.workflow != "" {
-			_, a.meta.Finished = workflowEnds(transcript, a.workflow)[a.id()]
-		}
-		msgs, err := a.messages(false)
-		return Page{Messages: msgs, Done: a.meta.Finished}, err
+	a, err := findAgent(transcript, id)
+	if err != nil {
+		return Page{}, err
 	}
-	return Page{}, fmt.Errorf("no subagent transcript for %s", id)
+	if a.workflow != "" {
+		_, a.meta.Finished = workflowEnds(transcript, a.workflow)[a.id()]
+	}
+	msgs, err := a.messages()
+	return Page{Messages: msgs, Done: a.meta.Finished}, err
+}
+
+// AgentPath is where the transcript ReadAgent reads is kept.
+func AgentPath(transcript, id string) (string, error) {
+	a, err := findAgent(transcript, id)
+	return a.path, err
+}
+
+func findAgent(transcript, id string) (subagent, error) {
+	for _, a := range subagents(transcript) {
+		if a.meta.ToolUseID == id || a.id() == id {
+			return a, nil
+		}
+	}
+	return subagent{}, fmt.Errorf("no subagent transcript for %s", id)
 }
 
 type reader struct {
@@ -220,14 +236,13 @@ type reader struct {
 	tools     map[string]int
 	billed    map[string]bool
 	ended     map[string]bool
-	noImages  bool
 	sidechain bool
 	warm      int
 	warmID    string
 }
 
-func newReader(noImages bool) *reader {
-	return &reader{tools: map[string]int{}, billed: map[string]bool{}, ended: map[string]bool{}, noImages: noImages, warm: -1}
+func newReader() *reader {
+	return &reader{tools: map[string]int{}, billed: map[string]bool{}, ended: map[string]bool{}, warm: -1}
 }
 
 func (rd *reader) read(r *bufio.Reader, off int64) int64 {
@@ -246,7 +261,7 @@ func (rd *reader) read(r *bufio.Reader, off int64) int64 {
 
 func (rd *reader) line(line []byte, off int64) {
 	var m rawMsg
-	if len(line) < 2 || json.Unmarshal(line, &m) != nil || m.IsSidechain != rd.sidechain {
+	if len(line) < 2 || json.Unmarshal(lean(line), &m) != nil || m.IsSidechain != rd.sidechain {
 		return
 	}
 	if m.IsMeta {
@@ -257,6 +272,7 @@ func (rd *reader) line(line []byte, off int64) {
 		}
 		return
 	}
+	pics := &pictures{off: off, want: -1}
 	add := func(x Message) {
 		if x.Task != nil && x.Task.ID != "" {
 			key := x.Task.ID + "\x00" + x.Task.Status + "\x00" + x.Task.Result
@@ -291,40 +307,43 @@ func (rd *reader) line(line []byte, off int64) {
 		}
 	case m.Type == "system" && m.Subtype == "turn_duration":
 		add(Message{Role: "done", Ms: m.DurationMs, Time: m.Timestamp})
-	case m.Type == "user" && rd.results(m):
+	case rd.results(m, pics):
 	default:
-		ms := convert(m)
+		ms := convert(m, pics)
 		if m.Type == "assistant" && len(ms) > 0 && m.Message.Usage != nil && !rd.billed[m.Message.ID] {
 			rd.billed[m.Message.ID] = true
 			u := m.Message.Usage
 			ms[0].Model, ms[0].Usage = m.Message.Model, &Usage{u.Input, u.Output, u.CacheRead, u.CacheWrite, u.CacheCreation.Write1h}
 		}
 		for _, x := range ms {
-			if rd.noImages {
-				x.Images = nil
-			}
 			add(x)
 		}
 	}
 }
 
-func (rd *reader) results(m rawMsg) bool {
-	var blocks []block
-	if json.Unmarshal(m.Message.Content, &blocks) != nil || len(blocks) == 0 || blocks[0].Type != "tool_result" {
-		return false
-	}
+func (rd *reader) results(m rawMsg, pics *pictures) bool {
+	blocks := toolResults(m)
 	for _, b := range blocks {
-		if i, ok := rd.tools[b.ToolUseID]; ok && b.Type == "tool_result" {
+		out := output(b, m.ToolUseResult, pics)
+		if i, ok := rd.tools[b.ToolUseID]; ok {
 			x := &rd.msgs[i]
-			x.Out = output(b, m.ToolUseResult, rd.noImages)
+			x.Out = out
 			x.Out.Time = m.Timestamp
 			x.Badge, x.Look = classify(*x)
 		}
 	}
-	return true
+	return len(blocks) > 0
 }
 
-func output(b block, result json.RawMessage, noImages bool) *Output {
+func toolResults(m rawMsg) []block {
+	var blocks []block
+	if m.Type != "user" || json.Unmarshal(m.Message.Content, &blocks) != nil || len(blocks) == 0 || blocks[0].Type != "tool_result" {
+		return nil
+	}
+	return slices.DeleteFunc(blocks, func(b block) bool { return b.Type != "tool_result" })
+}
+
+func output(b block, result json.RawMessage, pics *pictures) *Output {
 	o := &Output{Error: b.IsError}
 	var texts []string
 	var s string
@@ -335,22 +354,20 @@ func output(b block, result json.RawMessage, noImages bool) *Output {
 		for _, p := range parts {
 			if p.Type == "text" {
 				texts = append(texts, p.Text)
-			} else if noImages {
-				continue
-			} else if img := image(p); img != "" {
+			} else if img, ok := pics.block(p); ok {
 				o.Images = append(o.Images, img)
 			}
 		}
 	}
 	o.Text, o.More, o.Tail = clipOutput(strings.TrimRight(strings.Join(texts, "\n"), "\n"), maxOutLines)
 	o.Meta = meta(result)
-	sent(o, result, noImages)
+	sent(o, result, pics)
 	return o
 }
 
-// sent keeps what Claude handed the user with SendUserFile. Its result holds only paths, so a small image is read from
-// disk now, while it is still there; anything else stays a path to open.
-func sent(o *Output, raw json.RawMessage, noImages bool) {
+// sent keeps what Claude handed the user with SendUserFile. Its result holds only paths: an image still on disk is
+// shown, anything else stays a path to open.
+func sent(o *Output, raw json.RawMessage, pics *pictures) {
 	var r struct {
 		Caption     string `json:"caption"`
 		Attachments []struct {
@@ -364,17 +381,10 @@ func sent(o *Output, raw json.RawMessage, noImages bool) {
 	}
 	files := []string{}
 	for _, a := range r.Attachments {
-		if a.IsImage && strings.HasPrefix(a.MediaType, "image/") {
-			if st, err := os.Stat(a.Path); err == nil && st.Size() <= maxSentImage {
-				if noImages {
-					continue
-				}
-				if b, err := os.ReadFile(a.Path); err == nil {
-					if img := dataURL(a.MediaType, b); img != "" {
-						o.Images = append(o.Images, img)
-						continue
-					}
-				}
+		if a.IsImage {
+			if img, ok := pics.file(a.MediaType, a.Path); ok {
+				o.Images = append(o.Images, img)
+				continue
 			}
 		}
 		files = append(files, a.Path)
@@ -426,20 +436,6 @@ func meta(raw json.RawMessage) map[string]any {
 		return nil
 	}
 	return m
-}
-
-func image(b block) string {
-	if b.Type != "image" || b.Source == nil || b.Source.Type != "base64" {
-		return ""
-	}
-	if len(b.Source.Data) <= maxImage {
-		return "data:" + b.Source.MediaType + ";base64," + b.Source.Data
-	}
-	raw, err := base64.StdEncoding.DecodeString(b.Source.Data)
-	if err != nil {
-		return ""
-	}
-	return dataURL(b.Source.MediaType, raw)
 }
 
 func clipLines(s string, n int) (string, int) {
@@ -527,7 +523,7 @@ func noticeText(t string) string {
 	return "A background task finished"
 }
 
-func convert(m rawMsg) []Message {
+func convert(m rawMsg, pics *pictures) []Message {
 	if m.Type != "user" && m.Type != "assistant" {
 		return nil
 	}
@@ -539,7 +535,7 @@ func convert(m rawMsg) []Message {
 		return nil
 	}
 	var out []Message
-	var images []string
+	var images []Image
 	for _, b := range blocks {
 		switch {
 		case b.Type == "text" && strings.TrimSpace(b.Text) != "":
@@ -560,7 +556,7 @@ func convert(m rawMsg) []Message {
 		case b.Type == "thinking" && strings.TrimSpace(b.Thinking) != "":
 			out = append(out, Message{Role: "assistant", Text: strings.TrimSpace(b.Thinking), Time: m.Timestamp})
 		case b.Type == "image" && m.Type == "user":
-			if img := image(b); img != "" {
+			if img, ok := pics.block(b); ok {
 				images = append(images, img)
 			}
 		case b.Type == "tool_use":
@@ -671,7 +667,7 @@ func Reply(path, id string) (string, error) {
 		var m rawMsg
 		if bytes.Contains(line, needle) && json.Unmarshal(line, &m) == nil {
 			var texts []string
-			for _, x := range convert(m) {
+			for _, x := range convert(m, nil) {
 				if x.Role == "assistant" {
 					texts = append(texts, x.Text)
 				}

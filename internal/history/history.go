@@ -84,6 +84,33 @@ type Index struct {
 
 func New(roots ...string) *Index { return &Index{Roots: roots, cache: map[string]*Transcript{}} }
 
+// known is the transcript of sid among those a Scan already found, looking only at its own file.
+func (x *Index) known(sid string) (Transcript, bool) {
+	x.mu.Lock()
+	defer x.mu.Unlock()
+	var got Transcript
+	for p := range x.cache {
+		if strings.TrimSuffix(filepath.Base(p), ".jsonl") != sid {
+			continue
+		}
+		if st, err := os.Stat(p); err == nil {
+			if t := x.fresh(p, st); t.Cwd != "" && (got.Path == "" || t.Updated.After(got.Updated)) {
+				got = *t
+			}
+		}
+	}
+	return got, got.Path != ""
+}
+
+func (x *Index) fresh(p string, st os.FileInfo) *Transcript {
+	t := x.cache[p]
+	if t == nil || t.Size != st.Size() || !t.modTime.Equal(st.ModTime()) {
+		t = read(p, st)
+		x.cache[p] = t
+	}
+	return t
+}
+
 func (x *Index) Scan() []Transcript {
 	var paths []string
 	for _, root := range x.Roots {
@@ -100,12 +127,7 @@ func (x *Index) Scan() []Transcript {
 			continue
 		}
 		seen[p] = true
-		t := x.cache[p]
-		if t == nil || t.Size != st.Size() || !t.modTime.Equal(st.ModTime()) {
-			t = read(p, st)
-			x.cache[p] = t
-		}
-		if t.Cwd != "" {
+		if t := x.fresh(p, st); t.Cwd != "" {
 			out = append(out, *t)
 		}
 	}

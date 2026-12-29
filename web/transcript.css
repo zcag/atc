@@ -80,7 +80,7 @@
 .tx .vnews { margin-bottom: var(--s2); }
 .tx .lead .attl { display: block; margin-top: 6px; font-size: var(--fs-small); color: var(--faint); font-family: var(--mono); }
 .tx .lead .imgs { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s2); }
-.tx .lead img { max-height: 200px; max-width: 100%; box-shadow: 0 0 0 1px var(--line); }
+.tx .lead img { width: min(1px * var(--w), 200px * var(--w) / var(--h)); height: auto; max-height: 200px; max-width: 100%; box-shadow: 0 0 0 1px var(--line); }
 .tx .fold { display: block; width: 100%; margin: var(--s2) 0 var(--s3); border-radius: var(--r3); scroll-margin-top: var(--s4); }
 .tx .fold .fy { position: relative; display: block; padding: var(--s3) var(--s4) var(--s2); box-shadow: inset 0 0 0 1px var(--line); border-radius: var(--r3); }
 .tx .fold:not(.ntc):hover .fy { box-shadow: inset 0 0 0 1px var(--line-strong); }
@@ -95,7 +95,7 @@
 .tx .evt b { color: var(--ink); font-weight: 620; }
 .tx .evt.fail { box-shadow: inset 3px 0 0 var(--fail); padding: var(--s3) var(--s4); background: var(--board); color: var(--ink); }
 .tx .evt.fail b { color: var(--fail); }
-.tx .skel { margin: 0 0 var(--s5); }
+.tx .skel { margin: 0 0 var(--s5); overflow-anchor: none; }
 .tx .skel i { display: block; height: 12px; margin-bottom: 12px; background: var(--skel); border-radius: 2px; }
 .tx .skel i:nth-child(2) { width: 86%; } .tx .skel i:nth-child(3) { width: 64%; } .tx .skel i:nth-child(4) { width: 72%; }
 .tx .skel.big { margin-top: var(--s5); }
@@ -343,7 +343,7 @@ pre.mdiff:not(.num) .gap { padding-left: var(--s3); }
 .tx-wrap .thread { padding: var(--s2) var(--s3); }
 .tx-wrap .thread-ask { margin: 0 0 var(--s2); font-weight: 500; }
 .tx-wrap .cont { margin: var(--s2) 0; font-size: var(--fs-ui); color: var(--faint); }
-.tx-wrap .snap { display: block; max-width: 100%; margin: var(--s2) 0; box-shadow: 0 0 0 1px var(--line); cursor: zoom-in; }
+.tx-wrap .snap { display: block; max-width: 100%; height: auto; margin: var(--s2) 0; box-shadow: 0 0 0 1px var(--line); cursor: zoom-in; }
 
 /* a page the session made */
 .tx .pref { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s4); align-items: start; width: 100%; padding: var(--s3) var(--s4); margin-bottom: var(--s5); box-shadow: inset 0 0 0 1px var(--line); }

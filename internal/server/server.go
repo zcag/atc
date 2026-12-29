@@ -227,6 +227,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PATCH /api/sessions/{sid}", s.patch)
 	mux.HandleFunc("GET /api/sessions/{sid}/transcript", s.transcript)
 	mux.HandleFunc("GET /api/sessions/{sid}/turns", s.turns)
+	mux.HandleFunc("GET /api/sessions/{sid}/images/{ref}", s.image)
+	mux.HandleFunc("GET /api/sessions/{sid}/agents/{tool}/images/{ref}", s.image)
 	mux.HandleFunc("GET /api/sessions/{sid}/tasks/{task}", s.task)
 	mux.HandleFunc("GET /api/sessions/{sid}/search", s.search)
 	mux.HandleFunc("GET /api/sessions/{sid}/agents", s.sessionAgents)
@@ -677,6 +679,35 @@ func (s *Server) transcript(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	reply(w, p)
+}
+
+// image serves one image of a transcript, or of an agent's when the path names its tool call. The transcript only grows,
+// so what a ref names never changes.
+func (s *Server) image(w http.ResponseWriter, r *http.Request) {
+	t, ok := s.M.Index.Find(r.PathValue("sid"))
+	if !ok {
+		http.Error(w, "no transcript", http.StatusNotFound)
+		return
+	}
+	path, err := t.Path, error(nil)
+	if tool := r.PathValue("tool"); tool != "" {
+		path, err = history.AgentPath(t.Path, tool)
+	}
+	var kind string
+	var data []byte
+	if err == nil {
+		kind, data, err = history.ReadImage(path, r.PathValue("ref"))
+	}
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	h := w.Header()
+	h.Set("Content-Type", kind)
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Content-Security-Policy", "sandbox; default-src 'none'; style-src 'unsafe-inline'")
+	h.Set("Cache-Control", "private, max-age=31536000, immutable")
+	w.Write(data)
 }
 
 func (s *Server) findTranscript(w http.ResponseWriter, r *http.Request) (history.Transcript, bool) {
