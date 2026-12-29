@@ -14,6 +14,48 @@ const icon = (k) => html`<svg class="i" viewBox="0 0 16 16" width="16" height="1
 let READY = false;
 export const dictationReady = (on) => { READY = on; };
 
+const FEEL = { start: 14, stop: 9, send: [9, 45, 18], trouble: [30, 60, 30] };
+const feel = (what) => { if (TOUCH) navigator.vibrate?.(FEEL[what]); };
+
+const FLY_MS = 380, LAND = .6, WAIT_MS = 600;
+const SENT = '[id^="tx-p"] .lead, .queued:not(.gone)';
+/** The words lift out of the box and become the message: they follow it while the conversation scrolls, then fade into it. */
+function flight(root, text) {
+  const wrap = root?.closest(".tx-wrap"), box = root?.querySelector(".dtx");
+  if (!wrap || !box || matchMedia("(prefers-reduced-motion: reduce)").matches) return () => {};
+  const from = box.getBoundingClientRect(), before = new Set(wrap.querySelectorAll(SENT)), top = box.scrollTop;
+  const ghost = Object.assign(document.createElement("div"), { className: "dfly", textContent: text });
+  const px = (e, k) => parseFloat(getComputedStyle(e)[k]), padX = px(box, "paddingLeft"), padY = px(box, "paddingTop");
+  ghost.setAttribute("aria-hidden", "true");
+  Object.assign(ghost.style, { left: `${from.left}px`, top: `${from.top}px`, width: `${from.width}px`, maxHeight: `${from.height}px`, padding: getComputedStyle(box).padding });
+  return () => {
+    document.body.append(ghost);
+    ghost.scrollTop = top;
+    const asked = performance.now();
+    let to = null, words = null, size = 1, began = 0;
+    const step = (now) => {
+      to ||= [...wrap.querySelectorAll(SENT)].findLast((e) => !before.has(e));
+      if (to && !began) {
+        began = now;
+        to.style.opacity = 0;
+        words = to.querySelector(".ptxt, .qt") || to;
+        size = px(words, "fontSize") / px(ghost, "fontSize");
+      }
+      const t = began ? Math.min(1, (now - began) / FLY_MS) : 0, at = began && words.isConnected && words.getBoundingClientRect();
+      if (t === 1 || (began ? !at : now - asked > WAIT_MS)) { ghost.remove(); if (to) to.style.opacity = ""; return; }
+      if (at) {
+        const e = 1 - (1 - t) ** 3, land = Math.max(0, (t - LAND) / (1 - LAND));
+        const x = at.left - padX * size - from.left, y = at.top - padY * size - from.top;
+        ghost.style.transform = `translate(${x * e}px, ${y * e}px) scale(${1 + (size - 1) * e})`;
+        ghost.style.opacity = 1 - land;
+        to.style.opacity = land;
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
+}
+
 const TIPS = ["", "Say \u201cscratch that\u201d to take back a sentence", "Say \u201csend it\u201d and pause to send"];
 const TIPPED = "atc.dictTips", TIP_TIMES = 12;
 
@@ -82,7 +124,7 @@ class Box {
     if (this.d !== d || !["opening", "on"].includes(this.phase)) return;
     if (this.phase === "opening") {
       if (!this.mic) return;
-      if (TOUCH) navigator.vibrate?.(10);
+      feel("start");
       this.to("on");
     }
     d.push(f);
@@ -120,20 +162,22 @@ class Box {
     if (!this.phase || this.phase === "ending") return void (this.phase && then === "send" && (this.then = then));
     const d = this.d;
     this.then = then;
+    if (this.phase === "on") feel(then === "send" ? "send" : "stop");
     this.closeMic();
     this.to("ending");
     const all = await d.finish();
     if (this.d !== d) return;
-    if (!all) return this.to("stuck");
+    if (!all) { feel("trouble"); return this.to("stuck"); }
     this.finished();
   }
 
   finished() {
-    const send = this.then === "send", at = join(this.before, this.settled).length, had = !!this.settled;
+    const send = this.then === "send", at = join(this.before, this.settled).length, had = !!this.settled, fly = send && had && flight(this.root.current, join(join(this.before, this.settled), this.after));
     this.end();
     setTimeout(() => {
       if (!this.now.on) return;
       if (send) this.now.send();
+      if (fly) fly();
       const ta = this.now.area.current;
       if (!ta || (send && TOUCH) || (TOUCH && had)) return;
       ta.focus({ preventScroll: true });

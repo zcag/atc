@@ -35,6 +35,8 @@
 .shbox .micb { position: absolute; right: 2px; bottom: 6px; }
 
 
+.dfly { position: fixed; z-index: 60; box-sizing: border-box; overflow: hidden; pointer-events: none; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); font-family: var(--sans); font-variation-settings: var(--v-you); font-size: var(--fs-title); line-height: 24px; transform-origin: 0 0; will-change: transform, opacity; }
+
 @keyframes dword { from { opacity: 0; filter: blur(4px); } }
 @keyframes dbreathe { from { opacity: .35; } }
 @keyframes dbar { from { opacity: 0; transform: translateY(3px); } }

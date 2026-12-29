@@ -77,6 +77,7 @@ the box at the cursor while you speak, and the wave turns from green to ink as e
 - **Send** (Enter) stops, waits for the last words and sends. The lit microphone (Esc, or a tap on the text) stops and leaves the words in
   the box to edit. The cross throws away what you said and puts back what was there.
 - A tap on the microphone, or `alt v`, keeps it on until you do the same again. **Hold** either to talk only while you hold it.
+- On a phone it ticks when it starts listening, when it stops and when it sends.
 - **Say "scratch that"** as a sentence of its own to take back the one before it, and **"send it"**, after a short pause
   and followed by two seconds of quiet, to send.
 - Names from the session (its files and the terms in its replies) go along as a hint, so they are spelled right.
