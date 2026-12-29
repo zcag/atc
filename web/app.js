@@ -20,7 +20,7 @@ import { personOf, speakers, VIEWS, nextView, personLangs, langName, voiceName }
 import { PersonsPage, useSample, ROOMS } from "./persons-page.js";
 import { useCaps, useSetup, CapsBanner, CapsSections, SetupScreen, slug } from "./caps.js";
 import { DevicesSection } from "./devices.js";
-import { useDictation, dictationReady, dictating, DictTidy, DictButton, DictText, DictBar } from "./dictation.js";
+import { useDictation, dictationReady, dictating, DictButton, DictText, DictBar } from "./dictation.js";
 import { clipPath, clipWords, langOf } from "./text.js";
 import { Empty, Err } from "./copy.js";
 import { KEY_GROUPS, key as keyFor, tip, aria as ariaKeys, matches as keyMatches } from "./keys.js";
@@ -743,7 +743,7 @@ function App() {
   MULTI = (me.hosts || []).length > 1;
   HERE = me.host || "";
   CAN_CALL = !!me.call && (!!APP?.call || Call.supported());
-  dictationReady(!!me.dictate, !!me.tidy);
+  dictationReady(!!me.dictate);
   const down = (me.peers || []).filter((p) => p.error);
   STALE = { off, hosts: staleHosts(down) };
   if (setup.machine) return html`<${SetupScreen} machine=${setup.machine} check=${setup.check} skip=${setup.skip} ui=${{ ...capsUI(say), home: me.host, shell: () => { setup.skip(); setShelling(true); } }} />`;
@@ -7439,7 +7439,6 @@ function Composer({ s, words, say, draft, setDraft, quotes, setQuotes, send, rep
           ${drop && html`<div class="cdrop" aria-hidden="true">${ICON.upload}Drop to attach</div>`}
           ${chips.length > 0 && !dict.phase && html`<div class="chips" aria-label="Suggested replies">${chips.map((r) => html`<button class="chip" disabled=${busy} title=${`Send “${r}”`} onClick=${async () => { setBusy(true); await send(r, { suggested: true }); setBusy(false); }}>${r}</button>`)}</div>`}
           <${AttChips} atts=${atts} up=${(a) => !a.path} zoom=${setBig} remove=${(a) => setAtts(atts.filter((x) => x.id !== a.id))} />
-          <${DictTidy} d=${dict} />
           <div class="crow">${prompt}${dict.phase ? html`<${DictText} d=${dict} />` : html`<textarea ref=${ta} rows="1" value=${draft} placeholder=${hint} aria-label=${`Reply to ${s.title || "the session"}`} enterkeyhint=${touch ? "enter" : "send"}
             onInput=${(e) => { setDraft(e.target.value); setSlash(0); if (confirm) setConfirm(false); }} onKeyDown=${onKey}
             onPaste=${(e) => { const fs = [...(e.clipboardData?.files || [])]; if (fs.length) { e.preventDefault(); upload(fs); } }}></textarea>`}</div>
@@ -9217,7 +9216,6 @@ function NewSession({ onClose, say, hosts, down = [], home, live, start: from, c
             <input id="ns-title" class="nsin" value=${name} onInput=${(e) => setName(e.target.value)} onKeyDown=${submitOnEnter} ref=${touch ? null : focusOnMount} /></div>`}
           <div class="nsbox ${dropping ? "drop" : ""} ${dict.phase ? "dicting" : ""}">
             <${AttChips} atts=${files} up=${() => !!busy} zoom=${setBig} remove=${(a) => setFiles(files.filter((x) => x.id !== a.id))} />
-            <${DictTidy} d=${dict} />
             ${dict.phase ? html`<${DictText} d=${dict} cls="big" /><${DictBar} d=${dict} sendLabel=${later ? "Add" : "Start"} />` : html`<textarea id="ns-prompt" class="nsprompt" value=${prompt} onInput=${(e) => setPrompt(e.target.value)} onKeyDown=${submitOnEnter} aria-label="Prompt"
               ref=${(el) => { area.current = el; if (!touch && !later) focusOnMount(el); }} placeholder=${later ? "The session's first message when you start it" : "What should it do?"}></textarea>
             <div class="nsatt"><button type="button" class="btn sm quiet" onClick=${() => pickFile.current?.click()}>${ICON.attach}<span>${dropping ? "Drop to attach" : "Paste or drop images and files"}</span></button>
@@ -9626,7 +9624,7 @@ function Share({ live, hosts, home, say }) {
         ${!screen && (text || !files.length) && html`<label class="field"><span>Shared</span><textarea class="shared" rows=${Math.min(6, Math.max(2, text.split("\n").length))} value=${text} onInput=${(e) => setText(e.target.value)} placeholder="Paste or type what this is about"></textarea></label>`}
         ${!screen && files.length > 0 && html`<${FileList} files=${files} remove=${(i) => setFiles(files.filter((_, j) => j !== i))} />`}
         <div class="field"><label for="sh-ask">What should ${to === "assistant" ? "the assistant" : "Claude"} do?</label>
-          <div class="shbox ${dict.phase ? "dicting" : ""}"><${DictTidy} d=${dict} />${dict.phase ? html`<${DictText} d=${dict} /><${DictBar} d=${dict} />` : html`<textarea id="sh-ask" rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${(el) => { area.current = el; if (!touch) focusOnMount(el); }}></textarea><${DictButton} d=${dict} />`}</div>
+          <div class="shbox ${dict.phase ? "dicting" : ""}">${dict.phase ? html`<${DictText} d=${dict} /><${DictBar} d=${dict} />` : html`<textarea id="sh-ask" rows="2" value=${ask} onInput=${(e) => setAsk(e.target.value)} placeholder=${screen ? "Ask or tell it something about this" : "Look into this"} ref=${(el) => { area.current = el; if (!touch) focusOnMount(el); }}></textarea><${DictButton} d=${dict} />`}</div>
         </div>
         <div class="field"><span>Where</span>
           <div class="seg wide">

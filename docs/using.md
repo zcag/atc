@@ -81,8 +81,6 @@ the box at the cursor while you speak, and the wave turns from green to ink as e
   in the sentence, a few words inline and more as a quote.
 - **Say "scratch that"** as a sentence of its own to take back the one before it, and **"send it"**, after a short pause
   and followed by two seconds of quiet, to send.
-- **Tidy** appears over a dictated text: it takes out the ums, false starts and repeats and keeps what you asked for. **As I said
-  it** puts your exact words back. It needs a small model (`ATC_SPEECH_LLM_URL`).
 - Names from the session (its files and the terms in its replies) go along as a hint, so they are spelled right.
 - Nothing you said is lost when the server can't be reached: atc keeps the sound and tries again, and offers **Try again** if it
   still can't. A minute of silence closes the microphone.

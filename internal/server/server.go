@@ -346,7 +346,6 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/push/devices", func(w http.ResponseWriter, r *http.Request) { reply(w, s.Push.Devices()) })
 	mux.HandleFunc("POST /api/assist", s.assist)
 	mux.HandleFunc("POST /api/dictate", s.dictate)
-	mux.HandleFunc("POST /api/dictate/tidy", s.tidy)
 	mux.HandleFunc("POST /api/whatsapp/hook", s.waHook)
 	mux.HandleFunc("POST /api/inbound", s.inboundHook)
 	mux.HandleFunc("POST /api/whatsapp/send", s.waPost)
@@ -510,7 +509,7 @@ func (s *Server) me() map[string]any {
 		hosts = append(hosts, p.Name)
 	}
 	me := map[string]any{"host": s.Host, "home": home, "claudeTheme": theme, "hosts": hosts, "peers": s.fleet.statuses(), "callNumber": s.CallNumber,
-		"web": s.web, "call": s.CallLine != "", "dictate": s.Voice.STT != "", "tidy": s.Voice.LLM != "", "look": s.look()}
+		"web": s.web, "call": s.CallLine != "", "dictate": s.Voice.STT != "", "look": s.look()}
 	if s.Pal != "" {
 		me["pal"] = map[string]any{"server": s.Pal, "token": s.PalToken}
 	}

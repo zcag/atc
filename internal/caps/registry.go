@@ -117,14 +117,6 @@ func All() []Cap {
 			Cost:  "A GPU or a paid key. Dictating sends the clip again as it grows, so a paid key is billed for several times the length you speak.",
 		},
 		{
-			ID: "speech-llm", Title: "Tidying what you say", Group: Core, Optional: true, Why: "The Tidy button after dictating: your rambling as a clean prompt, with your exact words one tap back. It also shortens a long reply before a WhatsApp voice note reads it.",
-			Fields: []Field{{Key: "ATC_SPEECH_LLM_URL", Label: "Model address (OpenAI-compatible)", Hint: "http://127.0.0.1:11434/v1/chat/completions", URL: true},
-				{Key: "ATC_SPEECH_LLM_MODEL", Label: "Model"}},
-			Check: urlCheck("ATC_SPEECH_LLM_URL", "Dictated prompts have no Tidy, and voice notes read the reply as written."),
-			Fix:   Fix{Text: "Point it at a small local model.", Guide: "using#dictation"},
-			Cost:  "A GPU or a paid key.",
-		},
-		{
 			ID: "reach", Title: "HTTPS address", Group: Core, Optional: true, Why: "The address you reach atc at from other devices. Browsers only give a page the microphone over HTTPS.",
 			Fields: []Field{{Key: "ATC_PUBLIC_URL", Label: "Address", Hint: "https://atc.example.com", URL: true}},
 			Check:  checkReach,
@@ -346,6 +338,15 @@ func All() []Cap {
 				{Key: "ATC_TTS_VOICE", Label: "Voice", Hint: "alloy"}},
 			Check: urlCheck("ATC_TTS_URL", "Voice notes get a written answer."),
 			Fix:   Fix{Text: "Point it at a speech server or a paid speech API. ATC_TTS_<LANG>_URL adds one for a language this one can't speak.", Guide: "whatsapp#speech-services"},
+			Cost:  "A GPU or a paid key.",
+		},
+		{
+			ID: "speech-llm", Title: "Voice notes: shortening", Group: WhatsApp, Optional: true, Why: "Condenses a long reply into what would be said out loud. Only WhatsApp voice notes use this.",
+			Needs: []string{"tts"},
+			Fields: []Field{{Key: "ATC_SPEECH_LLM_URL", Label: "Model address (OpenAI-compatible)", Hint: "http://127.0.0.1:11434/v1/chat/completions", URL: true},
+				{Key: "ATC_SPEECH_LLM_MODEL", Label: "Model"}},
+			Check: urlCheck("ATC_SPEECH_LLM_URL", "Voice notes read the reply as written."),
+			Fix:   Fix{Text: "Point it at a small local model.", Guide: "whatsapp#speech-services"},
 			Cost:  "A GPU or a paid key.",
 		},
 	}
