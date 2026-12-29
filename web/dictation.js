@@ -5,7 +5,6 @@ import { ICON_PATHS } from "./tile.js";
 import { tip } from "./keys.js";
 
 const HOLD_MS = 500;
-const LANG = "atc.dictLang";
 const IDLE_S = 60;
 const SILENT_S = 4;
 const STEP = 5, THICK = 3, PER_BAR = 3;
@@ -24,8 +23,8 @@ const TIPPED = "atc.dictTips", TIP_TIMES = 12;
 const BOXES = [];
 let ON = null, pressedAt = 0;
 
-async function read(body, lang, words) {
-  const res = await fetch(`/api/dictate${lang ? `?lang=${lang}` : ""}`, { method: "POST", headers: { "Content-Type": "audio/wav", ...(words && { "X-Words": encodeURIComponent(words) }) }, body });
+async function read(body, words) {
+  const res = await fetch("/api/dictate", { method: "POST", headers: { "Content-Type": "audio/wav", ...(words && { "X-Words": encodeURIComponent(words) }) }, body });
   if (!res.ok) throw Object.assign(new Error((await res.text()).trim() || res.statusText), { status: res.status });
   return res.json();
 }
@@ -68,7 +67,7 @@ class Box {
     const words = [...new Set(this.now.words?.() || [])].join(", ").slice(0, 400), told = +localStorage.getItem(TIPPED) || 0;
     this.hint = told < TIP_TIMES ? TIPS[told % TIPS.length] : "";
     localStorage.setItem(TIPPED, told + 1);
-    const d = this.d = new Dictate({ read: (body, l) => read(body, l, words), lang: localStorage.getItem(LANG) || "", changed: () => this.changed(d) });
+    const d = this.d = new Dictate({ read: (body) => read(body, words), changed: () => this.changed(d) });
     this.to("opening");
     try {
       const mic = await openMic((f) => this.frame(d, f));
@@ -130,7 +129,6 @@ class Box {
 
   end() {
     this.closeMic();
-    if (this.d?.said) localStorage.setItem(LANG, this.d.lang);
     this.d?.cancel();
     this.d = null;
     this.silent = false;

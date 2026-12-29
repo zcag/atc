@@ -110,7 +110,8 @@ func All() []Cap {
 		{
 			ID: "stt", Title: "Speech to text", Group: Core, Optional: true, Why: "The microphone in every prompt box: your words appear as you say them. WhatsApp voice notes to atc are read with it too.",
 			Fields: []Field{{Key: "ATC_STT_URL", Label: "Speech to text (OpenAI-compatible)", Hint: "http://127.0.0.1:8000/v1/audio/transcriptions", URL: true},
-				{Key: "ATC_STT_MODEL", Label: "Model", Hint: "whisper-1"}},
+				{Key: "ATC_STT_MODEL", Label: "Model", Hint: "whisper-1"},
+				{Key: "ATC_DICTATE_LANGUAGE", Label: "Dictation language (a code like de, or auto)", Hint: "en"}},
 			Check: urlCheck("ATC_STT_URL", "The microphone in prompt boxes has nothing to write your words with."),
 			Fix:   Fix{Text: "Point it at a Whisper server or a paid speech API. The browser also needs atc's HTTPS address before it gives a page the microphone.", Guide: "using#dictation"},
 			Cost:  "A GPU or a paid key. Dictating sends the clip again as it grows, so a paid key is billed for several times the length you speak.",

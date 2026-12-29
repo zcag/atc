@@ -79,8 +79,8 @@ the box at the cursor while you speak, and the wave turns from green to ink as e
 - A tap on the microphone, or `alt v`, keeps it on until you do the same again. **Hold** either to talk only while you hold it.
 - **Point while you talk**: select something in the conversation and tap **Point at this**. It lands in your prompt where you were
   in the sentence, a few words inline and more as a quote.
-- **Say "scratch that"** as a sentence of its own to take back the one before it, and **"send it"** followed by a pause of two
-  seconds to send.
+- **Say "scratch that"** as a sentence of its own to take back the one before it, and **"send it"**, after a short pause
+  and followed by two seconds of quiet, to send.
 - **Tidy** appears over a dictated text: it takes out the ums, false starts and repeats and keeps what you asked for. **As I said
   it** puts your exact words back. It needs a small model (`ATC_SPEECH_LLM_URL`).
 - Names from the session (its files and the terms in its replies) go along as a hint, so they are spelled right.
@@ -88,7 +88,10 @@ the box at the cursor while you speak, and the wave turns from green to ink as e
   still can't. A minute of silence closes the microphone.
 - It needs a speech to text server (`ATC_STT_URL`, any with OpenAI's `/v1/audio/transcriptions`, such as a local Whisper) and
   atc's HTTPS address, since browsers give a page the microphone only over HTTPS. The sound goes to that server and atc does not
-  keep it. `ATC_STT_LANGUAGES=en,tr` limits which languages it may hear, and lets it settle on one early, which is faster.
+  keep it.
+- It listens for English. Another language is one setting, **Dictation language** (`ATC_DICTATE_LANGUAGE`, a code like `de`);
+  `auto` detects it each time, which is slower.
+- Taps, scrolling and other noise are not sent: it only listens to a voice, so whispering may not register.
 
 ## Wisp links
 

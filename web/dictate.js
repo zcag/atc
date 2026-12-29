@@ -10,7 +10,7 @@ const MORE = 16;
 const SETTLE = 35, LONG_ENOUGH = 8 * FPS, REST = 2 * FPS;
 const TOO_LONG = 20 * FPS, CUT_WINDOW = 6 * FPS;
 const NEAR = FPS / 2;
-const SURE = 3 * FPS;
+const PITCHED = .7, STEADY = 4;
 const RETRY_MS = [600, 1500, 3000];
 
 export const wav = (frames) => {
@@ -23,7 +23,10 @@ export const wav = (frames) => {
 
 export const join = (a, b) => (!a || !b || /\s$/.test(a) || /^[\s,.;:!?)]/.test(b) ? a + b : `${a} ${b}`);
 
-const SCRATCH = /^(scratch that|delete that|bunu sil|sil bunu)[.!,]*$/i, SEND = /^(ok(ay)?,? )?(send it|gönder)[.!]*$/i;
+const SCRATCH = /^(scratch that|delete that|bunu sil|sil bunu)[.!,]*$/i;
+/** "Send it" ends the text as a phrase of its own: after a stop or a comma, or said twice. */
+const SEND = /(?:^|[.!?…,]\s+)(?:ok(?:ay)?,?\s+)?(?:send it|gönder)[.!,…]*$|\s(?:send it|gönder)(?:[.!,…]*\s+(?:send it|gönder))+[.!,…]*$/i;
+const AGAIN = /(?:^|\s+)(?:ok(?:ay)?,?\s+)?(?:send it|gönder)[.!,…]*$/i;
 const sentences = (t) => t.match(/\S[^]*?(?:[.!?…]+(?=\s|$)|$)\s*/g) || [];
 
 /** "Scratch that", said as a sentence of its own, takes back the sentence before it. */
@@ -34,16 +37,36 @@ export const scratch = (t) => {
   return out.join("").trimEnd();
 };
 
+/** The text without its closing "send it", or null when it doesn't end in one. */
+export const unsend = (t) => {
+  if (!SEND.test(t)) return null;
+  while (AGAIN.test(t)) t = t.replace(AGAIN, "");
+  return t.replace(/,$/, ".").trimEnd();
+};
+
+/** Whether two frames in a row hold a voice's pitch, 80 to 400 Hz. Taps, scrolling and rustling have none. */
+export const pitched = (a, b) => {
+  const x = [];
+  for (const f of [a, b]) for (let i = 0; i + 4 <= f.length; i += 4) x.push((f[i] + f[i + 1] + f[i + 2] + f[i + 3]) / 4);
+  const mean = x.reduce((p, v) => p + v, 0) / x.length;
+  for (let i = 0; i < x.length; i++) x[i] -= mean;
+  for (let lag = 10; lag <= 50; lag++) {
+    let xy = 0, xx = 0, yy = 0;
+    for (let i = lag; i < x.length; i++) { xy += x[i] * x[i - lag]; xx += x[i] * x[i]; yy += x[i - lag] * x[i - lag]; }
+    if (xx && yy && xy / Math.sqrt(xx * yy) > PITCHED) return true;
+  }
+  return false;
+};
+
 /** What was pointed at while talking: a few words stay in the sentence, more go on lines of their own. */
 export const quoted = (t) => (t.length <= 60 && !t.includes("\n") ? `"${t}"` : `\n\n${t.split("\n").map((l) => `> ${l}`.trimEnd()).join("\n")}\n\n`);
 
-/** read(wavBuffer, lang) resolves to {text, lang}; changed() runs whenever there is something new to draw. */
+/** read(wavBuffer) resolves to {text}; changed() runs whenever there is something new to draw. */
 export class Dictate {
-  constructor({ read, lang = "", changed = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
+  constructor({ read, changed = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
     Object.assign(this, { read, changed, wait });
     this.said = "";
     this.live = "";
-    this.lang = lang;
     this.trouble = "";
     this.bars = [];
     this.n = 0;
@@ -58,10 +81,11 @@ export class Dictate {
     this.busy = null;
     this.ending = false;
     this.dead = false;
-    this.sure = false;
-    this.guessed = false;
     this.marks = [];
     this.over = false;
+    this.prev = null;
+    this.tone = 0;
+    this.lastTone = -Infinity;
   }
 
   get text() { return scratch(this.marks.reduce((t, m) => join(t, m.text), join(this.said, this.live))); }
@@ -75,7 +99,12 @@ export class Dictate {
     const level = Math.sqrt(s / frame.length) / 32768;
     this.recent.push(level);
     if (this.recent.length > FLOOR_S * FPS) this.recent.shift();
-    const voice = level > Math.max(.006, Math.min(.05, Math.min(...this.recent) * 3));
+    const loud = level > Math.max(.006, Math.min(.05, Math.min(...this.recent) * 3));
+    this.tone = loud && this.prev && pitched(this.prev, frame) ? this.tone + 1 : 0;
+    this.prev = frame;
+    /** Speech starts with a steady pitch; after that its unpitched sounds count too, while they stay close to it. */
+    if (this.tone >= STEADY) this.lastTone = this.n;
+    const voice = loud && this.n - this.lastTone <= HANG;
     if (voice) { this.lastVoice = this.n; this.heard = true; }
     this.frames.push(frame);
     this.levels.push(level);
@@ -138,6 +167,7 @@ export class Dictate {
     if (this.frames.length > TOO_LONG) return void this.ask(this.quietest(this.levels.length - CUT_WINDOW, this.levels.length, 10), true);
     if (fresh > 0 && (this.ending || fresh >= MORE || still >= HANG)) return void this.ask(this.n, false);
     if (!fresh && this.live && (this.ending || still >= REST || (still >= SETTLE && this.frames.length >= LONG_ENOUGH))) this.settle(this.n);
+    if (!fresh && !this.live && !this.ending && !this.over && still >= REST) this.command();
   }
 
   quietest(from, to, W) {
@@ -150,31 +180,29 @@ export class Dictate {
     return this.start + Math.floor(best);
   }
 
+  command() {
+    const text = unsend(this.said);
+    if (text == null) return;
+    this.said = text;
+    this.over = true;
+    this.changed();
+  }
+
   settle(end) {
     this.said = scratch(join(this.said, this.live));
     this.live = "";
-    const last = sentences(this.said).at(-1) || "";
-    if (!this.ending && this.n - 1 - this.lastVoice >= REST && SEND.test(last.trim())) {
-      this.said = this.said.slice(0, -last.length).trimEnd();
-      this.over = true;
-    }
-    this.sure = this.guessed = false;
     this.drop(end - this.start);
     this.changed();
   }
 
   ask(end, cut) {
     const clip = this.frames.slice(0, end - this.start);
-    /** A clip's first words come sooner read in the last language heard, but only a reading that detects it counts. */
-    const guess = !!this.lang && !this.sure && !this.guessed && !cut && !this.ending;
-    this.busy = this.attempt(clip, this.sure || guess ? this.lang : "").then((r) => {
+    this.busy = this.attempt(clip).then((r) => {
       this.busy = null;
       if (this.dead) return;
       this.trouble = "";
       if (r.text || !this.live) this.live = r.text;
-      this.guessed = true;
-      if (r.text && !guess) { this.lang = r.lang; this.sure = clip.length >= SURE; }
-      if (!guess) this.covered = end;
+      this.covered = end;
       if (cut) this.settle(end);
       this.changed();
       this.step();
@@ -186,10 +214,10 @@ export class Dictate {
     });
   }
 
-  async attempt(clip, lang) {
+  async attempt(clip) {
     const body = wav(clip);
     for (let i = 0; ; i++) {
-      try { return await this.read(body, lang); } catch (e) {
+      try { return await this.read(body); } catch (e) {
         if (this.dead || i >= RETRY_MS.length || (e.status >= 400 && e.status < 500)) throw e;
         this.trouble = e.message || String(e);
         this.changed();

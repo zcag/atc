@@ -1,15 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Dictate, join, quoted, scratch, wav } from "./dictate.js";
+import { Dictate, join, quoted, scratch, unsend, wav } from "./dictate.js";
 
-const frame = (v) => new Int16Array(320).fill(v);
+const frame = (v) => Int16Array.from({ length: 320 }, (_, i) => v * Math.sin(i * Math.PI / 40));
+const rustle = (v) => Int16Array.from({ length: 320 }, () => v * (Math.random() * 2 - 1));
 const tick = () => new Promise((r) => setTimeout(r));
 const seconds = (b) => (b.byteLength - 44) / 32000;
 
 /** Speech is loud frames with short dips, as words have; every request is answered with how many seconds it held. */
-function rig(read = async (b) => ({ text: `${seconds(b).toFixed(0)}s`, lang: "en" }), lang = "") {
+function rig(read = async (b) => ({ text: `${seconds(b).toFixed(0)}s` })) {
   const asked = [];
-  const d = new Dictate({ lang, read: async (b, lang) => { asked.push({ s: seconds(b), lang }); return read(b, lang, asked.length); }, wait: tick });
+  const d = new Dictate({ read: async (b) => { asked.push({ s: seconds(b) }); return read(b, asked.length); }, wait: tick });
   const feed = async (s, loud) => { for (let i = 0; i < s * 50; i++) { d.push(frame(loud && i % 12 ? 4000 : 40)); if (i % 5 === 0) await tick(); } };
   return { d, asked, feed };
 }
@@ -54,22 +55,8 @@ test("long speech with no pause is cut, and no audio is skipped", async () => {
   assert.ok(Math.abs(d.said.split(" ").reduce((a, x) => a + parseInt(x), 0) - 45) <= 2);
 });
 
-test("the language is asked for again only once a clip long enough gave it", async () => {
-  const { asked, feed } = rig();
-  await feed(5, true);
-  assert.ok(asked.filter((a) => a.s < 3).every((a) => a.lang === ""));
-  assert.equal(asked.at(-1).lang, "en");
-});
-
-test("a known language gives the first words, and a reading that detects it replaces them", async () => {
-  const { d, asked, feed } = rig(async (b, l) => (l === "en" ? { text: "wrong", lang: "en" } : { text: "merhaba", lang: "tr" }), "en");
-  await feed(1, true);
-  await d.finish();
-  assert.deepEqual([asked[0].lang, asked[1].lang, d.said, d.lang], ["en", "", "merhaba", "tr"]);
-});
-
 test("a failed reading is tried again with the same words in it", async () => {
-  const { d, feed } = rig(async (b, l, n) => { if (n < 3) throw new Error("down"); return { text: "all of it", lang: "en" }; });
+  const { d, feed } = rig(async (b, n) => { if (n < 3) throw new Error("down"); return { text: "all of it" }; });
   await feed(1, true);
   assert.equal(await d.finish(), true);
   assert.deepEqual([d.said, d.trouble], ["all of it", ""]);
@@ -77,7 +64,7 @@ test("a failed reading is tried again with the same words in it", async () => {
 
 test("when it stays down the audio is kept, and finishing again reads it", async () => {
   let up = false;
-  const { d, feed } = rig(async () => { if (!up) throw new Error("down"); return { text: "kept", lang: "en" }; });
+  const { d, feed } = rig(async () => { if (!up) throw new Error("down"); return { text: "kept" }; });
   await feed(1, true);
   assert.equal(await d.finish(), false);
   assert.equal(d.trouble, "down");
@@ -87,7 +74,7 @@ test("when it stays down the audio is kept, and finishing again reads it", async
 });
 
 test("an empty reading does not take back words already shown", async () => {
-  const { d, feed } = rig(async (b, l, n) => ({ text: n === 1 ? "first words" : "", lang: "en" }));
+  const { d, feed } = rig(async (b, n) => ({ text: n === 1 ? "first words" : "" }));
   await feed(3, true);
   await d.finish();
   assert.equal(d.said, "first words");
@@ -98,12 +85,12 @@ test("join puts one space between, none before punctuation or after a line break
 });
 
 test("wav has the header a decoder needs", () => {
-  const v = new DataView(wav([frame(1), frame(2)]));
+  const v = new DataView(wav([new Int16Array(320).fill(1), new Int16Array(320).fill(2)]));
   assert.deepEqual([v.byteLength, v.getUint32(24, true), v.getUint32(40, true), v.getInt16(44 + 640, true)], [44 + 1280, 16000, 1280, 2]);
 });
 
 test("what is pointed at lands between the words before and after it", async () => {
-  const { d, feed } = rig(async (b, l) => ({ text: d.marks.length ? "this part" : d.said ? "is wrong" : "this part", lang: "en" }));
+  const { d, feed } = rig(async () => ({ text: d.marks.length ? "this part" : d.said ? "is wrong" : "this part" }));
   await feed(1.5, true);
   d.mark(quoted("the header"));
   await feed(1.5, true);
@@ -112,7 +99,7 @@ test("what is pointed at lands between the words before and after it", async () 
 });
 
 test("pointing before saying anything, and right after a pause", async () => {
-  const { d, feed } = rig(async () => ({ text: "word", lang: "en" }));
+  const { d, feed } = rig(async () => ({ text: "word" }));
   d.mark('"a"');
   assert.equal(d.said, '"a"');
   await feed(1, true); await feed(.6, false);
@@ -133,7 +120,7 @@ test("scratch that takes back one sentence, and only as a sentence of its own", 
 });
 
 test("send it, then a rest, says it is over", async () => {
-  const { d, feed } = rig(async () => ({ text: "Fix the header. Send it.", lang: "en" }));
+  const { d, feed } = rig(async () => ({ text: "Fix the header. Send it." }));
   await feed(1, true); await feed(1, false);
   assert.equal(d.over, false);
   await feed(1.6, false);
@@ -150,4 +137,25 @@ test("pointing in the middle of a word cuts at the gap beside it, and shows at o
   const cut = asked.map((a) => a.s).find((s) => s > .95 && s < 1.15);
   assert.ok(cut, JSON.stringify(asked));
   assert.equal(d.said.split('"x"').length, 2);
+});
+
+test("taps and rustling are not speech, and do not hold up a pause", async () => {
+  const { d, asked } = rig();
+  for (let i = 0; i < 200; i++) { d.push(rustle(i % 25 < 6 ? 9000 : 40)); if (i % 5 === 0) await tick(); }
+  assert.deepEqual([asked.length, d.heard], [0, false]);
+});
+
+test("send it also works after a long stretch, with noise during the pause", async () => {
+  const { d, feed } = rig(async () => ({ text: "Fix the header. Send it." }));
+  await feed(10, true);
+  for (let i = 0; i < 130; i++) { d.push(rustle(i % 25 < 6 ? 9000 : 40)); if (i % 5 === 0) await tick(); }
+  assert.deepEqual([d.over, d.said.endsWith("header.")], [true, true]);
+});
+
+test("what counts as send it", () => {
+  assert.equal(unsend("Fix it, send it."), "Fix it.");
+  assert.equal(unsend("Fix it. Okay, send it"), "Fix it.");
+  assert.equal(unsend("it doesn't send anything send it, send it"), "it doesn't send anything");
+  assert.equal(unsend("Bunu düzelt. Gönder."), "Bunu düzelt.");
+  assert.equal(unsend("I forgot to send it."), null);
 });

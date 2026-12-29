@@ -23,20 +23,21 @@ func TestDictate(t *testing.T) {
 	}))
 	defer up.Close()
 	s := &Server{Voice: Voice{STT: up.URL, STTModel: "whisper-1", STTLanguages: []string{"en", "tr"}}}
-	post := func(q, clip string) (int, string) {
+	post := func(set, clip string) (int, string) {
+		s.Voice.DictateLanguage = set
 		w := httptest.NewRecorder()
-		s.dictate(w, httptest.NewRequest("POST", "/api/dictate"+q, strings.NewReader(clip)))
+		s.dictate(w, httptest.NewRequest("POST", "/api/dictate", strings.NewReader(clip)))
 		return w.Code, strings.TrimSpace(w.Body.String())
 	}
-	for _, c := range []struct{ q, clip, body, lang string }{
-		{"", "clip", `{"lang":"en","text":"Fix the header."}`, ""},
-		{"?lang=tr", "clip", `{"lang":"tr","text":"Fix the header."}`, "tr"},
-		{"?lang=xx", "clip", `{"lang":"en","text":"Fix the header."}`, ""},
-		{"", "stuck", `{"lang":"en","text":""}`, ""},
+	for _, c := range []struct{ set, clip, body, lang string }{
+		{"", "clip", `{"text":"Fix the header."}`, "en"},
+		{"tr", "clip", `{"text":"Fix the header."}`, "tr"},
+		{"auto", "clip", `{"text":"Fix the header."}`, ""},
+		{"", "stuck", `{"text":""}`, "en"},
 	} {
-		code, body := post(c.q, c.clip)
+		code, body := post(c.set, c.clip)
 		if code != 200 || body != c.body || asked[len(asked)-1] != c.lang {
-			t.Errorf("%s %s: %d %s, asked in %q", c.q, c.clip, code, body, asked[len(asked)-1])
+			t.Errorf("%s %s: %d %s, asked in %q", c.set, c.clip, code, body, asked[len(asked)-1])
 		}
 	}
 	if code, _ := post("", ""); code != http.StatusBadRequest {
@@ -103,5 +104,21 @@ func TestTidyKeepsQuotes(t *testing.T) {
 	says = "[[1]] is wrong."
 	if code, _ := ask(); code != 502 {
 		t.Errorf("a lost quote: %d", code)
+	}
+}
+
+func TestUnstuck(t *testing.T) {
+	for in, want := range map[string]string{
+		"Altyazı M.K.":                        "",
+		"Altyazı M.K. Altyazı M.K.":           "",
+		"Субтитры сделал DimaTorzok":          "",
+		"Fix it. Altyazı M.K.":                "Fix it.",
+		"send it, send it the of a a a a a a": "send it, send it the of",
+		"no, no, no, wait":                    "no, no, no, wait",
+		"Listeye altyazı ekle.":               "Listeye altyazı ekle.",
+	} {
+		if got := unstuck(in); got != want {
+			t.Errorf("%q: %q, want %q", in, got, want)
+		}
 	}
 }

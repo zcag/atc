@@ -23,6 +23,7 @@ import (
 
 type Voice struct {
 	STT, STTModel, STTPrompt, STTLanguage string
+	DictateLanguage                       string
 	STTLanguages                          []string
 	TTS, TTSModel, TTSVoice               string
 	Speakers                              map[string]Speaker
@@ -48,7 +49,7 @@ func speakers() map[string]Speaker {
 
 func VoiceFromEnv() Voice {
 	return Voice{
-		STT: os.Getenv("ATC_STT_URL"), STTModel: cmp.Or(os.Getenv("ATC_STT_MODEL"), "whisper-1"), STTPrompt: os.Getenv("ATC_STT_PROMPT"), STTLanguage: os.Getenv("ATC_STT_LANGUAGE"),
+		STT: os.Getenv("ATC_STT_URL"), STTModel: cmp.Or(os.Getenv("ATC_STT_MODEL"), "whisper-1"), STTPrompt: os.Getenv("ATC_STT_PROMPT"), DictateLanguage: os.Getenv("ATC_DICTATE_LANGUAGE"), STTLanguage: os.Getenv("ATC_STT_LANGUAGE"),
 		STTLanguages: strings.FieldsFunc(os.Getenv("ATC_STT_LANGUAGES"), func(r rune) bool { return r == ',' || r == ' ' }),
 		TTS:          os.Getenv("ATC_TTS_URL"), TTSModel: cmp.Or(os.Getenv("ATC_TTS_MODEL"), "tts-1"), TTSVoice: cmp.Or(os.Getenv("ATC_TTS_VOICE"), "alloy"),
 		Speakers: speakers(),
