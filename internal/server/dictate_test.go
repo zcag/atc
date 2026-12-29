@@ -93,7 +93,7 @@ func TestTidyKeepsQuotes(t *testing.T) {
 		s.tidy(w, httptest.NewRequest("POST", "/api/dictate/tidy", strings.NewReader(`{"text":"So um \"the Hedaer\" and\n\n> one\n> two\n\nis like wrong"}`)))
 		return w.Code, strings.TrimSpace(w.Body.String())
 	}
-	says = "[[1]] and\n\n[[2]]\n\nis wrong."
+	says = "[[1]] and [[2]] is wrong."
 	if code, body := ask(); code != 200 || body != `{"text":"\"the Hedaer\" and\n\n\u003e one\n\u003e two\n\nis wrong."}` {
 		t.Errorf("%d %s", code, body)
 	}

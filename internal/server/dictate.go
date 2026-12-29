@@ -114,6 +114,11 @@ func (s *Server) tidy(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "the small model lost something you quoted", http.StatusBadGateway)
 			return
 		}
+		if strings.HasPrefix(q, ">") {
+			before, after, _ := strings.Cut(out, m)
+			out = strings.TrimSpace(strings.TrimRight(before, " \n") + "\n\n" + q + "\n\n" + strings.TrimLeft(after, " \n"))
+			continue
+		}
 		out = strings.Replace(out, m, q, 1)
 	}
 	reply(w, map[string]string{"text": out})
