@@ -6,7 +6,7 @@ const BAR = 3;
 const FLOOR_S = 4;
 const LEAD = 12;
 const HANG = 12;
-const MORE = 16;
+const MORE = 10;
 const SETTLE = 35, LONG_ENOUGH = 8 * FPS, REST = 2 * FPS;
 const TOO_LONG = 20 * FPS, CUT_WINDOW = 6 * FPS;
 const NEAR = FPS / 2;

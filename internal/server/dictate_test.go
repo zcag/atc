@@ -70,3 +70,32 @@ func TestUnstuck(t *testing.T) {
 		}
 	}
 }
+
+func TestDictateFastModel(t *testing.T) {
+	says := func(text string, code int) *httptest.Server {
+		return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(code)
+			fmt.Fprintf(w, `{"text":%q}`, text)
+		}))
+	}
+	fast, slow, down := says("fast", 200), says("slow", 200), says("", 500)
+	defer fast.Close()
+	defer slow.Close()
+	defer down.Close()
+	for _, c := range []struct {
+		url, stt string
+		code     int
+		body     string
+	}{
+		{fast.URL, slow.URL, 200, `{"text":"fast"}`},
+		{down.URL, slow.URL, 200, `{"text":"slow"}`},
+		{fast.URL, "", 200, `{"text":"fast"}`},
+		{down.URL, "", 502, ""},
+	} {
+		s, w := &Server{Voice: Voice{Dictate: c.url, STT: c.stt}}, httptest.NewRecorder()
+		s.dictate(w, httptest.NewRequest("POST", "/api/dictate", strings.NewReader("clip")))
+		if w.Code != c.code || (c.body != "" && strings.TrimSpace(w.Body.String()) != c.body) {
+			t.Errorf("%+v: %d %s", c, w.Code, w.Body)
+		}
+	}
+}

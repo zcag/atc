@@ -89,6 +89,7 @@ the box at the cursor while you speak, and the wave turns from green to ink as e
   keep it.
 - It listens for English. Another language is one setting, **Dictation language** (`ATC_DICTATE_LANGUAGE`, a code like `de`);
   `auto` detects it each time, which is slower.
+- `ATC_DICTATE_URL` points dictation alone at a faster model, such as Parakeet for English; `ATC_STT_URL` steps in when it fails.
 - Taps, scrolling and other noise are not sent: it only listens to a voice, so whispering may not register.
 
 ## Wisp links

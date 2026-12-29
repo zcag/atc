@@ -16,9 +16,10 @@ import (
 const maxClip = 4 << 20
 
 // dictate turns one clip of speech from a prompt box into text, in English unless ATC_DICTATE_LANGUAGE names another
-// language, or "auto" to detect it, which makes every reading slower.
+// language, or "auto" to detect it, which makes every reading slower. ATC_DICTATE_URL reads it with a faster model
+// than voice notes need; when that one fails, theirs steps in.
 func (s *Server) dictate(w http.ResponseWriter, r *http.Request) {
-	if s.Voice.STT == "" {
+	if !s.canDictate() {
 		http.Error(w, "atc on "+s.Host+" has no speech to text (ATC_STT_URL)", http.StatusNotFound)
 		return
 	}
@@ -29,9 +30,19 @@ func (s *Server) dictate(w http.ResponseWriter, r *http.Request) {
 	}
 	at := time.Now()
 	var text string
-	if lang := cmp.Or(s.Voice.DictateLanguage, "en"); lang == "auto" {
+	lang, fast := cmp.Or(s.Voice.DictateLanguage, "en"), s.Voice.Dictate != ""
+	if fast {
+		text, _, err = s.read(r.Context(), s.Voice.Dictate, s.Voice.DictateModel, audio, "clip.wav", strings.TrimPrefix(lang, "auto"), headerWords(r))
+		if err != nil && s.Voice.STT != "" && r.Context().Err() == nil {
+			log.Printf("dictate: %v, using ATC_STT_URL", err)
+			fast = false
+		}
+	}
+	switch {
+	case fast:
+	case lang == "auto":
 		text, _, err = s.transcribe(r.Context(), audio, "clip.wav", headerWords(r))
-	} else {
+	default:
 		text, _, err = s.whisper(r.Context(), audio, "clip.wav", lang, headerWords(r))
 	}
 	if r.Context().Err() != nil {
@@ -48,6 +59,8 @@ func (s *Server) dictate(w http.ResponseWriter, r *http.Request) {
 	}
 	reply(w, map[string]string{"text": unstuck(text)})
 }
+
+func (s *Server) canDictate() bool { return cmp.Or(s.Voice.Dictate, s.Voice.STT) != "" }
 
 // headerWords are the names the page expects to be said, the session's files and terms, as a sentence: Whisper writes
 // in the style of its prompt, so a bare list costs the full stops and capitals.

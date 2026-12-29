@@ -22,12 +22,12 @@ import (
 )
 
 type Voice struct {
-	STT, STTModel, STTPrompt, STTLanguage string
-	DictateLanguage                       string
-	STTLanguages                          []string
-	TTS, TTSModel, TTSVoice               string
-	Speakers                              map[string]Speaker
-	LLM, LLMModel                         string
+	STT, STTModel, STTPrompt, STTLanguage  string
+	DictateLanguage, Dictate, DictateModel string
+	STTLanguages                           []string
+	TTS, TTSModel, TTSVoice                string
+	Speakers                               map[string]Speaker
+	LLM, LLMModel                          string
 }
 
 // Speaker is a text-to-speech engine for one language, for one the default voice can't speak.
@@ -49,7 +49,7 @@ func speakers() map[string]Speaker {
 
 func VoiceFromEnv() Voice {
 	return Voice{
-		STT: os.Getenv("ATC_STT_URL"), STTModel: cmp.Or(os.Getenv("ATC_STT_MODEL"), "whisper-1"), STTPrompt: os.Getenv("ATC_STT_PROMPT"), DictateLanguage: os.Getenv("ATC_DICTATE_LANGUAGE"), STTLanguage: os.Getenv("ATC_STT_LANGUAGE"),
+		STT: os.Getenv("ATC_STT_URL"), STTModel: cmp.Or(os.Getenv("ATC_STT_MODEL"), "whisper-1"), STTPrompt: os.Getenv("ATC_STT_PROMPT"), DictateLanguage: os.Getenv("ATC_DICTATE_LANGUAGE"), Dictate: os.Getenv("ATC_DICTATE_URL"), DictateModel: os.Getenv("ATC_DICTATE_MODEL"), STTLanguage: os.Getenv("ATC_STT_LANGUAGE"),
 		STTLanguages: strings.FieldsFunc(os.Getenv("ATC_STT_LANGUAGES"), func(r rune) bool { return r == ',' || r == ' ' }),
 		TTS:          os.Getenv("ATC_TTS_URL"), TTSModel: cmp.Or(os.Getenv("ATC_TTS_MODEL"), "tts-1"), TTSVoice: cmp.Or(os.Getenv("ATC_TTS_VOICE"), "alloy"),
 		Speakers: speakers(),
@@ -101,11 +101,15 @@ func (s *Server) transcribe(ctx context.Context, audio []byte, filename, words s
 }
 
 func (s *Server) whisper(ctx context.Context, audio []byte, filename, lang, words string) (string, string, error) {
+	return s.read(ctx, s.Voice.STT, s.Voice.STTModel, audio, filename, lang, words)
+}
+
+func (s *Server) read(ctx context.Context, url, model string, audio []byte, filename, lang, words string) (string, string, error) {
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
 	fw, _ := mw.CreateFormFile("file", filename)
 	fw.Write(audio)
-	mw.WriteField("model", s.Voice.STTModel)
+	mw.WriteField("model", model)
 	mw.WriteField("response_format", "verbose_json")
 	if lang != "" {
 		mw.WriteField("language", lang)
@@ -114,7 +118,7 @@ func (s *Server) whisper(ctx context.Context, audio []byte, filename, lang, word
 		mw.WriteField("prompt", p)
 	}
 	mw.Close()
-	req, _ := http.NewRequestWithContext(ctx, "POST", s.Voice.STT, &body)
+	req, _ := http.NewRequestWithContext(ctx, "POST", url, &body)
 	req.Header.Set("Content-Type", mw.FormDataContentType())
 	var out struct {
 		Text     string `json:"text"`
