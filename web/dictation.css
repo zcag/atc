@@ -34,7 +34,6 @@
 .shbox textarea { padding-right: 48px; }
 .shbox .micb { position: absolute; right: 2px; bottom: 6px; }
 
-.selbar .point { color: var(--live); font-weight: 650; }
 
 @keyframes dword { from { opacity: 0; filter: blur(4px); } }
 @keyframes dbreathe { from { opacity: .35; } }

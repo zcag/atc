@@ -20,7 +20,7 @@ import { personOf, speakers, VIEWS, nextView, personLangs, langName, voiceName }
 import { PersonsPage, useSample, ROOMS } from "./persons-page.js";
 import { useCaps, useSetup, CapsBanner, CapsSections, SetupScreen, slug } from "./caps.js";
 import { DevicesSection } from "./devices.js";
-import { useDictation, dictationReady, dictating, DictButton, DictText, DictBar } from "./dictation.js";
+import { useDictation, dictationReady, DictButton, DictText, DictBar } from "./dictation.js";
 import { clipPath, clipWords, langOf } from "./text.js";
 import { Empty, Err } from "./copy.js";
 import { KEY_GROUPS, key as keyFor, tip, aria as ariaKeys, matches as keyMatches } from "./keys.js";
@@ -7477,8 +7477,6 @@ const unpathed = (t) => t.replace(UPLOADED, "").trim();
 const SEL_ASKS = [["Explain", "explain this part:"], ["Push back", "i'm not sure about this:"], ["Do this", "go ahead with this:"]];
 
 function SelBar({ sel, live, act }) {
-  if (live && dictating()) return html`<div class="selbar" style=${`left:${sel.x}px;top:${sel.y}px`} onMouseDown=${(e) => e.preventDefault()}>
-    <button class="point" onClick=${() => act("point")}>Point at this</button><button onClick=${() => act("copy")}>Copy</button></div>`;
   return html`<div class="selbar" style=${`left:${sel.x}px;top:${sel.y}px`} onMouseDown=${(e) => e.preventDefault()}>
     ${live && html`<button onClick=${() => act("quote")}>Quote</button>`}
     ${live && SEL_ASKS.map(([label, lead]) => html`<button onClick=${() => act("ask", lead)}>${label}</button>`)}
@@ -8530,7 +8528,6 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     getSelection().removeAllRanges();
     setSel(null);
     if (what === "copy") return copyText(text);
-    if (what === "point") return dictating()?.point(text);
     if (what === "find") { findQ.current = text; return setPop("find"); }
     setQuotes((q) => [...q, text]);
     if (what === "ask") setDraft((d) => d || lead + " ");

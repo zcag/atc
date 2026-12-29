@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Dictate, join, quoted, scratch, unsend, wav } from "./dictate.js";
+import { Dictate, join, scratch, unsend, wav } from "./dictate.js";
 
 const frame = (v) => Int16Array.from({ length: 320 }, (_, i) => v * Math.sin(i * Math.PI / 40));
 const rustle = (v) => Int16Array.from({ length: 320 }, () => v * (Math.random() * 2 - 1));
@@ -89,30 +89,6 @@ test("wav has the header a decoder needs", () => {
   assert.deepEqual([v.byteLength, v.getUint32(24, true), v.getUint32(40, true), v.getInt16(44 + 640, true)], [44 + 1280, 16000, 1280, 2]);
 });
 
-test("what is pointed at lands between the words before and after it", async () => {
-  const { d, feed } = rig(async () => ({ text: d.marks.length ? "this part" : d.said ? "is wrong" : "this part" }));
-  await feed(1.5, true);
-  d.mark(quoted("the header"));
-  await feed(1.5, true);
-  await d.finish();
-  assert.equal(d.said, 'this part "the header" is wrong');
-});
-
-test("pointing before saying anything, and right after a pause", async () => {
-  const { d, feed } = rig(async () => ({ text: "word" }));
-  d.mark('"a"');
-  assert.equal(d.said, '"a"');
-  await feed(1, true); await feed(.6, false);
-  d.mark('"b"');
-  await tick();
-  assert.equal(d.said, '"a" word "b"');
-});
-
-test("a long quote gets lines of its own", () => {
-  assert.equal(quoted("one\n\ntwo"), "\n\n> one\n>\n> two\n\n");
-  assert.equal(quoted("short"), '"short"');
-});
-
 test("scratch that takes back one sentence, and only as a sentence of its own", () => {
   assert.equal(scratch("Fix the header. Make it red. Scratch that. Make it blue."), "Fix the header. Make it blue.");
   assert.equal(scratch("Fix server.go now. Scratch that."), "");
@@ -125,18 +101,6 @@ test("send it, then a rest, says it is over", async () => {
   assert.equal(d.over, false);
   await feed(1.6, false);
   assert.deepEqual([d.over, d.said], [true, "Fix the header."]);
-});
-
-test("pointing in the middle of a word cuts at the gap beside it, and shows at once", async () => {
-  const { d, asked, feed } = rig();
-  await feed(1, true); await feed(.12, false); await feed(.1, true);
-  d.mark('"x"');
-  assert.ok(d.text.endsWith('"x"'));
-  await feed(1, true);
-  await d.finish();
-  const cut = asked.map((a) => a.s).find((s) => s > .95 && s < 1.15);
-  assert.ok(cut, JSON.stringify(asked));
-  assert.equal(d.said.split('"x"').length, 2);
 });
 
 test("taps and rustling are not speech, and do not hold up a pause", async () => {

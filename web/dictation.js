@@ -1,6 +1,6 @@
 import { html, useState, useEffect, useLayoutEffect, useRef } from "./vendor/preact-htm.js";
 import { Call } from "./call.js";
-import { Dictate, join, quoted } from "./dictate.js";
+import { Dictate, join } from "./dictate.js";
 import { ICON_PATHS } from "./tile.js";
 import { tip } from "./keys.js";
 
@@ -13,10 +13,8 @@ const icon = (k) => html`<svg class="i" viewBox="0 0 16 16" width="16" height="1
 
 let READY = false;
 export const dictationReady = (on) => { READY = on; };
-/** The dictation going on, for a selection made while talking to point at. */
-export const dictating = () => (ON?.phase === "on" ? ON : null);
 
-const TIPS = ["", "Select something in the conversation to point at it", "Say \u201cscratch that\u201d to take back a sentence", "Say \u201csend it\u201d and pause to send"];
+const TIPS = ["", "Say \u201cscratch that\u201d to take back a sentence", "Say \u201csend it\u201d and pause to send"];
 const TIPPED = "atc.dictTips", TIP_TIMES = 12;
 
 const BOXES = [];
@@ -99,8 +97,6 @@ class Box {
     if (d.over && this.phase === "on") return void this.done("send");
     this.tick();
   }
-
-  point(text) { this.d.mark(quoted(text)); this.root.current?.focus({ preventScroll: true }); }
 
   to(phase) { this.phase = phase; this.tick(); }
 
@@ -226,7 +222,7 @@ export function DictText({ d, cls = "" }) {
     const low = c.offsetTop + c.offsetHeight + 6 - box.clientHeight;
     if (box.scrollTop < low) box.scrollTop = low;
   }, [said, live]);
-  const hint = all.length ? "" : d.phase === "opening" ? "Opening the microphone" : d.silent ? `Nothing heard yet${d.mic?.track.label ? ` from ${d.mic.track.label}` : ""}` : d.phase === "on" ? (d.hint && (d.root.current?.closest(".tx-wrap") || !d.hint.startsWith("Select")) ? `Listening. ${d.hint}` : "Listening") : "";
+  const hint = all.length ? "" : d.phase === "opening" ? "Opening the microphone" : d.silent ? `Nothing heard yet${d.mic?.track.label ? ` from ${d.mic.track.label}` : ""}` : d.phase === "on" ? (d.hint ? `Listening. ${d.hint}` : "Listening") : "";
   return html`<div class="dtx ${cls} ${d.phase}" ref=${el} tabindex="-1" aria-label="Dictation" onClick=${() => d.done()}>
     ${lead}${all.map((w, i) => html`<span key=${`${i}:${w.trim()}`} class="dw ${i < kept.length ? "" : "live"}">${w}</span>`)}<i class="dcar" ref=${caret} aria-hidden="true"></i>${hint && html`<span class="dhint" role="status">${hint}</span>`}${d.after && html`<span class="daft">${d.after}</span>`}
     <span class="sr" aria-live="polite">${said}</span>

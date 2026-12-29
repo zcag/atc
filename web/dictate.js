@@ -9,7 +9,6 @@ const HANG = 12;
 const MORE = 10;
 const SETTLE = 35, LONG_ENOUGH = 8 * FPS, REST = 2 * FPS;
 const TOO_LONG = 20 * FPS, CUT_WINDOW = 6 * FPS;
-const NEAR = FPS / 2;
 const PITCHED = .7, STEADY = 4;
 const RETRY_MS = [600, 1500, 3000];
 
@@ -58,9 +57,6 @@ export const pitched = (a, b) => {
   return false;
 };
 
-/** What was pointed at while talking: a few words stay in the sentence, more go on lines of their own. */
-export const quoted = (t) => (t.length <= 60 && !t.includes("\n") ? `"${t}"` : `\n\n${t.split("\n").map((l) => `> ${l}`.trimEnd()).join("\n")}\n\n`);
-
 /** read(wavBuffer) resolves to {text}; changed() runs whenever there is something new to draw. */
 export class Dictate {
   constructor({ read, changed = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms)) }) {
@@ -81,14 +77,13 @@ export class Dictate {
     this.busy = null;
     this.ending = false;
     this.dead = false;
-    this.marks = [];
     this.over = false;
     this.prev = null;
     this.tone = 0;
     this.lastTone = -Infinity;
   }
 
-  get text() { return scratch(this.marks.reduce((t, m) => join(t, m.text), join(this.said, this.live))); }
+  get text() { return scratch(join(this.said, this.live)); }
   get quiet() { return (this.n - Math.max(0, this.lastVoice)) / FPS; }
   get seconds() { return this.n / FPS; }
 
@@ -129,20 +124,6 @@ export class Dictate {
     this.covered = Math.max(this.covered, this.start);
   }
 
-  /** Puts text between what was said before now and what comes after, at the gap between words nearest to now. */
-  mark(text) {
-    this.marks.push({ at: this.n, text });
-    this.changed();
-    this.step();
-  }
-
-  place() {
-    const { text } = this.marks.shift();
-    this.said = join(this.said, text);
-    this.changed();
-    this.step();
-  }
-
   fresh() {
     let k = 0;
     for (let i = Math.max(0, this.covered - this.start); i < this.voiced.length; i++) if (this.voiced[i]) k++;
@@ -151,29 +132,17 @@ export class Dictate {
 
   step() {
     if (this.busy || this.dead) return;
-    const fresh = this.fresh(), still = this.n - 1 - this.lastVoice, mark = this.marks[0];
-    if (mark) {
-      if (mark.end == null) {
-        const talking = this.voiced.slice(-HANG).some(Boolean), at = mark.at - this.start;
-        if (!this.ending && talking && this.n < mark.at + NEAR) return;
-        mark.end = talking ? this.quietest(at - NEAR, at + NEAR, 4) : mark.at;
-      }
-      const end = Math.max(this.start, mark.end);
-      const spoke = (from, to) => this.voiced.slice(Math.max(0, from - this.start), Math.max(0, to - this.start)).some(Boolean);
-      if (spoke(this.start, end) && spoke(Math.min(this.covered, end), Math.max(this.covered, end))) return void this.ask(end, true);
-      if (!spoke(this.start, end)) { this.live = ""; this.covered = this.start; } else this.settle(end);
-      return this.place();
-    }
-    if (this.frames.length > TOO_LONG) return void this.ask(this.quietest(this.levels.length - CUT_WINDOW, this.levels.length, 10), true);
+    const fresh = this.fresh(), still = this.n - 1 - this.lastVoice;
+    if (this.frames.length > TOO_LONG) return void this.ask(this.quietest(), true);
     if (fresh > 0 && (this.ending || fresh >= MORE || still >= HANG)) return void this.ask(this.n, false);
     if (!fresh && this.live && (this.ending || still >= REST || (still >= SETTLE && this.frames.length >= LONG_ENOUGH))) this.settle(this.n);
     if (!fresh && !this.live && !this.ending && !this.over && still >= REST) this.command();
   }
 
-  quietest(from, to, W) {
-    to = Math.min(to, this.levels.length);
-    let best = to, low = Infinity;
-    for (let i = Math.max(0, from); i + W <= to; i++) {
+  quietest() {
+    const from = this.levels.length - CUT_WINDOW, W = 10;
+    let best = this.levels.length, low = Infinity;
+    for (let i = from; i + W <= this.levels.length; i++) {
       const s = this.levels.slice(i, i + W).reduce((a, b) => a + b, 0);
       if (s < low) { low = s; best = i + W / 2; }
     }
@@ -189,7 +158,7 @@ export class Dictate {
   }
 
   settle(end) {
-    this.said = scratch(join(this.said, this.live));
+    this.said = this.text;
     this.live = "";
     this.drop(end - this.start);
     this.changed();
