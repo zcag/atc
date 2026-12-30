@@ -414,7 +414,7 @@ function App() {
     return () => { clearInterval(t); removeEventListener("visibilitychange", back); };
   }, []);
   const [updated, setUpdated] = useState(false);
-  const renew = () => picking() ? setUpdated(true) : location.reload();
+  const renew = () => picking() || LEAVING ? setUpdated(true) : location.reload();
   const newWeb = (v) => {
     if (!v || v === (WEB.at ||= v)) return;
     WEB.fresh = true;
@@ -1765,6 +1765,8 @@ function useLeave() {
         if (p.ends || Date.now() - p.at > HOLD_TO_TALK_MS) return end(true);
         if (recording()) set({ locked: true });
       },
+      /** Letting go can take the button away; without this the touch's click then lands on the session under it. */
+      onTouchEnd: (e) => e.preventDefault(),
       onPointerCancel: () => { press.current = null; if (recording()) set({ locked: true, drop: false }); },
       onContextMenu: (e) => e.preventDefault(),
       onClick: (e) => { if (e.detail === 0) recording() ? end(true) : start(true); },
