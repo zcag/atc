@@ -917,7 +917,7 @@ class Talk:
         Neither transcriber is safe alone, each wins some turns, so Claude gets this as a note beside their words, as with
         a language's other transcriber: the words on screen and the turn checks stay the streaming ones. It holds the commit
         only if Whisper is slower than the commit wait, and a late one is dropped. It starts a moment into the pause: most
-        pauses end by then, and an abandoned request still queues the ones behind it on the server."""
+        pauses end by then, and on most servers an abandoned request still queues the ones behind it."""
         await asyncio.sleep(SECOND_DELAY)
         start = time.monotonic()
         try:

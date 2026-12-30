@@ -29,7 +29,7 @@ atc app ── atc (/api/call/line) ── call.py :8807 ── talk.py ── a
 | `TALK_ASSISTANT`, `TALK_USER` | Settings' names (read at each call), then the pack's neutral names | the names in its lines |
 | `TALK_TTS_ENGINE`, `TALK_TTS_VOICE`, `..._<CODE>` | ttsd's first engine, its default voice | per language, for example `TALK_TTS_VOICE_EN` |
 | `TALK_ANSWER` | empty | numbers answered on the device line as the user; the app line always is |
-| `TALK_STT` | empty | a Whisper endpoint for the second reading of short turns; empty skips that reading |
+| `TALK_STT` | empty | a Whisper endpoint for the second reading of short turns; empty skips that reading. A server shared with long jobs needs a lane for the call: anything in the URL's query goes along, so `...?live=1` works where the server knows it |
 | `TALK_ARGS`, `TTS_ARGS` | empty | extra flags for `talk.py`, `ttsd.py` |
 | `TTS_ENGINES`, `TTS_PORT`, `TTS_VENV`, `TTS_HF_HOME` | each language's default (`pocket-en`, `pocket,ahenk` for Turkish), `8812`, under the data dir, `~/.cache/atc/voice/hf` | ttsd; atc's voice picker (`ATC_CALL_VOICES`) is on the same port |
 | `TTS_REMOTE_URL`, `TTS_REMOTE_MODEL`, `TTS_REMOTE_VOICE`, `TTS_REMOTE_RATE`, `TTS_REMOTE_KEY` | none, `tts-1`, the server's first, `24000`, none | the `remote` engine, your own server (`--tts-url`). The rate has to be what the server sends: raw PCM doesn't say, and a wrong one plays at the wrong pitch. Keep this file private if it holds a key |
