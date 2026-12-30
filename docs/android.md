@@ -102,6 +102,9 @@ opens the assistant screen; on a call, it opens the call. Its assistant line ope
 Holding it again on that screen calls the assistant, the same as its call button. A locked phone asks to unlock first. When the
 call ends you are back in the app you were in; opened over atc itself, the screen gives way to the page that was there.
 
+On an opened foldable or a phone on its side it is two pages meeting at the hinge: the sessions on the left, waiting, working
+and recent together, and the call and the voice message on the right.
+
 ### Leaving a voice message
 
 The microphone beside the call button leaves the assistant a message without a call. Hold it, talk and let go; sliding left

@@ -1811,9 +1811,12 @@ function Hold({ live, me, down, limits, say }) {
   const wait = open.filter(waiting).sort((a, b) => (b.state === "needs-you") - (a.state === "needs-you") || byRecent(a, b));
   const work = open.filter((s) => s.state === "working" && !away(s)).sort(byRecent);
   const recent = [...open].sort(byRecent).slice(0, 12);
+  const wide = !usePhone();
   const [picked, setTab] = useState(null);
   const tab = picked || (wait.length || !work.length ? "wait" : "work");
   const shown = { wait, work, recent }[tab];
+  const rows = (list) => list.map((s) => html`<${HoldRow} key=${s.sessionId} s=${s} say=${say} />`);
+  const groups = [["wait", "Waiting on you", wait], ["work", "Working", work], ["recent", "Recent", recent.filter((s) => !wait.includes(s) && !work.includes(s))]];
   const call = callOrSetup;
   const to = (hash) => location.replace(hash);
   const sessions = () => { rememberBay(BAY.only, { view: "board" }); to("#/"); };
@@ -1836,22 +1839,23 @@ function Hold({ live, me, down, limits, say }) {
       ${tile("usage", used, USAGE)}
       ${tile("mem", mem, RESOURCES)}
     </div>
-    <div class="htabs"><span class="seg" role="group" aria-label="Show">
+    ${!wide && html`<div class="htabs"><span class="seg" role="group" aria-label="Show">
       ${tabBtn("wait", "Waiting", wait.length, "a")}
       ${tabBtn("work", "Working", work.length, "w")}
       ${tabBtn("recent", "Recent", 0)}
-    </span></div>
-    <div class="hlist">
+    </span></div>`}
+    <div class="hlist" key="list">
       ${!live ? [1, 2, 3].map(() => html`<div class="hr sk" aria-hidden="true"><i></i><i></i></div>`)
-        : shown.length ? shown.map((s) => html`<${HoldRow} key=${s.sessionId} s=${s} say=${say} />`)
+        : wide ? groups.map(([k, title, list]) => (list.length || k === "wait") && html`<section key=${k}><h2>${title}${list.length > 0 && html`<i>${list.length}</i>`}</h2>${list.length ? rows(list) : html`<p class="none">${holdEmpty[k]}</p>`}</section>`)
+        : shown.length ? rows(shown)
         : html`<p class="none">${holdEmpty[tab]}</p>`}
     </div>
-    <div class="hband">
+    <div class="hband" key="band">
       <div class="hbase">
-        ${!said && html`<${HoldLine} wait=${wait.length} work=${work.length} end=${72} />`}
+        ${!said && html`<${HoldLine} wait=${wait.length} work=${work.length} end=${wide ? 0 : 72} />`}
         ${said && html`<${LeaveState} leave=${leave} />`}
         ${!said && shot && html`<button class="hshot ${canLeave ? "low" : ""}" onClick=${() => (location.hash = SHARE_SCREEN)} aria-label=${`Share what was on the screen${shot.screen.app ? ` in ${shot.screen.app}` : ""}`}>
-          <img src=${shot.files[0].url} alt="" /></button>`}
+          <img src=${shot.files[0].url} alt="" />${wide && html`<span>Share this screen</span>`}</button>`}
         ${!said && html`<button class="sess" onClick=${sessions}><b>Sessions</b><span class="c"><span class="a"><em>${wait.length}</em> waiting</span><span class="w"><em>${work.length}</em> working</span></span></button>`}
         ${canLeave && (!said || talking) && html`<button class="lmic ${talking ? "on" : ""} ${said?.drop ? "drop" : ""}" ...${leave.button} aria-label=${talking ? "Send the voice message" : "Leave a voice message: hold to talk, or tap"}>${said?.locked ? ICON.send : ICON.mic}</button>`}
         ${!said && html`<button class="dial" onClick=${call} aria-label="Call the assistant" aria-keyshortcuts=".">

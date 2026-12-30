@@ -149,7 +149,6 @@ body.docked .app { margin-right: 380px; }
 
 /* the side key's screen: status tiles, tabs, the list, then the dark call band with Call raised out of it */
 .hold { position: fixed; inset: 0; z-index: 25; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top); background: var(--strip); color: var(--ink); font-size: var(--fs-ui); }
-@media (min-width: 740px) { .hold { max-width: 460px; margin-inline: auto; box-shadow: 0 0 0 100vmax var(--board); } }
 :where(.hold) button { font: inherit; color: inherit; border: 0; background: none; padding: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 
 .htiles { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; background: var(--board); border-bottom: 1px solid var(--line-strong); }
@@ -238,6 +237,44 @@ body.docked .app { margin-right: 380px; }
 .hold .hkeys button svg { width: 20px; height: 20px; color: var(--ink); }
 .hold .hkeys button:last-child { border-right: 0; }
 .hold .hkeys button:active { background: var(--strip-hi); }
+
+/* the side key's screen with room for two pages: the sessions left of the hinge, the call and the voice message right of it */
+@media (min-width: 740px) {
+  .hold { --seam: var(--seam-x, 50vw); --line-y: 60%; --dial: 112px; --mic: 68px; --edge: var(--s4); --beside: calc(var(--edge) + var(--dial) + var(--s4)); --clear: calc(var(--beside) + var(--mic) + var(--s2)); display: grid; grid-template: auto minmax(0, 1fr) / var(--seam) minmax(0, 1fr); background: linear-gradient(to right, var(--strip) var(--seam), var(--call-bg) 0); }
+  .hlist { grid-area: 1 / 1 / -1 / 2; padding-bottom: env(safe-area-inset-bottom); border-right: 1px solid var(--line-strong); }
+  .hlist h2 { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--s2); margin: 0; padding: var(--s3) var(--s4) var(--s2); background: var(--strip); border-bottom: 1px solid var(--line); font-size: var(--fs-ui); font-weight: 650; color: var(--dim); }
+  .hlist h2 i { font: 650 var(--fs-small) var(--mono); color: var(--faint); }
+  .hlist .none { padding-block: var(--s5); text-align: left; font-size: var(--fs-body); }
+  .htiles { grid-area: 1 / 2; color-scheme: dark; color: var(--ink); background: var(--call-bg); padding-left: calc(var(--seam-gap, 0px) / 2); }
+  .hband { grid-area: 2 / 2; display: flex; flex-direction: column; border-top: 0; padding-left: calc(var(--seam-gap, 0px) / 2); }
+  .hbase, .hbase:has(.hleave.kept, .hleave.failed) { flex: 1; min-height: 0; height: auto; }
+  .hbase canvas, .hold .sess { inset: calc(var(--line-y) - 60px) auto auto 0; height: 120px; }
+  .hbase canvas { width: calc(100% - var(--clear)); }
+  .hold .sess { gap: 38px; }
+  .hold .dial { top: calc(var(--line-y) - var(--dial) / 2); right: var(--edge); width: var(--dial); height: var(--dial); }
+  .hold .lmic { top: calc(var(--line-y) - var(--mic) / 2); right: var(--beside); width: var(--mic); height: var(--mic); }
+  .hold .hshot, .hold .hshot.low { top: var(--s4); right: var(--edge); width: auto; height: calc(var(--line-y) - var(--dial) / 2 - 2 * var(--s4)); max-height: 300px; display: flex; flex-direction: column; background: none; box-shadow: none; gap: var(--s2); border-radius: 0; }
+  .hold .hshot img, .hold .hshot.low img { flex: 1; min-height: 0; width: auto; height: auto; max-width: 340px; border-radius: var(--r2); box-shadow: 0 0 0 1px var(--line-strong); }
+  .hold .hshot span { font-size: var(--fs-ui); color: var(--dim); }
+  .hleave, .hleave:is(.opening, .on), .hleave:is(.kept, .failed) { position: absolute; inset: var(--line-y) var(--edge) auto 0; padding: 0 var(--s4); transform: translateY(-50%); gap: var(--s3); }
+  .hleave:is(.opening, .on) { right: calc(var(--clear) + var(--s4)); padding-right: 0; }
+  .hold .hkeys button { min-height: 64px; }
+}
+@media (min-width: 1000px) {
+  .hold { --dial: 144px; --mic: 88px; --edge: var(--s5); }
+  .hold .dial svg { width: 56px; height: 56px; }
+  .hold .lmic svg { width: 36px; height: 36px; }
+  .hold .sess, .hleave { padding-left: var(--s5); }
+  .sess b, .hleave b { font-size: 26px; }
+  .sess .c { font-size: var(--fs-body); }
+  .hleave .lvl { height: 64px; gap: 5px; }
+  .hleave .lvl i { width: 5px; }
+}
+@media (min-width: 740px) and (orientation: portrait) { .hold { --line-y: 72%; } }
+@media (min-width: 740px) and (max-height: 420px) {
+  .htiles, .hold .hshot, .hold .hshot.low { display: none; }
+  .hold { --line-y: 50%; }
+}
 
 /* the phone pill: a row above the tab bar while on a call anywhere but the call screen */
 .callpill { display: none; }
