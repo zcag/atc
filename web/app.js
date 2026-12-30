@@ -265,7 +265,7 @@ const closeAssistant = () => (location.hash = ASSIST_FROM && ASSIST_FROM !== ASS
 const HOLD = "#/hold";
 let HOLD_FROM = null;
 const SHARE_SCREEN = "#/share?screen";
-/** The side key held again on the hold screen, or in a car: the call, without a tap. */
+/** The side key held again on the hold screen: the call, without a tap. */
 window.atcHoldAgain = () => { if (location.hash === HOLD && !LEAVING) callOrSetup(); };
 /** A voice message is being said or sent on the hold screen. */
 let LEAVING = false;
@@ -1801,7 +1801,7 @@ function LeaveState({ leave }) {
 function Hold({ live, me, down, limits, say }) {
   useCall();
   useNow(30000);
-  useEffect(() => { if (Call.live()) location.replace(CALL); else if (APP?.callNow?.()) callOrSetup(); }, []);
+  useEffect(() => { if (Call.live()) location.replace(CALL); }, []);
   const shot = useSharedScreen();
   const leave = useLeave(), canLeave = !!APP?.leaveStart, said = leave.m, talking = said && ["opening", "on"].includes(said.at);
   const brief = useMachineBrief();
