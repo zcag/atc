@@ -125,7 +125,10 @@ that same call, and hand it back.
   words are all there is.
 - **Knowing who you hear.** Two notes on every move (rising to an agent, falling back), then the one you moved to
   speaks first, knowing what was just said. With `"person": "<id>"` in its `agent.json` it has that person's voices
-  and avatar. The app shows its name.
+  and avatar. The app shows its name. With `"language": "en"` the call switches to that language while you are on
+  its line, and with it to whoever the assistant is in that language when the agent has no person of its own; leaving
+  brings back the language you were in. A stop word in the language you came from still stops it. An app that loses its connection during a move is told who is on the line when it
+  is back.
 - **Busy or asleep.** An agent in the middle of a turn, or waiting on a permission prompt, can't take the line: it
   stays where it is, and the one you are talking to says so and offers to pass a message. One that is stopped or
   has no conversation yet starts in a few seconds.

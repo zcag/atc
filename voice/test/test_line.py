@@ -84,7 +84,7 @@ def on_line(b, wait_ms=100):
         t.home.append((kind, text))
     t.brain, t.who, t.brains = b, "ops", {None: NS(send=send), "ops": b}
     t.title, t.line_voices, t.line_since, t.guest, t.reply, t.knock = "Ops", {"en": "theirs"}, time.monotonic(), None, None, ""
-    t.leaving, t.rate, t.history = False, talk.RATE, [{"role": "user", "content": "what broke?"}]
+    t.home_lang, t.leaving, t.rate, t.history = None, False, talk.RATE, [{"role": "user", "content": "what broke?"}]
     t.talking, t.beep, t.phrases = lambda: False, lambda up: b"", lambda: []
     t.picked = lambda: {"en": "own", **t.line_voices}
     t.show = lambda **kw: t.shown.append(kw)
@@ -133,6 +133,19 @@ class Back(unittest.IsolatedAsyncioTestCase):
         t.brain = t.brains[None]
         await asyncio.wait_for(watch, 1)
         self.assertEqual(t.said, [])
+
+
+class OwnLanguage(unittest.TestCase):
+    def test_a_line_switches_to_its_language_and_leaving_switches_back(self):
+        t = talk.Talk.__new__(talk.Talk)
+        t.packs, t.lang, t.home_lang, t.log = {"tr": 1, "en": 1}, "tr", None, lambda **_: None
+        for own, lang in (("en", "en"), ("en", "en"), (None, "tr"), ("en", "en"), ("xx", "tr"), (None, "tr")):
+            t.speak_as(own)
+            self.assertEqual(t.lang, lang, own)
+        t.speak_as("en")
+        t.lang = "tr"
+        t.speak_as(None)
+        self.assertEqual(t.lang, "tr")
 
 
 if __name__ == "__main__":

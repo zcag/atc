@@ -99,7 +99,7 @@ function AgentPersons({ api, look, agents, rooms, reload, setNote }) {
     ${talking.map((a) => {
       const name = a.title || a.name;
       const own = doc.persons.find((x) => x.id === a.person);
-      const seen = own || look.person || doc.persons.find((x) => Object.values(doc.langs).includes(x.id));
+      const seen = own || doc.persons.find((x) => x.id === doc.langs[a.language]) || look.person || doc.persons.find((x) => Object.values(doc.langs).includes(x.id));
       return html`<div class="agrow" key=${a.name}>
         ${seen ? html`<${Portrait} look=${look} character=${seen.character} background=${a.background || seen.background} />` : html`<span class="face empty" aria-hidden="true"></span>`}
         <div class="agmain">

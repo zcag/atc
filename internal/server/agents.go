@@ -51,10 +51,11 @@ type Agent struct {
 	KeepWarm string `json:"keepWarm,omitempty"`
 	Share    *share `json:"share,omitempty"`
 	// Talk lets the user talk to it directly on a call; Person is who it sounds and looks like there, and Background
-	// replaces the background of whoever that is.
+	// replaces the background of whoever that is. Language is the one the call switches to while it is on the line.
 	Talk       bool   `json:"talk,omitempty"`
 	Person     string `json:"person,omitempty"`
 	Background string `json:"background,omitempty"`
+	Language   string `json:"language,omitempty"`
 	// WhatsApp gives it a WhatsApp group of its own with the user, where they write to it and it writes to them.
 	WhatsApp bool `json:"whatsapp,omitempty"`
 	// Opens is what its conversation shows when opened: "" its page beside it, "page" that page alone, "conversation" no page.

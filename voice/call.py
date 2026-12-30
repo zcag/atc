@@ -191,6 +191,8 @@ async def wa_ring(event):
 
 app: dict = {}
 also: dict = {}
+face: dict = {}
+FACE_KEPT = "line", "title", "person", "background", "color", "moving", "knock", "lang", "state", "tool"
 ELSEWHERE = "answered on another device"
 
 
@@ -213,6 +215,7 @@ async def app_event(name, **changes):
 
 async def app_active():
     app["phase"] = "active"
+    face.clear()
     await app_send({"event": "active"})
     await app_event("precise", call="offhook", precise="active", audio=True)
 
@@ -301,7 +304,8 @@ async def ws_app(request):
     moments ago, so it counts as the call reaching them like ringing does; any of them may accept, and a hangup from any
     declines it), hangup, interrupt (they tapped: the talker stops), talk-down and talk-up (he
     holds or lets go of the talk button: see Talk.press), and stats (its playback
-    counters, kept in the call's log line). The talker's {"cmd": "persona", ...} reach it as {"event": "persona", ...}.
+    counters, kept in the call's log line). A resumed connection first
+    gets who is on the line (face), which may have changed while it was away. The talker's {"cmd": "persona", ...} reach it as {"event": "persona", ...}.
     call and ringing may say out_rate 24000: the talker then speaks at that rate (Higgs' own) instead of 16 kHz.
     It hears active, ended (with why) and the talker's audio.
     A call belongs to the connection that placed or took it. Another one (a second phone, an emulator) cannot
@@ -384,6 +388,8 @@ async def ws_app(request):
                 if phase == "active" and (owner() or free()):
                     app["ws"] = ws
                     await reply({"event": "active"})
+                    if face:
+                        await reply({"event": "persona", **face})
                 else:
                     await reply({"event": "ended", "why": "gone"})
             elif not owner():
@@ -658,6 +664,8 @@ async def command(msg, line=None):
     on_app = line == "app" or line is None and (msg.get("via") == "app" or app.get("phase") and msg.get("cmd") in ("answer", "hangup", "mute", "persona", "flush"))
     if msg.get("cmd") in ("persona", "flush"):
         if app.get("phase") == "active" and on_app:
+            if msg["cmd"] == "persona":
+                face.update((k, msg[k]) for k in FACE_KEPT if k in msg)
             await app_send({"event": msg["cmd"], **{k: v for k, v in msg.items() if k != "cmd"}})
         return None
     if msg.get("cmd") == "folder":

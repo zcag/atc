@@ -317,7 +317,7 @@ class Talk:
         self.brains = {None: self.brain}
         self.who, self.title, self.line_voices, self.line_since = None, ASSISTANT, {}, 0.0
         self.first_line, self.moving, self.leaving, self.knock = None, False, False, ""
-        self.watching = None
+        self.watching, self.home_lang = None, None
         self.packs, self.names, self.lang = args.packs, saved_names(SETTINGS), first_language(SETTINGS, args.packs, args.lang)
         self.picker = Picker(args.picker, http, self.log, Wording(os.path.join(args.out, "picker-said.json")),
                              (self.names[0] or "delta", self.names[1] or "the caller"), args.picker_ms, args.picker_greet_ms,
@@ -401,6 +401,11 @@ class Talk:
         if not self.a.stop_words or self.echoing or not self.pack.STOP_WORDS.search(heard):
             return False
         return not self.own_phrase(re.findall(r"\w+", heard.lower()))
+
+    def stop_from_home(self):
+        """On a line with a language of its own, people still stop it in the one they came from («dur, bekle»)."""
+        heard = self.home_lang and self.home_lang != self.lang and self.stt and self.stt.heard.get(self.home_lang)
+        return bool(heard and self.a.stop_words and not self.echoing and self.packs[self.home_lang].STOP_WORDS.search(heard))
 
     def own_phrase(self, words):
         """Echo comes back as delta's words in delta's order; a lone word only from the sentence playing now."""
@@ -833,7 +838,7 @@ class Talk:
         if self.paused and self.in_speech:
             heard = self.stt.partial(self.lang) if self.stt else ""
             words = [w for w in re.findall(r"\w+", heard.lower()) if w not in self.pack.BACKCHANNEL and not self.echoed(w)]
-            if self.more_than_bye(heard) if self.bye_waiting else self.pack.STOP.search(heard) or self.stop_heard(heard) or len(words) >= self.a.barge_words or time.time() - self.paused_at > self.a.barge_max:
+            if self.more_than_bye(heard) if self.bye_waiting else self.pack.STOP.search(heard) or self.stop_heard(heard) or self.stop_from_home() or len(words) >= self.a.barge_words or time.time() - self.paused_at > self.a.barge_max:
                 self.paused = False
                 self.log(event="interrupted", heard=heard)
                 self.interrupt()
@@ -1230,6 +1235,8 @@ class Talk:
         self.brain, self.who = self.brains[to], to
         self.title, self.line_voices = (info.get("title") or to) if to else ASSISTANT, (info.get("voices") or {}) if to else {}
         self.line_since = time.monotonic() if to else 0.0
+        self.speak_as(info.get("language"))
+        p = self.pack
         self.voices, self.cache = self.picked(), {}
         self.log(event="line", to=to or ASSISTANT, voices=self.voices)
         self.show(line=to or ASSISTANT, title=self.title, person=info.get("person") or "", background=info.get("background") or "", color=info.get("color") or "", moving=False, said="", you="", **({"knock": ""} if not to else {}))
@@ -1248,6 +1255,13 @@ class Talk:
         note = fill(p.LINE_TO, was=title, said=said) if to else fill(p.LINE_SILENT_TO, name=title, line=line, said=said) if silent \
             else fill(p.LINE_BACK_TO, was=title, minutes=minutes, said=said)
         await self.turn_about(note + p.LINE_LANG)
+
+    def speak_as(self, own):
+        """An agent with a language of its own is spoken to in it; leaving it brings back the one the call was in."""
+        was, home = self.lang, self.home_lang or self.lang
+        self.lang, self.home_lang = (own, home) if own in self.packs else (home, None)
+        if self.lang != was:
+            self.log(event="language", lang=self.lang, by="line")
 
     def interrupt_quietly(self):
         while not self.outbox.empty():

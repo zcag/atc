@@ -77,7 +77,7 @@ func TestAgentFolderBehindALink(t *testing.T) {
 
 func TestAgentLine(t *testing.T) {
 	s, ts, bin, st := agentServer(t)
-	writeAgent(t, s.AgentsDir, "talker", `{"host":"here","title":"Talker","talk":true,"person":"p1"}`, "brief.md")
+	writeAgent(t, s.AgentsDir, "talker", `{"host":"here","title":"Talker","talk":true,"person":"p1","language":"en"}`, "brief.md")
 	os.WriteFile(filepath.Join(filepath.Dir(bin), "agents.json"), []byte(`[{"id":"abcd1234","sessionId":"m1","kind":"background","pid":1,"state":"working","startedAt":1000}]`), 0o644)
 	st.Update("m1", func(m *store.Meta) { m.Agent = "talker" })
 
@@ -97,11 +97,11 @@ func TestAgentLine(t *testing.T) {
 		t.Fatalf("an idle agent: %d", res.StatusCode)
 	}
 	var spec struct {
-		Session, Dir, Title, Person string
-		Args                        []string
+		Session, Dir, Title, Person, Language string
+		Args                                  []string
 	}
 	json.Unmarshal([]byte(b), &spec)
-	if spec.Session == "" || spec.Title != "Talker" || spec.Person != "p1" || !slices.Contains(spec.Args, "--disallowedTools") {
+	if spec.Session == "" || spec.Title != "Talker" || spec.Person != "p1" || spec.Language != "en" || !slices.Contains(spec.Args, "--disallowedTools") {
 		t.Fatalf("spec: %s", b)
 	}
 	if m := st.Get(spec.Session); m.Agent != "talker" || m.Parked {

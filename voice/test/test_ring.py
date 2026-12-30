@@ -95,6 +95,20 @@ class Ring(unittest.IsolatedAsyncioTestCase):
         await web.send_json({"cmd": "accept"})
         self.assertEqual(await self.heard(web), {"event": "active"})
 
+    async def test_a_move_missed_while_the_line_was_down_is_there_on_resume(self):
+        phone = await self.device("ringing")
+        await phone.send_json({"cmd": "accept"})
+        self.assertEqual(await self.heard(phone), {"event": "active"})
+        await phone.close()
+        await asyncio.sleep(.02)
+        await call.command({"cmd": "persona", "line": "ops", "title": "Ops", "background": "office.jpg", "person": "", "lang": "en"}, "app")
+        await call.command({"cmd": "persona", "state": "speaking", "said": "Hi", "lang": "en"}, "app")
+        phone = await self.device("resume")
+        self.assertEqual(await self.heard(phone), {"event": "active"})
+        self.assertEqual(await self.heard(phone), {"event": "persona", "line": "ops", "title": "Ops", "background": "office.jpg",
+                                                   "person": "", "lang": "en", "state": "speaking"})
+        await self.c.post("/hangup", json={"via": "app"})
+
     async def test_closing_the_tab_leaves_the_phone_ringing(self):
         phone, web = await self.device("ringing"), await self.device("ring-here")
         await web.close()

@@ -38,5 +38,17 @@ class StopWords(unittest.TestCase):
         self.assertFalse(line(echoing=True).stop_heard("durdur"))
 
 
+class FromHome(unittest.TestCase):
+    """An English line reached from a Turkish call."""
+    def test_a_stop_word_of_the_call_they_came_from_counts(self):
+        t = line()
+        t.packs, t.lang, t.home_lang, t.stt = {"tr": Pack("tr"), "en": Pack("en")}, "en", "tr", NS(heard={"en": "to reduce", "tr": "dur bekle"})
+        self.assertTrue(t.stop_from_home())
+        t.stt.heard["tr"] = "evet"
+        self.assertFalse(t.stop_from_home())
+        t.stt.heard["tr"], t.home_lang = "dur", None
+        self.assertFalse(t.stop_from_home())
+
+
 if __name__ == "__main__":
     unittest.main()
