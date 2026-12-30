@@ -370,6 +370,13 @@ type Event struct {
 	Data  json.RawMessage `json:"data"`
 }
 
+type Media struct {
+	Mimetype string `json:"mimetype"`
+	Filename string `json:"filename"`
+	Data     string `json:"data"`
+	Omitted  bool   `json:"omitted"`
+}
+
 type Message struct {
 	ID          string `json:"id"`
 	From        string `json:"from"`
@@ -386,13 +393,8 @@ type Message struct {
 		PushName string `json:"pushName"`
 	} `json:"contact"`
 	MentionedIDs []string `json:"mentionedIds"`
-	Media        *struct {
-		Mimetype string `json:"mimetype"`
-		Filename string `json:"filename"`
-		Data     string `json:"data"`
-		Omitted  bool   `json:"omitted"`
-	} `json:"media"`
-	Quoted *struct {
+	Media        *Media   `json:"media"`
+	Quoted       *struct {
 		ID   string `json:"id"`
 		Body string `json:"body"`
 	} `json:"quotedMessage"`

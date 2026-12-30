@@ -16,12 +16,10 @@ class AssistService : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
         active = this
-        Car.watch(this)
     }
 
     override fun onShutdown() {
         active = null
-        Car.unwatch()
         super.onShutdown()
     }
 
@@ -70,7 +68,7 @@ class AssistSessionService : VoiceInteractionSessionService() {
                 !context.getSystemService(KeyguardManager::class.java).isKeyguardLocked
             capture = if (coming) Capture(context, ::captured) else null
             val open = Intent(context, MainActivity::class.java).apply {
-                if (page != null) putExtra(MainActivity.EXTRA_PATH, page) else putExtra(MainActivity.EXTRA_ASSIST, true)
+                if (page != null) putExtra(MainActivity.EXTRA_PATH, page) else putExtra(MainActivity.EXTRA_ASSIST, true).putExtra(MainActivity.EXTRA_OVER_ATC, over != null)
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             }
             if (coming && over != null) waiting = open else context.startActivity(open)

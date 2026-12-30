@@ -149,6 +149,7 @@ type Server struct {
 	lastAt        time.Time
 	stale         []byte
 	kick          chan struct{}
+	left          chan struct{}
 	seen          map[string]string
 	shown         map[string]time.Time
 	noted         map[string]time.Time
@@ -200,6 +201,10 @@ func (s *Server) Handler() http.Handler {
 	}
 	if s.Hub != nil {
 		s.startHub()
+	}
+	if s.StateDir != "" {
+		s.left = make(chan struct{}, 1)
+		s.spawn(s.deliverLeft)
 	}
 	s.spawn(s.poll)
 	s.startResources()
@@ -348,6 +353,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/push/devices", func(w http.ResponseWriter, r *http.Request) { reply(w, s.Push.Devices()) })
 	mux.HandleFunc("POST /api/assist", s.assist)
 	mux.HandleFunc("POST /api/dictate", s.dictate)
+	mux.HandleFunc("POST /api/left/{id}", s.leave)
 	mux.HandleFunc("POST /api/whatsapp/hook", s.waHook)
 	mux.HandleFunc("POST /api/inbound", s.inboundHook)
 	mux.HandleFunc("POST /api/whatsapp/send", s.waPost)

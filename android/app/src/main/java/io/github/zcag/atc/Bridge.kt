@@ -25,8 +25,14 @@ class Bridge(private val a: MainActivity) {
         if (!Shared.ownScreen) a.moveTaskToBack(true)
         a.js("window.atcSharedOut?.()")
     }
-    /** Whether this hold of the side key should go straight to a call; true once. */
-    @JavascriptInterface fun callNow() = a.callNow.getAndSet(false)
+    /** A voice message for the assistant: window.atcLeft(state, why) hears how it goes. */
+    @JavascriptInterface fun leaveStart() = a.runOnUiThread { a.leaveMessage() }
+    @JavascriptInterface fun leaveStop(send: String) = Left.stop(a.applicationContext, send == "true")
+    @JavascriptInterface fun leaveLevel() = Left.level()
+    @JavascriptInterface fun leaveRetry() { Left.retry(a.applicationContext, a::left) }
+    @JavascriptInterface fun leaveWaiting() = Left.pending(a)
+    /** Done on the hold screen: back to the app it was opened over, or to atc's own page. */
+    @JavascriptInterface fun endHold() = a.runOnUiThread { a.endHold() }
     @JavascriptInterface fun setTargets(json: String) { Targets.update(a, Targets.parse(json)) }
     @JavascriptInterface fun setSessions(json: String) {
         val feed = Feed.parse(json) ?: return
@@ -42,6 +48,7 @@ class Bridge(private val a: MainActivity) {
     @JavascriptInterface fun openInBrowser(url: String) { a.openInBrowser(url) }
     @JavascriptInterface fun copyImage(url: String) { a.copyImage(url) }
     @JavascriptInterface fun call() = a.runOnUiThread {
+        a.calling()
         a.startActivity(android.content.Intent(a, CallActivity::class.java).setAction(CallActivity.DIAL))
     }
     @JavascriptInterface fun checklist() = a.runOnUiThread { a.startActivity(android.content.Intent(a, ChecklistActivity::class.java)) }

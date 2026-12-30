@@ -32,13 +32,16 @@ object Net {
     fun post(c: Context, url: String, body: JSONObject): Int = send(c, url, body).first
 
     /** POSTs and returns the status with what the server said, trusting [anchor] when given. */
-    fun send(c: Context, url: String, body: JSONObject, anchor: X509Certificate? = null): Pair<Int, String> {
+    fun send(c: Context, url: String, body: JSONObject, anchor: X509Certificate? = null) =
+        send(c, url, body.toString().toByteArray(), "application/json", anchor)
+
+    fun send(c: Context, url: String, body: ByteArray, type: String, anchor: X509Certificate? = null): Pair<Int, String> {
         val conn = open(c, url, anchor)
         try {
             conn.requestMethod = "POST"
             conn.doOutput = true
-            conn.setRequestProperty("Content-Type", "application/json")
-            conn.outputStream.use { it.write(body.toString().toByteArray()) }
+            conn.setRequestProperty("Content-Type", type)
+            conn.outputStream.use { it.write(body) }
             val code = conn.responseCode
             val said = runCatching { (if (code in 200..299) conn.inputStream else conn.errorStream)?.bufferedReader()?.readText() }.getOrNull().orEmpty()
             return code to said.trim()

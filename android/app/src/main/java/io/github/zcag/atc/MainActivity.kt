@@ -20,6 +20,7 @@ import android.os.SystemClock
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
+import android.view.WindowManager
 import android.view.inputmethod.EditorInfo
 import android.webkit.CookieManager
 import android.webkit.WebResourceError
@@ -46,13 +47,15 @@ import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONObject
 import java.io.File
 import java.security.cert.X509Certificate
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 class MainActivity : Activity() {
     companion object {
         const val EXTRA_ASSIST = "assist"
+        const val EXTRA_OVER_ATC = "over_atc"
         const val EXTRA_PATH = "path"
         const val HOLD = "/#/hold"
         const val SHARE_SCREEN = "/#/share?screen"
@@ -60,6 +63,7 @@ class MainActivity : Activity() {
         var shown: MainActivity? = null
             private set
         private const val REQ_MIC = 5
+        private const val REQ_LEAVE = 6
         private const val COOKIE_AGE = 400 * 24 * 3600
     }
 
@@ -84,7 +88,9 @@ class MainActivity : Activity() {
     private var veil: View? = null
     private var failed: String? = null
     private var holding = false
-    val callNow = AtomicBoolean()
+    /** The hold screen was opened over another app, which is where its user goes back to when done. */
+    private var visiting = false
+    private var stepAside = false
     private val ui = Handler(Looper.getMainLooper())
     private val retry = Runnable { failed?.let { web?.loadUrl(it) } }
     private val network = object : ConnectivityManager.NetworkCallback() {
@@ -132,6 +138,7 @@ class MainActivity : Activity() {
         Live.refresh(this)
         updater.maybeCheck()
         updater.resume()
+        if (Left.pending(this)) thread { Left.flush(applicationContext) }
     }
 
     override fun onPause() {
@@ -143,11 +150,15 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         if (shown === this) shown = null
+        if (Left.recording) stepAside = visiting && onHold()
+        Left.stop(applicationContext, true)
         if (onHold()) {
             Shared.dropScreen()
             holding = false
         }
         js("window.leaveHold?.()")
+        if (stepAside) moveTaskToBack(true)
+        stepAside = false
     }
 
     override fun onDestroy() {
@@ -173,6 +184,23 @@ class MainActivity : Activity() {
     }
 
     fun onHold() = holding && web?.url?.endsWith(HOLD) == true
+
+    fun endHold() { if (visiting) moveTaskToBack(true) else js("window.leaveHold?.()") }
+
+    /** A call from the hold screen takes atc off the screen under it, so its end lands where the hold screen was opened. */
+    fun calling() { stepAside = visiting && onHold() }
+
+    fun leaveMessage() {
+        if (Calls.canRecord(this)) return Left.start(applicationContext, ::left)
+        left(Left.Is.Failed, "Allow the microphone, then try again.")
+        requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), REQ_LEAVE)
+    }
+
+    fun left(now: Left.Is, why: String) = runOnUiThread {
+        if (Left.recording) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        if (shown === this) js("window.atcLeft ? atcLeft(${JSONObject.quote(now.name.lowercase())}, ${JSONObject.quote(why)}) : ${now == Left.Is.Sent} && AtcApp.note('Sent to the assistant')")
+        else if (now == Left.Is.Sent) Toast.makeText(applicationContext, "Sent to the assistant", Toast.LENGTH_SHORT).show()
+    }
 
     fun js(code: String) { web?.evaluateJavascript(code, null) }
 
@@ -238,7 +266,10 @@ class MainActivity : Activity() {
     private fun route(intent: Intent) {
         intent.data?.takeIf { it.scheme == "atc" }?.let { return atcLink(it.toString()) }
         val assist = intent.getBooleanExtra(EXTRA_ASSIST, false) || intent.action == Intent.ACTION_ASSIST
-        if (assist && Calls.state.value.live) return toCall()
+        if (assist && Calls.state.value.live) {
+            stepAside = !intent.getBooleanExtra(EXTRA_OVER_ATC, false)
+            return toCall()
+        }
         setShowWhenLocked(assist)
         setTurnScreenOn(assist)
         if (assist && getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
@@ -367,7 +398,7 @@ class MainActivity : Activity() {
         val w = web
         val again = assist && path == HOLD && onHold()
         holding = path == HOLD
-        callNow.set(assist && holding && !again && Car.connected)
+        if (!again) visiting = assist && holding && !intent.getBooleanExtra(EXTRA_OVER_ATC, false)
         if (w == null) return browse(server + (path ?: "/"))
         if (path == null) return
         if (again) return js("window.atcHoldAgain?.()")

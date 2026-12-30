@@ -99,9 +99,22 @@ Choose atc under Settings → Apps → Default apps → Digital assistant app. H
 opens the assistant screen; on a call, it opens the call. Its assistant line opens the session named
 `assistant` in `ATC_ASSIST_DIR` (default: `~/.local/share/atc/assistant`), starting or resuming it as needed.
 
-Holding it again on that screen calls the assistant, the same as its call button. While the phone is connected to Android Auto,
-holding it once calls straight away; a car connected over Bluetooth alone can't be told from a speaker, so there the screen opens
-as usual. A locked phone asks to unlock first either way.
+Holding it again on that screen calls the assistant, the same as its call button. A locked phone asks to unlock first. When the
+call ends you are back in the app you were in; opened over atc itself, the screen gives way to the page that was there.
+
+### Leaving a voice message
+
+The microphone beside the call button leaves the assistant a message without a call. Hold it, talk and let go; sliding left
+before you let go drops it. Or tap it, talk with your hands free, and tap again to send (**Discard** drops it). Other sound on
+the phone pauses while you talk. **Sent to the assistant** shows once atc has the message, and then you are back in the app you were in.
+
+If atc can't be reached, the screen says so and stays. The recording is kept on the phone and goes out by itself when atc
+answers, even after the app closes or the phone restarts; a silent notification stands until then. Leaving the screen while you talk
+sends what you said so far.
+
+atc turns it into words with the same speech to text as WhatsApp voice notes (`ATC_STT_URL`; without one the assistant gets the
+sound file) and passes them on as if you had written on WhatsApp, where the answer comes. Without WhatsApp the assistant answers
+in its own conversation. What it is told about such a message is in the `left.` lines of `modes/lines.json`.
 
 ### Sharing what's on the screen
 

@@ -10,5 +10,8 @@
   "screen.no_words": "No words came with it: say in a line or two what stands out, and ask what they want if that isn't clear.",
   "screen.wa": "Send the answer once with `atc wa`, short, the answer first, naming what it is about, and end your turn here with one line instead of repeating it. If the work takes more than a few minutes, also send a line there when you start.",
   "screen.wa_assistant": "Your reply reaches them on WhatsApp by itself, so don't send it with `atc wa` too. Keep it short, the answer first, and name what it is about: they see no message of theirs above it.",
+  "left.voice": "atc: {{user}} left you this as a voice message from the phone's side key screen, without calling, and went on with something else. Speech to text, so read past misheard words.",
+  "left.late": " They said it on %s; it could only be sent now.",
+  "left.wa": "Your reply reaches them on WhatsApp by itself. Name what it is about: they see no message of theirs above it.",
   "guests.daily": "[wake-up from your schedule, daily] Go through every guest's and group's notes for what is due now: a promise, a reminder, something you watch. Do it, and write to whoever should hear. Nothing due: send nothing."
 }

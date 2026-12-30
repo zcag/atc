@@ -266,7 +266,9 @@ const HOLD = "#/hold";
 let HOLD_FROM = null;
 const SHARE_SCREEN = "#/share?screen";
 /** The side key held again on the hold screen, or in a car: the call, without a tap. */
-window.atcHoldAgain = () => { if (location.hash === HOLD) callOrSetup(); };
+window.atcHoldAgain = () => { if (location.hash === HOLD && !LEAVING) callOrSetup(); };
+/** A voice message is being said or sent on the hold screen. */
+let LEAVING = false;
 window.leaveHold = () => { if (location.hash !== HOLD) return; HOLD_FROM ? history.back() : location.replace("#/"); };
 const CALLDOCK = { open: true, set(v) { CALLDOCK.open = v; dispatchEvent(new Event("atc-calldock")); } };
 const BP = { phone: "(max-width: 739px)", desk: "(min-width: 740px)" };
@@ -1714,12 +1716,94 @@ function useSharedScreen() {
   return got;
 }
 
+const HOLD_TO_TALK_MS = 400, DROP_PX = 90, SENT_MS = 1100;
+/** A voice message to the assistant without a call, recorded and sent by the app, so it survives this page. Hold to talk and let
+ *  go to send, or tap to start and tap to send; sliding left before letting go drops it. */
+function useLeave() {
+  const [m, setM] = useState(null);
+  const press = useRef(null);
+  const live = useRef(null);
+  live.current = m;
+  LEAVING = !!m;
+  const set = (o) => setM((was) => ({ ...was, ...o }));
+  useEffect(() => {
+    window.atcLeft = (at, why) => {
+      if (at === "dropped") return;
+      if (at === "on") { navigator.vibrate?.(14); return setM((was) => was && { ...was, at: was.at === "opening" ? "on" : was.at, since: Date.now() }); }
+      if (at === "sent") navigator.vibrate?.([9, 45, 18]);
+      else navigator.vibrate?.([30, 60, 30]);
+      setM({ at, why });
+    };
+    return () => { LEAVING = false; delete window.atcLeft; if (recording()) APP.leaveStop(true); };
+  }, []);
+  useEffect(() => {
+    if (m?.at === "sent") { const t = setTimeout(() => { setM(null); APP.endHold(); }, SENT_MS); return () => clearTimeout(t); }
+    if (m?.at === "kept") { const t = setInterval(() => APP.leaveWaiting() || window.atcLeft("sent"), 2000); return () => clearInterval(t); }
+  }, [m?.at]);
+  const recording = () => ["opening", "on"].includes(live.current?.at);
+  const start = (locked) => { setM({ at: "opening", locked }); APP.leaveStart(); };
+  const end = (send) => { if (!recording()) return; APP.leaveStop(send); send ? setM({ at: "sending" }) : setM(null); };
+  return {
+    m,
+    end,
+    retry: () => { setM({ at: "sending" }); APP.leaveRetry(); },
+    close: () => { setM(null); APP.endHold(); },
+    dismiss: () => setM(null),
+    button: {
+      onPointerDown: (e) => {
+        if (e.button) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        press.current = { x: e.clientX, at: Date.now(), ends: recording() };
+        if (!recording()) start(false);
+      },
+      onPointerMove: (e) => { const p = press.current; if (p && !p.ends) { const drop = p.x - e.clientX > DROP_PX; if (drop !== !!p.drop) { p.drop = drop; set({ drop }); } } },
+      onPointerUp: () => {
+        const p = press.current;
+        press.current = null;
+        if (!p) return;
+        if (p.drop) return end(false);
+        if (p.ends || Date.now() - p.at > HOLD_TO_TALK_MS) return end(true);
+        if (recording()) set({ locked: true });
+      },
+      onPointerCancel: () => { press.current = null; if (recording()) set({ locked: true, drop: false }); },
+      onContextMenu: (e) => e.preventDefault(),
+      onClick: (e) => { if (e.detail === 0) recording() ? end(true) : start(true); },
+    },
+  };
+}
+
+const took = (ms) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+
+function LeaveLevel() {
+  const [bars, setBars] = useState(() => Array(20).fill(0));
+  useEffect(() => { const t = setInterval(() => setBars((b) => [...b.slice(1), APP.leaveLevel()]), 90); return () => clearInterval(t); }, []);
+  return html`<span class="lvl" aria-hidden="true">${bars.map((v) => html`<i style=${{ height: `${Math.max(10, v)}%` }} />`)}</span>`;
+}
+
+function LeaveState({ leave }) {
+  const { m } = leave;
+  useNow(500);
+  const talking = m.at === "opening" || m.at === "on";
+  return html`<div class="hleave ${m.at} ${m.drop ? "drop" : ""}" role="status">
+    ${talking && html`
+      <div class="ln"><b class="t">${took(m.since ? Date.now() - m.since : 0)}</b><${LeaveLevel} /></div>
+      ${m.locked ? html`<button class="x" onClick=${() => leave.end(false)}>${ICON.x}Discard</button>`
+        : html`<span class="h">${m.drop ? "Let go to discard" : "‹ Slide left to discard"}</span>`}`}
+    ${m.at === "sending" && html`<b>Sending…</b>`}
+    ${m.at === "sent" && html`<b class="ok">${ICON.check}Sent to the assistant</b>`}
+    ${m.at === "kept" && html`<b>Not sent yet</b><span class="h">${m.why} It is kept on the phone and goes out by itself.</span>
+      <span class="acts"><button onClick=${leave.retry}>Try again</button><button onClick=${leave.close}>Close</button></span>`}
+    ${m.at === "failed" && html`<b>Not recorded</b><span class="h">${m.why}</span><span class="acts"><button onClick=${leave.dismiss}>OK</button></span>`}
+  </div>`;
+}
+
 /** What holding the phone's side key opens: how the machines stand, the sessions in three tabs, questions answered in place, the call under the thumb. */
 function Hold({ live, me, down, limits, say }) {
   useCall();
   useNow(30000);
   useEffect(() => { if (Call.live()) location.replace(CALL); else if (APP?.callNow?.()) callOrSetup(); }, []);
   const shot = useSharedScreen();
+  const leave = useLeave(), canLeave = !!APP?.leaveStart, said = leave.m, talking = said && ["opening", "on"].includes(said.at);
   const brief = useMachineBrief();
   const open = (live || []).filter((s) => s.kind !== "hub");
   const wait = open.filter(waiting).sort((a, b) => (b.state === "needs-you") - (a.state === "needs-you") || byRecent(a, b));
@@ -1762,12 +1846,14 @@ function Hold({ live, me, down, limits, say }) {
     </div>
     <div class="hband">
       <div class="hbase">
-        <${HoldLine} wait=${wait.length} work=${work.length} end=${72} />
-        ${shot && html`<button class="hshot" onClick=${() => (location.hash = SHARE_SCREEN)} aria-label=${`Share what was on the screen${shot.screen.app ? ` in ${shot.screen.app}` : ""}`}>
+        ${!said && html`<${HoldLine} wait=${wait.length} work=${work.length} end=${72} />`}
+        ${said && html`<${LeaveState} leave=${leave} />`}
+        ${!said && shot && html`<button class="hshot ${canLeave ? "low" : ""}" onClick=${() => (location.hash = SHARE_SCREEN)} aria-label=${`Share what was on the screen${shot.screen.app ? ` in ${shot.screen.app}` : ""}`}>
           <img src=${shot.files[0].url} alt="" /></button>`}
-        <button class="sess" onClick=${sessions}><b>Sessions</b><span class="c"><span class="a"><em>${wait.length}</em> waiting</span><span class="w"><em>${work.length}</em> working</span></span></button>
-        <button class="dial" onClick=${call} aria-label="Call the assistant" aria-keyshortcuts=".">
-          ${ICON.phone}</button>
+        ${!said && html`<button class="sess" onClick=${sessions}><b>Sessions</b><span class="c"><span class="a"><em>${wait.length}</em> waiting</span><span class="w"><em>${work.length}</em> working</span></span></button>`}
+        ${canLeave && (!said || talking) && html`<button class="lmic ${talking ? "on" : ""} ${said?.drop ? "drop" : ""}" ...${leave.button} aria-label=${talking ? "Send the voice message" : "Leave a voice message: hold to talk, or tap"}>${said?.locked ? ICON.send : ICON.mic}</button>`}
+        ${!said && html`<button class="dial" onClick=${call} aria-label="Call the assistant" aria-keyshortcuts=".">
+          ${ICON.phone}</button>`}
       </div>
       <div class="hkeys">
         <button onClick=${() => to(ASSIST)}>${ICON.mic}Assistant</button><button onClick=${fresh}>${ICON.plus}New</button><button onClick=${() => to(pagesHash())}>${ICON.page}Pages</button><button onClick=${() => to(BACKLOG)}>${ICON.inbox}Backlog</button>
