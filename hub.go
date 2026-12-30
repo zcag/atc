@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/zcag/atc/internal/client"
@@ -81,7 +82,7 @@ func hubCmd(args []string) error {
 		Call: hub.CallConfig{URL: line}, GuestDesk: true,
 	})
 	h := hub.New(hub.Config{
-		Bin: bin, Args: cargs, Dir: *dir, State: *state, Mode: withLines(modes.Text), News: atcNews(), Reset: policy, KeepWarm: *keepWarm,
+		Bin: bin, Args: cargs, Dir: *dir, State: *state, Mode: withLines(modes.Text), News: atcNews(), SessionTitle: sessionTitles(), Reset: policy, KeepWarm: *keepWarm,
 		Call:   hub.CallConfig{URL: line, Number: callNumber()},
 		Guests: guests, OpenLine: client.Load().AgentLine, LineMode: withLines(lineMode),
 	})
@@ -155,6 +156,40 @@ func atcNews() func(bool) string {
 		}
 		seq = next
 		return text
+	}
+}
+
+// sessionTitles finds the title of the one session a ref names, or an agent's; "" when none or several match.
+func sessionTitles() func(string) string {
+	c := client.Load()
+	var mu sync.Mutex
+	agents := map[string]string{}
+	load := func() {
+		list, err := c.Agents()
+		if err != nil {
+			log.Printf("hub: atc agents: %v", err)
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		for _, a := range list {
+			agents[a.Name] = a.Title
+		}
+	}
+	go load()
+	return func(ref string) string {
+		if name, ok := strings.CutPrefix(ref, "@"); ok {
+			title := func() string { mu.Lock(); defer mu.Unlock(); return agents[name] }
+			if title() == "" {
+				load()
+			}
+			return title()
+		}
+		s, err := c.FindRecent(ref)
+		if err != nil || s.Private {
+			return ""
+		}
+		return s.Title
 	}
 }
 

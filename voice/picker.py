@@ -10,6 +10,8 @@ import asyncio, json, math, os, random, re, time
 
 import aiohttp
 
+from langpack import fill
+
 FALLBACK = object()
 
 
@@ -26,7 +28,20 @@ def safe(f):
     return wrapped
 LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
 CODE_LIKE = re.compile(r"[/\\`{}<>|$=_]|https?:|\b[0-9a-f]{6,}\b|\.(py|sh|json|md|go|js)\b", re.I)
-QUIET_TOOLS = re.compile(r"^(ToolSearch|TodoWrite|mcp__atc__report)$")
+QUIET_TOOLS = re.compile(r"^(ToolSearch|TodoWrite)$")
+DESCRIPTION = re.compile(r'"description"\s*:\s*("(?:[^"\\]|\\.)*")')
+
+
+def spoken_title(title, most=6):
+    """A session's title short enough to say: no brackets, its first part when it has several, its first words when
+    that is still long. Only ever cut, never reworded, so it stays the name he knows."""
+    t = re.sub(r"\s*[(\[].*?[)\]]", "", title)
+    t = re.split(r"[,;]\s|\s[-–|]\s", t)[0]
+    head, _, rest = t.partition(": ")
+    if rest and len(t.split()) > most and len(head.split()) > 1:
+        t = head
+    words = re.sub(r"(?<=\w)-(?=\w)", " ", t).split()
+    return " ".join(words[:most]).strip(" .:,;?!…")
 
 FILLER = ("You pick a filler sound for {assistant}, a voice assistant on a phone call with {user}, to fill the silence while "
           "another model writes the real answer. The filler carries no content: it never agrees, answers, judges or "
@@ -40,9 +55,12 @@ TOOL = ("{assistant} is a voice assistant on a phone call with {user}. It just s
         "out loud while the tool runs, like a person on the phone saying what they are doing.\n\nRules:\n"
         "- One short spoken sentence, 2 to 5 words, first person, present tense.\n"
         "- Say only what the tool call shows it is doing. Never a result, never a promise, never how long it takes.\n"
-        "- No ids, file paths, commands, code or URLs. Say a session's or agent's name exactly as it is written, never "
-        "translated, with dashes as spaces; an id like 86f96cd1 is not a name, then it is just a session.\n"
-        "- For Bash, go by its \"description\": say in {language} what it says, in plain words he would understand.\n"
+        "- Keep the action the call names: opening, sending, writing, saving or changing something is never "
+        "looking at it. If a call does two things, say the first.\n"
+        "- {user} is the one listening: what the call says is {user}'s is \"your\".\n"
+        "- What he said before is only context: never name something from it that the call itself doesn't.\n"
+        "- No ids, file paths, commands, code or URLs.\n"
+        "- For Bash, say in {language} what its \"description\" says, in plain words he would understand.\n"
         "- Do not repeat or closely echo a line from \"already said\".\n"
         "- Answer NONE for housekeeping he does not need to hear: tool lookups, sleeping, help texts.\n\n{style}\n\nExamples:\n{examples}")
 
@@ -214,14 +232,23 @@ class Picker:
         return line or FALLBACK
 
     @safe
-    async def tool_line(self, pack, tool, given, his, said):
-        """A line saying what the tool is doing, written by the model, None for a tool not worth a line, or FALLBACK."""
+    async def tool_line(self, pack, tool, given, his, said, title=""):
+        """A line saying what the tool is doing, None for a tool not worth a line, or FALLBACK. atc's own tools have
+        fixed lines that take the target's title; the rest are written by the model from the input, and only from it:
+        asked with a name alone, or a command without its description, it made one up."""
         if QUIET_TOOLS.match(tool):
             return None
-        user = f"{tool} {given}\nWhat he said before this: «{his[:200]}»\nAlready said this call: {said[-4:] or 'nothing'}"
+        if tool.startswith("mcp__atc__"):
+            return self.atc_line(pack, tool.removeprefix("mcp__atc__"), given, said, title)
+        if tool == "Bash":
+            found = DESCRIPTION.search(given)
+            given = '{"description": %s}' % found[1] if found else ""
+        if not given:
+            return FALLBACK
+        user = f"{tool} {given[:400]}\nWhat he said before this: «{his[:200]}»\nAlready said this call: {said[-4:] or 'nothing'}"
         got = await self.ask("tool", {"messages": [{"role": "system", "content": self.tool_prompt(pack)},
                                                    {"role": "user", "content": user}],
-                                      "max_tokens": 20, "temperature": 0.7, "stop": ["\n"]}, self.tool_deadline)
+                                      "max_tokens": 20, "temperature": 0.2, "stop": ["\n"]}, self.tool_deadline)
         if not got:
             return FALLBACK
         out, ms = got
@@ -238,6 +265,18 @@ class Picker:
                or line in said)
         self.log(event="pick", kind="tool", tool=tool, line=line, ms=ms, **({"rejected": True} if bad else {}))
         return FALLBACK if bad else line
+
+    def atc_line(self, pack, tool, given, said, title):
+        lines = pack.TOOL_LINES.get(tool)
+        if not lines or not given:
+            return None
+        named, plain = lines
+        name = spoken_title(title)
+        line = fill(named, name=name) if named and name else plain
+        line = line[:1].upper() + line[1:]
+        line = None if line in said else line
+        self.log(event="pick", kind="tool", tool=f"mcp__atc__{tool}", line=line, title=title)
+        return line
 
     @safe
     async def opening(self, pack, reason):
@@ -266,7 +305,7 @@ class Picker:
             return FALLBACK
 
     def held(self, pack, tool, nth, ready):
-        kind = "again" if nth > 0 else "session" if re.search(r"atc__(send|wait|start|read)|Agent|Task", tool) \
+        kind = "again" if nth > 0 else "session" if re.search(r"atc__wait$|^(Agent|Task)$", tool) \
             else "web" if re.search(r"Web|fetch|browser|search", tool, re.I) else "any"
         return self.wording.pick(pack.PICK_HOLDS[kind], ready) or FALLBACK
 

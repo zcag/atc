@@ -129,27 +129,23 @@
  ],
  "PROGRESS": [
   [
-   "mail|gmail",
-   "Maillerine bakıyorum."
+   "atc|send|reply|react|draft|compose|write|edit|put|delete|create|cancel|submit",
+   null
   ],
   [
    "openwa|whatsapp",
    "WhatsApp'a bakıyorum."
   ],
   [
-   "web|search|fetch|browser|chrome",
+   "^Web|browser|chrome",
    "İnternete bakıyorum."
   ],
   [
-   "calendar|takvim",
+   "agenda|calendar",
    "Takvimine bakıyorum."
   ],
   [
-   "atc",
-   null
-  ],
-  [
-   "Agent|Task",
+   "^(Agent|Task)$",
    "Bunu bir session'a veriyorum."
   ],
   [

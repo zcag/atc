@@ -9,7 +9,14 @@ import (
 )
 
 func (c *Client) Find(q string, withPast bool) (sessions.Session, error) {
-	pool, err := c.Live()
+	return c.find(q, withPast, c.Live)
+}
+
+// FindRecent is Find on the server's last poll: for naming a session, not acting on it.
+func (c *Client) FindRecent(q string) (sessions.Session, error) { return c.find(q, true, c.Recent) }
+
+func (c *Client) find(q string, withPast bool, live func() ([]sessions.Session, error)) (sessions.Session, error) {
+	pool, err := live()
 	if err != nil {
 		return sessions.Session{}, err
 	}

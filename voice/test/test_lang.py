@@ -109,6 +109,17 @@ class Packs(unittest.TestCase):
         for k in tr:
             self.assertEqual(slots(tr[k]), slots(en[k]), k)
 
+    def test_a_line_from_a_tools_name_alone_claims_only_what_the_name_says(self):
+        for code in ("tr", "en"):
+            say = lambda tool: next(t for r, t in Pack(code).PROGRESS if re.search(r, tool, re.I))
+            generic = say("Bash")
+            for tool in ("mcp__openwa__MessageSendText", "mcp__mail__mail_draft", "mcp__atc__send", "Write"):
+                self.assertIsNone(say(tool), tool)
+            for tool in ("mcp__mail__search", "ToolSearch", "TaskList"):
+                self.assertEqual(say(tool), generic, tool)
+            self.assertNotEqual(say("WebSearch"), generic)
+            self.assertEqual(set(raw("tr")["TOOL_LINES"]), set(raw("en")["TOOL_LINES"]))
+
     def test_fill_leaves_his_braces_alone(self):
         self.assertEqual(fill("{a} {b}", a="{b}", b="x"), "{b} x")
 

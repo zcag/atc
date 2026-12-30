@@ -13,7 +13,7 @@ from aiohttp import web
 VOICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, VOICE)
 from langpack import Pack
-from picker import FALLBACK, Picker, Wording, bank_lines
+from picker import FALLBACK, Picker, Wording, bank_lines, spoken_title
 
 
 class Server:
@@ -132,9 +132,17 @@ class ToolLines(Rig):
         self.assertIsNone(await self.picker.tool_line(self.pack, "ToolSearch", "{}", "", []))
         self.assertEqual(self.srv.asked, [])
 
-    async def test_atc_reads_get_a_line(self):
-        self.assertEqual(await self.picker.tool_line(self.pack, "mcp__atc__state", '{"agent": "@tracker"}', "Tracker'da ne var", []),
-                         "Maillerine bakıyorum.")
+    async def test_the_model_is_never_asked_without_something_to_go_by(self):
+        for tool, given in (("Bash", ""), ("Bash", '{"command": "cd ~/x && grep -rn foo .'), ("mcp__mail__send", "")):
+            self.assertIs(await self.picker.tool_line(self.pack, tool, given, "Bana hatırlat", []), FALLBACK, tool)
+        self.assertEqual(self.srv.asked, [])
+        self.assertFalse(self.picker.off)
+
+    async def test_a_long_commands_description_reaches_the_model_and_the_command_does_not(self):
+        await self.picker.tool_line(self.pack, "Bash", json.dumps({"command": "echo " + "x" * 900, "description": 'Say "hi"'}), "", [])
+        asked = self.srv.asked[0]["messages"][1]["content"]
+        self.assertIn('"Say \\"hi\\""', asked)
+        self.assertNotIn("xxx", asked)
 
     async def test_none_is_no_line(self):
         self.srv.text = "NONE"
@@ -144,21 +152,55 @@ class ToolLines(Rig):
         for bad in ("cd ~/proj/atc && make", "Session 86f96cd1'e bakıyorum.", "Shopping ajanına yazıyorum.",
                     "Bu çok uzun bir cümle ve hiç bitmiyor gibi duruyor, gerçekten öyle", ""):
             self.srv.text = bad
-            self.assertIs(await self.picker.tool_line(self.pack, "Bash", "{}", "", []), FALLBACK, bad)
+            self.assertIs(await self.picker.tool_line(self.pack, "Bash", '{"description": "x"}', "", []), FALLBACK, bad)
             self.picker.misses = 0
 
     async def test_simdi_is_dropped_not_the_line(self):
         for said, want in (("Takipçiye bakıyorum şimdi.", "Takipçiye bakıyorum."), ("Şimdi maillerine bakıyorum.", "Maillerine bakıyorum.")):
             self.srv.text = said
-            self.assertEqual(await self.picker.tool_line(self.pack, "Bash", "{}", "", []), want)
-
-    async def test_a_session_name_is_said_as_written_without_its_dashes(self):
-        self.srv.text = "Jev-usage-lookup session'ına yazıyorum."
-        self.assertEqual(await self.picker.tool_line(self.pack, "mcp__atc__send", '{"session": "jev-usage-lookup"}', "", []),
-                         "Jev usage lookup session'ına yazıyorum.")
+            self.assertEqual(await self.picker.tool_line(self.pack, "Bash", '{"description": "x"}', "", []), want)
 
     async def test_a_repeat_falls_back(self):
-        self.assertIs(await self.picker.tool_line(self.pack, "Bash", "{}", "", ["Maillerine bakıyorum."]), FALLBACK)
+        self.assertIs(await self.picker.tool_line(self.pack, "Bash", '{"description": "x"}', "", ["Maillerine bakıyorum."]), FALLBACK)
+
+
+class SessionLines(Rig):
+    """atc's own tools: the target's title or no name at all, and no model that could pick another one."""
+
+    async def line(self, tool, given, title="", said=()):
+        got = await self.picker.tool_line(self.pack, f"mcp__atc__{tool}", given, "Bahçeye de yaz", list(said), title)
+        self.assertEqual(self.srv.asked, [])
+        return got
+
+    async def test_an_evening_of_sends_each_names_its_own_target(self):
+        for ref, title, want in (
+            ("@ops", "Ops", "Ops session'ına yazıyorum."),
+            ("0c1d2e3f", "garden's new gate and path (instead of stairs)", "Garden's new gate and path session'ına yazıyorum."),
+            ("1a2b3c4d", "chess: weekly puzzle mail, streaks and themes", "Chess: weekly puzzle mail session'ına yazıyorum."),
+            ("@garden", "Garden", "Garden session'ına yazıyorum."),
+        ):
+            self.assertEqual(await self.line("send", '{"session": "%s", "text": "On' % ref, title), want)
+
+    async def test_a_target_nobody_could_place_is_not_named(self):
+        self.assertEqual(await self.line("send", '{"session": "0c1d2e3f", "text": "'), "Session'a yazıyorum.")
+
+    async def test_an_input_that_is_not_in_yet_says_nothing(self):
+        self.assertIsNone(await self.line("send", ""))
+
+    async def test_a_repeat_or_a_tool_without_a_line_says_nothing(self):
+        self.assertIsNone(await self.line("send", '{"session": "@ops"', "Ops", ["Ops session'ına yazıyorum."]))
+        self.assertIsNone(await self.line("send", '{"session": "0c1d2e3f"', "chess: themes", ["Chess: themes session'ına yazıyorum."]))
+        self.assertIsNone(await self.line("report", "{}"))
+
+    async def test_the_other_tools(self):
+        for tool, title, want in (("read", "Ops", "Ops session'ına bakıyorum."), ("start", "", "Yeni bir session açıyorum."),
+                                  ("wait", "Ops", "Ops session'ından cevap bekliyorum."), ("later", "", "Listene ekliyorum.")):
+            self.assertEqual(await self.line(tool, "{", title), want)
+
+    def test_a_title_is_cut_never_reworded(self):
+        for title, want in (("jev-usage-lookup", "jev usage lookup"), ("The second chart on a page: give it an axis", "The second chart on a page"),
+                            ("QA", "QA"), ("", ""), ("Search drops the last letter when typing fast", "Search drops the last letter when")):
+            self.assertEqual(spoken_title(title), want)
 
 
 class Openings(Rig):
@@ -184,7 +226,8 @@ class Holds(unittest.TestCase):
     def test_kind_follows_the_tool_and_the_second_sounds_like_a_second(self):
         pack, w = Pack("tr"), Wording(os.path.join(tempfile.mkdtemp(), "s.json"))
         p = Picker("http://x", None, lambda **kw: None, w, ("d", "c"))
-        self.assertIn(p.hold(pack, "mcp__atc__send", 0, lambda t: True), [t for t, _ in pack.PICK_HOLDS["session"]])
+        self.assertIn(p.hold(pack, "mcp__atc__wait", 0, lambda t: True), [t for t, _ in pack.PICK_HOLDS["session"]])
+        self.assertIn(p.hold(pack, "mcp__atc__send", 0, lambda t: True), [t for t, _ in pack.PICK_HOLDS["any"]], "the session isn't writing yet")
         self.assertIn(p.hold(pack, "WebSearch", 0, lambda t: True), [t for t, _ in pack.PICK_HOLDS["web"]])
         self.assertIn(p.hold(pack, "Bash", 1, lambda t: True), [t for t, _ in pack.PICK_HOLDS["again"]])
         self.assertIs(p.hold(pack, "Bash", 0, lambda t: False), FALLBACK)

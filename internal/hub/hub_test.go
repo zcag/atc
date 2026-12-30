@@ -426,6 +426,45 @@ func TestToolDoneReachesThePhone(t *testing.T) {
 	}
 }
 
+func TestToolInputGoesOutOnceItSaysWhatTheCallDoes(t *testing.T) {
+	long := strings.Repeat("x", 2*toolInputEnough)
+	for _, c := range []struct {
+		tool, partial, ref string
+		enough             bool
+	}{
+		{"mcp__atc__send", `{"session": "@op`, "", false},
+		{"mcp__atc__send", `{"session": "@ops", "te`, "@ops", true},
+		{"mcp__atc__send", `{"text": "\"session\": \"@garden\" ` + long, "", false},
+		{"mcp__atc__state", `{"agent": "tracker"`, "@tracker", true},
+		{"Bash", `{"command": "` + long, "", false},
+		{"Bash", `{"command": "` + long + `", "description": "Inbox status"`, "", true},
+		{"WebSearch", `{"query": "` + long, "", true},
+	} {
+		in := toolInput{name: c.tool}
+		in.json.WriteString(c.partial)
+		if in.enough() != c.enough || in.session() != c.ref {
+			t.Errorf("%s %.40s: enough %v, session %q", c.tool, c.partial, in.enough(), in.session())
+		}
+	}
+}
+
+func TestToolInputCarriesItsTargetsTitle(t *testing.T) {
+	r := newRig(t, CallConfig{})
+	r.h.cfg.SessionTitle = func(ref string) string { return map[string]string{"0c1d2e3f": "Garden gate"}[ref] }
+	phone := r.dial("phone")
+	for ref, want := range map[string]string{"0c1d2e3f": "Garden gate", "ffffffff": ""} {
+		r.h.mu.Lock()
+		in := &toolInput{id: "t-" + ref, name: "mcp__atc__send"}
+		in.json.WriteString(`{"session": "` + ref + `", "text": "hel`)
+		r.h.sendToolInput(&turn{route: "phone", tool: in})
+		r.h.mu.Unlock()
+		es := phone.until("tool_input")
+		if e := es[len(es)-1]; e.ID != "t-"+ref || e.Title != want {
+			t.Fatalf("%s: %+v", ref, e)
+		}
+	}
+}
+
 func TestJoinRoutesToNewest(t *testing.T) {
 	r := newRig(t, CallConfig{})
 	atc, wa := r.dial("atc"), r.dial("whatsapp")

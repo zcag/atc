@@ -4,7 +4,7 @@
 // ws /ws?channel=<name>
 //
 //	in:  {"type":"message","text":...}  {"type":"note","text":...}  {"type":"interrupt"}
-//	out: text{delta} tool{name} block{text} read joined held done{interrupted,subtype} error{error} notice{text}
+//	out: text{delta} tool{id,name} tool_input{id,name,text,title} block{text} read joined held done{interrupted,subtype} error{error} notice{text}
 //
 // ws /events gets every event of every channel, each with its channel.
 package hub
@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -58,6 +59,8 @@ type Config struct {
 	Mode func(channel string) string
 	// News is what changed in atc since it was last asked, or with full how things stand; "" for nothing.
 	News func(full bool) string
+	// SessionTitle is the title of the one session or agent a tool call names, "" when that isn't certain.
+	SessionTitle func(ref string) string
 
 	Reset startover.Policy
 	// KeepWarm keeps the prompt cache from expiring while the conversation sits idle, for up to that long
@@ -82,6 +85,8 @@ type Event struct {
 	Channel     string `json:"channel,omitempty"`
 	Delta       string `json:"delta,omitempty"`
 	Name        string `json:"name,omitempty"`
+	ID          string `json:"id,omitempty"`
+	Title       string `json:"title,omitempty"`
 	Text        string `json:"text,omitempty"`
 	Error       string `json:"error,omitempty"`
 	Interrupted bool   `json:"interrupted,omitempty"`
@@ -124,12 +129,42 @@ type turn struct {
 }
 
 type toolInput struct {
-	name string
-	json strings.Builder
-	sent bool
+	id, name string
+	json     strings.Builder
+	sent     bool
 }
 
 const toolInputEnough = 240
+
+var (
+	inputSession     = regexp.MustCompile(`"(session|agent)"\s*:\s*("(?:[^"\\]|\\.)*")`)
+	inputDescription = regexp.MustCompile(`"description"\s*:\s*"(?:[^"\\]|\\.)*"`)
+)
+
+// enough is whether the input so far says what the call does: whom an atc tool is for, what a command is described as.
+// The start of either's text says nothing about that, and a line written from it named the wrong session.
+func (t *toolInput) enough() bool {
+	switch {
+	case strings.HasPrefix(t.name, "mcp__atc__"):
+		return inputSession.MatchString(t.json.String())
+	case t.name == "Bash":
+		return inputDescription.MatchString(t.json.String())
+	}
+	return t.json.Len() >= toolInputEnough
+}
+
+func (t *toolInput) session() (ref string) {
+	if !strings.HasPrefix(t.name, "mcp__atc__") {
+		return ""
+	}
+	if m := inputSession.FindStringSubmatch(t.json.String()); m != nil {
+		json.Unmarshal([]byte(m[2]), &ref)
+		if m[1] == "agent" && ref != "" && !strings.HasPrefix(ref, "@") {
+			ref = "@" + ref
+		}
+	}
+	return ref
+}
 
 type sub struct {
 	channel string
@@ -580,6 +615,7 @@ type line struct {
 		Type         string `json:"type"`
 		ContentBlock struct {
 			Type string `json:"type"`
+			ID   string `json:"id"`
 			Name string `json:"name"`
 		} `json:"content_block"`
 		Delta struct {
@@ -755,13 +791,13 @@ func (h *Hub) stream(l line) {
 			if l.Parent == "" {
 				t.tools++
 			}
-			t.tool = &toolInput{name: ev.ContentBlock.Name}
-			h.emit(Event{Type: "tool", Channel: t.route, Name: ev.ContentBlock.Name})
+			t.tool = &toolInput{id: ev.ContentBlock.ID, name: ev.ContentBlock.Name}
+			h.emit(Event{Type: "tool", Channel: t.route, ID: ev.ContentBlock.ID, Name: ev.ContentBlock.Name})
 		}
 	case "content_block_delta":
 		if ev.Delta.Type == "input_json_delta" && t.tool != nil {
 			t.tool.json.WriteString(ev.Delta.PartialJSON)
-			if t.tool.json.Len() >= toolInputEnough {
+			if t.tool.enough() {
 				h.sendToolInput(t)
 			}
 			return
@@ -788,13 +824,25 @@ func (h *Hub) stream(l line) {
 }
 
 // sendToolInput passes the tool call's input on once, as soon as there is enough of it to say what the call does (a long
-// message to a session streams for seconds), so a channel can say what the tool is doing; it may end mid-JSON.
+// message to a session streams for seconds), so a channel can say what the tool is doing; it may end mid-JSON. A session
+// it names is looked up off the lock, so the event can come after a later tool's: its ID says whose it is.
 func (h *Hub) sendToolInput(t *turn) {
 	if t.tool.sent {
 		return
 	}
 	t.tool.sent = true
-	h.emit(Event{Type: "tool_input", Channel: t.route, Name: t.tool.name, Text: t.tool.json.String()})
+	e := Event{Type: "tool_input", Channel: t.route, ID: t.tool.id, Name: t.tool.name, Text: t.tool.json.String()}
+	ref := t.tool.session()
+	if ref == "" || h.cfg.SessionTitle == nil {
+		h.emit(e)
+		return
+	}
+	go func() {
+		e.Title = h.cfg.SessionTitle(ref)
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		h.emit(e)
+	}()
 }
 
 func (h *Hub) emit(e Event) {

@@ -107,8 +107,14 @@ which slows a Higgs render by 1% loaded and 3% at four picks a second.
 - **Fillers** say nothing: the model only picks the kind of sound for the turn (looking, thinking, waiting on a request,
   listening, a complaint) or none for a bare yes, asked when the turn is sent so the answer is in by `--ack-ms`.
 - **Greetings** by the clock and how long ago the last call ended (not for guests).
-- **Tool lines** are written by the model from the tool call itself (the hub's `tool_input` event: the input, and for
-  Bash the assistant's own description), 2 to 5 words, a session's name said as it is written (never translated, dashes as spaces); only housekeeping (tool lookups, todo lists) gets none. A written line
+- **Tool lines** say what a tool call is doing, and only what its input says (the hub's `tool_input` event, sent once
+  enough of the input has streamed: whom an atc tool is for, a command's `description`). atc's own tools take a fixed
+  line from the pack's `TOOL_LINES` with the target's title, which the hub looks up (`title`) and `spoken_title` cuts
+  short; a target it can't place is not named, and no input in time is no line. The rest are written by the model, 2 to 5
+  words, for Bash from the assistant's own description alone. Without either the pack's `PROGRESS` line plays, which claims
+  no more than the tool's name does. The model must never be asked with less: given just `mcp__atc__send` it copied its
+  prompt's first example, so sends to anyone were announced as going to one session. Only housekeeping (tool lookups, todo
+  lists) gets no line. A written line
   may follow a filler, and the filler waits while one is coming. **On trial since 2026-11-08:** atc's read tools
   (`mcp__atc__read`, `state`, `sessions`...) get a line too. That reverses the user's decision of 2026-11-01 to keep
   them quiet (the one fixed «Session'lara erişiyorum.» on nearly every turn was the most repeated line); the written

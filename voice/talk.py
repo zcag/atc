@@ -290,10 +290,12 @@ class HubBrain:
             if e["type"] == "done":
                 self.busy = False
                 return
+            if e["type"] == "tool":
+                self.tool_id = e.get("id")
             if e["type"] in ("text", "tool", "tool_done"):
                 yield e["type"], e.get("delta", e.get("name", ""))
             elif e["type"] == "tool_input":
-                yield "tool_input", e.get("text", "")
+                yield "tool_input", e
 
     def interrupt(self):
         if self.busy and self.ws and not self.ws.closed:
@@ -1002,7 +1004,7 @@ class Talk:
             if wants_ack and self.picker and not self.picker.off else None
         ack = asyncio.create_task(self.ack_later(lambda: first and not reply and not (progress and not progress.done()), chosen) if wants_ack else asyncio.sleep(0))
         hold = asyncio.create_task(self.hold_on())
-        progress, given, order = None, None, asyncio.Lock()
+        progress, given, given_id, order = None, None, None, asyncio.Lock()
 
         async def speak(sentence, gap=False):
             nonlocal first
@@ -1030,16 +1032,16 @@ class Talk:
                 self.queue(item, head or b"", last=True, rate=rate)
 
         async def tool_progress(name, banked):
-            """The picker writes what the tool is doing once its input is in (or after picker_input_ms from its name
-            alone); a miss or a rejected line plays the pack's line instead. Said only while nothing of the reply
+            """The picker says what the tool is doing once its input is in. An input later than picker_input_ms, a miss
+            or a rejected line plays the pack's line instead, which claims nothing the tool's name doesn't. Said only while nothing of the reply
             has been, and the tool is still open. A written line may follow a filler (on a call «Dur bir bakayım.»
             0.2 s after the tool started kept «Jev kullanımına yazıyorum.» out for the canned gap), and the filler
             waits while one is coming; the pack's line keeps the gap, so «Bakıyorum.» never stacks on «Bakayım.»."""
             try:
                 got = await asyncio.wait_for(asyncio.shield(given), self.a.picker_input_ms / 1000)
             except TimeoutError:
-                got = ""
-            line = await self.picker.tool_line(p, name, got[:400], text, self.tool_said)
+                got = {}
+            line = await self.picker.tool_line(p, name, got.get("text", ""), text, self.tool_said, got.get("title", ""))
             if line is FALLBACK:
                 line = banked
             if line and first and not reply and self.tools_open and (line != banked or not self.canned_lately()):
@@ -1050,6 +1052,10 @@ class Talk:
 
         try:
             async for kind, value in self.brain.turn(sent):
+                if kind == "tool_input":
+                    if given and not given.done() and value.get("id") == given_id:
+                        given.set_result(value)
+                    continue
                 if kind != "text" and self.hangup.search(reply):
                     break
                 if "llm_first" not in timing and value.strip():
@@ -1065,15 +1071,11 @@ class Talk:
                         await speak(spoken(buf))
                         buf = ""
                     elif first and (not progress or progress.done()) and self.picker and not self.picker.off:
-                        given = asyncio.get_running_loop().create_future()
+                        given, given_id = asyncio.get_running_loop().create_future(), getattr(self.brain, "tool_id", None)
                         progress = asyncio.create_task(tool_progress(value, banked))
                     elif first and banked and not self.canned_lately():
                         self.canned_at = time.monotonic()
                         await speak(banked)
-                    continue
-                if kind == "tool_input":
-                    if given and not given.done():
-                        given.set_result(value)
                     continue
                 if kind == "tool_done":
                     self.tools_open = max(0, self.tools_open - 1)
@@ -1852,7 +1854,7 @@ if __name__ == "__main__":
     p.add_argument("--picker-greet-ms", type=int, default=400, help="ms the picker gets to choose the greeting")
     p.add_argument("--picker-tool-ms", type=int, default=1200, help="ms the picker gets to write a tool line")
     p.add_argument("--picker-opening-ms", type=int, default=1500, help="ms the picker gets to write the opening of a call delta makes, while it rings")
-    p.add_argument("--picker-input-ms", type=int, default=1000,help="ms to wait for a tool's input before the picker writes from its name alone")
+    p.add_argument("--picker-input-ms", type=int, default=1800, help="ms to wait for a tool's input before the pack's own line plays")
     p.add_argument("--back-min", type=float, default=0,help="the user gets casual greetings (GREETING_HIM), short ones (GREETING_BACK) within this many minutes of their last call; 0 = GREETING for everyone")
     p.add_argument("--topic-pause-ms", type=int, default=0, help="extra silence before a piece that starts a new topic (paragraph break or TOPIC); 0 = off")
     p.add_argument("--bye-wait-ms", type=int, default=0, help="after a goodbye, wait this long for theirs before hanging up (0 = 0.5 s, the old way)")
