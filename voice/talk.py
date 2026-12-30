@@ -185,6 +185,7 @@ class HubBrain:
         self.a, self.http, self.ws, self.busy, self.events = args, http, None, False, asyncio.Queue()
         self.channel, self.guest, self.brief = "phone", None, None
         self.base, self.on_knock = args.hub + (f"/lines/{line}" if line else ""), on_knock
+        self.asked, self.taken, self.unanswered, self.failed = None, False, False, ""
 
     async def as_guest(self, name):
         self.channel, self.guest = "guest-call", name
@@ -206,11 +207,52 @@ class HubBrain:
         async for msg in ws:
             if msg.type == aiohttp.WSMsgType.TEXT:
                 e = json.loads(msg.data)
+                self.follow(e)
                 if e["type"] == "knock":
                     self.on_knock and self.on_knock(e.get("text", ""))
                 else:
                     self.events.put_nowait(e)
+        self.failed = self.failed or "the hub's connection is gone"
         self.events.put_nowait({"type": "done", "lost": True})
+
+    def follow(self, e):
+        """What each event says about the turn being waited on: taken (Claude Code has read it), answered, or failed."""
+        kind = e["type"]
+        if kind in ("read", "turn"):
+            self.taken = True
+        elif kind in ("text", "tool", "tool_done"):
+            self.asked = None
+            self.unanswered = self.unanswered and kind != "text"
+        elif kind == "error":
+            self.failed = e.get("error") or "error"
+        elif kind == "done":
+            if self.unanswered and not e.get("interrupted"):
+                self.failed = f"its turn ended with no words ({e.get('subtype', '')})"
+            self.asked, self.unanswered = None, False
+
+    def fresh(self):
+        self.asked, self.taken, self.unanswered, self.failed = None, False, False, ""
+
+    async def silent(self, wait, thinking):
+        """Why nobody answers here, "" while someone may still: a turn that failed, one no Claude took in wait seconds, or
+        one taken that said and did nothing for thinking seconds. Counted from the first turn left without an answer, so
+        them saying «alo?» meanwhile does not start it over."""
+        if self.failed or not self.asked:
+            return self.failed
+        waited = time.monotonic() - self.asked
+        if waited >= wait and not self.taken:
+            st = await self.status()
+            self.taken = bool(st and st.get("alive") and st.get("owners"))
+            if not self.taken:
+                return f"nothing took the turn in {waited:.0f} s"
+        return f"no answer in {waited:.0f} s" if waited >= thinking else ""
+
+    async def status(self):
+        try:
+            async with self.http.get(f"{self.base}/status", timeout=aiohttp.ClientTimeout(total=2)) as r:
+                return await r.json()
+        except Exception:
+            return None
 
     async def quiet(self):
         """Until the hub has no turn of this channel running or queued (`owners`/`pending` in its status), up to 10 s.
@@ -218,16 +260,15 @@ class HubBrain:
         English answer to the last call's end note was still streaming when an app call's opening was sent, and the
         opening took that text, and its done, for its own, so they heard it first."""
         for _ in range(100):
-            try:
-                async with self.http.get(f"{self.base}/status", timeout=aiohttp.ClientTimeout(total=2)) as r:
-                    st = await r.json()
-            except Exception:
+            if not (st := await self.status()):
                 return
+            self.taken = self.taken or bool(st.get("owners"))
             if self.channel not in (st.get("owners") or []) + (st.get("pending") or []):
                 return
             await asyncio.sleep(0.1)
 
     async def turn(self, text):
+        self.asked = self.asked or time.monotonic()
         await self.start()
         while self.busy:
             if (await self.events.get())["type"] == "done":
@@ -240,6 +281,9 @@ class HubBrain:
             text = f"[guest {self.guest} on the phone] {text}"
             if self.brief:
                 text, self.brief = f"{self.brief}\n{text}", None
+        if self.taken or not self.asked:
+            self.asked = time.monotonic()
+        self.taken, self.unanswered = False, True
         await self.ws.send_str(json.dumps({"type": "message", "text": text}))
         while True:
             e = await self.events.get()
@@ -273,6 +317,7 @@ class Talk:
         self.brains = {None: self.brain}
         self.who, self.title, self.line_voices, self.line_since = None, ASSISTANT, {}, 0.0
         self.first_line, self.moving, self.leaving, self.knock = None, False, False, ""
+        self.watching = None
         self.packs, self.names, self.lang = args.packs, saved_names(SETTINGS), first_language(SETTINGS, args.packs, args.lang)
         self.picker = Picker(args.picker, http, self.log, Wording(os.path.join(args.out, "picker-said.json")),
                              (self.names[0] or "delta", self.names[1] or "the caller"), args.picker_ms, args.picker_greet_ms,
@@ -1137,7 +1182,21 @@ class Talk:
                 out.append(f"{'them' if h['role'] == 'user' else 'answer'}: {text[:240]}")
         return " / ".join(out) or "-"
 
-    async def move_line(self, to):
+    async def watch_line(self, brain):
+        """An agent's line that gives no answer brings them back to the assistant with a word, instead of silence."""
+        while self.brain is brain:
+            if why := await brain.silent(self.a.line_wait_ms / 1000, self.a.line_think_ms / 1000):
+                if self.brain is brain:
+                    self.log(event="line-silent", line=self.who, why=why)
+                    self.brains.pop(self.who, None)
+                    await self.move_line(ASSISTANT, silent=True)
+                    brain.interrupt()
+                    await asyncio.sleep(0)
+                    await brain.finish(None)
+                return
+            await asyncio.sleep(0.25)
+
+    async def move_line(self, to, silent=False):
         """Moves the call to an agent's conversation, or back to the assistant: the same talker, ears and turn-taking,
         another brain and voice. A brain moved away from keeps its turn running, its work isn't cut, and stays open
         until the call ends, so coming back is instant."""
@@ -1164,7 +1223,7 @@ class Talk:
         self.leaving = False
         if self.talking():
             self.interrupt_quietly()
-        if was.busy:
+        if was.busy and not silent:
             await was.send("note", p.LINE_LEFT)
         if to and to not in self.brains:
             self.brains[to] = HubBrain(self.a, self.http, to)
@@ -1172,15 +1231,23 @@ class Talk:
         self.title, self.line_voices = (info.get("title") or to) if to else ASSISTANT, (info.get("voices") or {}) if to else {}
         self.line_since = time.monotonic() if to else 0.0
         self.voices, self.cache = self.picked(), {}
-        await self.brains[None].send("line", to or "")
         self.log(event="line", to=to or ASSISTANT, voices=self.voices)
         self.show(line=to or ASSISTANT, title=self.title, person=info.get("person") or "", background=info.get("background") or "", color=info.get("color") or "", moving=False, said="", you="", **({"knock": ""} if not to else {}))
         if not to:
             self.knock = ""
         self.say("", self.beep(bool(to)))
+        if silent:
+            line = fill(p.LINE_SILENT, name=title)
+            self.say(line, b"".join([c async for c in self.tts(line)]))
+        await self.brains[None].send("line", to or "")
         asyncio.create_task(self.render(self.phrases(), idle=True))
+        if to:
+            self.brain.fresh()
+            self.watching = asyncio.create_task(self.watch_line(self.brain))
         minutes = max(1, round((time.monotonic() - since) / 60)) if since else 0
-        await self.turn_about((fill(p.LINE_TO, was=title, said=said) if to else fill(p.LINE_BACK_TO, was=title, minutes=minutes, said=said)) + p.LINE_LANG)
+        note = fill(p.LINE_TO, was=title, said=said) if to else fill(p.LINE_SILENT_TO, name=title, line=line, said=said) if silent \
+            else fill(p.LINE_BACK_TO, was=title, minutes=minutes, said=said)
+        await self.turn_about(note + p.LINE_LANG)
 
     def interrupt_quietly(self):
         while not self.outbox.empty():
@@ -1598,6 +1665,8 @@ def not_picked_up(talk):
 
 
 async def tell_brain_over(talk, note):
+    if talk.watching:
+        talk.watching.cancel()
     for name, brain in talk.brains.items():
         if name:
             await brain.finish(talk.pack.CALL_ENDED + talk.pack.LINE_OVER if note else None)
@@ -1793,6 +1862,8 @@ if __name__ == "__main__":
     p.add_argument("--progress-ms", type=int, default=8000, help="ms of quiet while a tool runs before a 'still on it' line")
     p.add_argument("--progress-every-ms", type=int, default=15000)
     p.add_argument("--progress-max", type=int, default=2, help="'still on it' lines per turn at most")
+    p.add_argument("--line-wait-ms", type=int, default=8000, help="on an agent's line: ms for its Claude to take a turn before they come back to the assistant (healthy lines said their first word 2.4 to 6.1 s after a move)")
+    p.add_argument("--line-think-ms", type=int, default=30000, help="... and ms for a turn it took to say or do anything")
     p.add_argument("--greet-wait-ms", type=int, default=6000, help="call in: ms the greeting waits at most for the far end's audio to start")
     p.add_argument("--greet-wait-app-ms", type=int, default=2000, help="call in on the app line: ms the greeting waits at most for the phone's mic audio to start")
     p.add_argument("--hold-ms", type=int, default=1500, help="call out: ms after they pick up before the opening plays if they say nothing")

@@ -6,12 +6,15 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/coder/websocket"
 	"github.com/coder/websocket/wsjson"
+
+	"github.com/zcag/atc/internal/claude"
 )
 
 func lineRig(t *testing.T, open OpenLine) (*Hub, *httptest.Server) {
@@ -159,5 +162,35 @@ func TestCallKnocksWhileOnALine(t *testing.T) {
 	c.until("done")
 	if h.Status().Call != "" {
 		t.Fatalf("the knock's reason was not delivered: %+v", h.Status())
+	}
+}
+
+func TestLineRunsOnTheAccountThatKeepsItsConversation(t *testing.T) {
+	work, other, dir := t.TempDir(), t.TempDir(), t.TempDir()
+	if err := claude.SetProfiles([]claude.Profile{{Name: "work", Dir: work, Paths: []string{dir}}}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { claude.SetProfiles(nil) })
+	kept, fresh := NewID(), NewID()
+	os.MkdirAll(filepath.Join(work, "projects", "p"), 0o755)
+	os.WriteFile(filepath.Join(work, "projects", "p", kept+".jsonl"), []byte("{}\n"), 0o644)
+	bin := filepath.Join(t.TempDir(), "claude")
+	os.WriteFile(bin, []byte("#!/bin/sh\necho \"$CLAUDE_CONFIG_DIR $*\" > \"$0.ran\"\nexec cat >/dev/null\n"), 0o755)
+	for _, c := range []struct{ sid, dir, flag string }{{kept, other, "--resume " + kept}, {fresh, dir, "--session-id " + fresh}} {
+		os.Remove(bin + ".ran")
+		h := New(Config{Bin: bin, Dir: c.dir, State: t.TempDir()})
+		h.saveSID(c.sid)
+		if err := h.Start(); err != nil {
+			t.Fatal(err)
+		}
+		var ran string
+		for end := time.Now().Add(5 * time.Second); !strings.HasSuffix(ran, "\n") && time.Now().Before(end); time.Sleep(10 * time.Millisecond) {
+			b, _ := os.ReadFile(bin + ".ran")
+			ran = string(b)
+		}
+		h.Stop()
+		if !strings.HasPrefix(ran, work+" ") || !strings.Contains(ran, c.flag) {
+			t.Errorf("claude ran as %q, want account %s and %s", ran, work, c.flag)
+		}
 	}
 }

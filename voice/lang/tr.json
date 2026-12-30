@@ -45,6 +45,8 @@
   "LINE_BACK": "\\basistan\\w*\\s+(geri\\s+)?(dön\\w*|geç\\w*|bağla\\w*|ver\\w*|aç\\w*)|\\b{assistant}\\W?\\s?(y?[aeıiuü])?\\s+(geri\\s+)?(dön\\w*|geç\\w*|bağla\\w*)|\\b(geri\\s+dön|dön)\\w*\\s+(asistan|{assistant})\\w*|\\bback to (the )?assistant\\b",
   "LINE_TO": "[Hat az önce sana geçti: {user} seni istedi, şu an seni duyuyor. Hemen öncesinde {was} ile: {said}. Sana bir şey sorduysa cevapla, sormadıysa kısaca hatta olduğunu söyle.]",
   "LINE_BACK_TO": "[Hat yaklaşık {minutes} dakika sonra {was} tarafından sana döndü, {user} şu an seni duyuyor. Orada son konuşulan: {said}. Döndüğünü tek kısa cümleyle söyle, duyması gereken bir şey varsa onu da; o konuşmayı ancak isterse oku.]",
+  "LINE_SILENT": "{name} cevap vermiyor, ben geri geldim.",
+  "LINE_SILENT_TO": "[Hattı {name} tarafına geçirdin ama orada kimse cevap vermedi, hat kendiliğinden sana döndü. {user} şu an seni duyuyor ve az önce senin sesinden «{line}» duydu: tekrar etme. Son konuşulan: {said}. Tek kısa cümleyle, sorduğu şeye cevap verebiliyorsan ver, yoksa {name} için mesaj iletmeyi öner.]",
   "LINE_LANG": " [Görüşme şu an Türkçe: Türkçe konuş.]",
   "LINE_BUSY": "[Hattı {name} tarafına geçirmeye çalıştın ama şu an bir işin ortasında ({doing}). Hat sende kalıyor. Bunu bir cümleyle söyle, mesaj iletmeyi ya da işi bitince tekrar denemeyi öner.]",
   "LINE_OFF": "[Hattı {name} tarafına geçirmeye çalıştın ama telefonda konuşamıyor. Hat sende kalıyor. Bunu bir cümleyle söyle.]",

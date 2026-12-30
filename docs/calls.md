@@ -129,6 +129,9 @@ that same call, and hand it back.
 - **Busy or asleep.** An agent in the middle of a turn, or waiting on a permission prompt, can't take the line: it
   stays where it is, and the one you are talking to says so and offers to pass a message. One that is stopped or
   has no conversation yet starts in a few seconds.
+- **No answer.** An agent whose Claude doesn't take the turn within 8 s (`--line-wait-ms`), takes it and says or does
+  nothing for 30 s (`--line-think-ms`), or fails, loses the line: the assistant says at once that it isn't answering and
+  carries on from what you last said. `line-silent` in `turns.jsonl` says why.
 - **What you miss.** While you talk to an agent, reports still reach the assistant, who is told you are elsewhere,
   and the next time you are back it tells you what you need to hear. `atc call` from anything rings on the line
   instead (outcome `knocked`): two notes and one sentence in the assistant's voice at the next pause.

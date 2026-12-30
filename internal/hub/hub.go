@@ -264,7 +264,7 @@ func (h *Hub) start() error {
 	}
 	cmd := exec.Command(h.cfg.Bin, args...)
 	cmd.Dir, cmd.Stderr = cmp.Or(startedIn(h.sid), h.cfg.Dir), os.Stderr
-	cmd.Env = claude.Env(cmd.Dir)
+	cmd.Env = claude.StartEnv(h.sid, cmd.Dir)
 	in, err := cmd.StdinPipe()
 	if err != nil {
 		return err

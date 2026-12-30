@@ -58,6 +58,16 @@ func (p Profile) Home() string {
 	return p.Dir
 }
 
+// StartEnv is the environment for a claude process atc starts in dir on the conversation sid: its account's, so a
+// conversation another account keeps is found, and a new one starts on dir's account.
+func StartEnv(sid, dir string) []string {
+	p := ProfileFor(dir)
+	if t := Transcript(sid); t != "" {
+		p = ProfileOfFile(t)
+	}
+	return append(Env(dir), p.Env()...)
+}
+
 func (p Profile) Projects() string { return filepath.Join(p.Home(), "projects") }
 
 // Env is what a claude process needs in its environment to run as this profile.
