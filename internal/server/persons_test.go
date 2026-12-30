@@ -246,6 +246,7 @@ func TestAgentPersonKeepsTheRestOfAgentJSON(t *testing.T) {
 	if err := json.Unmarshal(b, &got); err != nil || got["person"] != "a" || got["talk"] != true || got["extra"] == nil {
 		t.Fatalf("%d %s", rec.Code, b)
 	}
+	rig.do(t, "DELETE", "/api/call/persons/a", "", 409)
 	rec = httptest.NewRecorder()
 	rig.mux.ServeHTTP(rec, httptest.NewRequest("POST", "/api/agents/focus/person", strings.NewReader(`{"person":""}`)))
 	b, _ = os.ReadFile(filepath.Join(folder, "agent.json"))

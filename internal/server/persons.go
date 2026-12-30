@@ -285,6 +285,9 @@ func (s *Server) callPersonDelete(w http.ResponseWriter, r *http.Request) {
 		if d.find(id) == nil {
 			return statusErr{http.StatusNotFound, "no such person"}
 		}
+		if name := s.personAgent(id); name != "" {
+			return statusErr{http.StatusConflict, name + " is this person on calls: give it another one first"}
+		}
 		d.Persons = slices.DeleteFunc(d.Persons, func(p Person) bool { return p.ID == id })
 		for lang, used := range d.Langs {
 			if used == id {
@@ -293,6 +296,15 @@ func (s *Server) callPersonDelete(w http.ResponseWriter, r *http.Request) {
 		}
 		return nil
 	})
+}
+
+// personAgent is the label of an agent that is this person, "" when none is.
+func (s *Server) personAgent(id string) string {
+	all := s.agentList()
+	if i := slices.IndexFunc(all, func(a Agent) bool { return a.Person == id }); i >= 0 {
+		return all[i].label()
+	}
+	return ""
 }
 
 // callPersonPick makes a person the assistant in one language: its voice from the next reply, its character as soon as
