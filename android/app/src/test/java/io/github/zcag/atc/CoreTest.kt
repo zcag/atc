@@ -17,15 +17,22 @@ class CoreTest {
 
     @Test fun sentencesInARowAreOneTurn() {
         var log = emptyList<Calls.Turn>()
-        for ((you, said) in listOf("hi" to "", "" to "One.", "" to "Two.", "more" to "", "" to "Three.")) log = Calls.logged(log, you, said, "Assistant")
+        for ((you, said) in listOf("hi" to "", "" to "One.", "" to "Two.", "more" to "", "" to "Three.")) log = Calls.logged(log, you, false, said, "Assistant")
         assertEquals(listOf(listOf("hi"), listOf("One.", "Two."), listOf("more"), listOf("Three.")), log.map { it.parts })
         assertEquals(listOf(true, false, true, false), log.map { it.yours })
     }
 
+    @Test fun wordsSaidOnAfterAPauseStandInForTheFirstOnes() {
+        var log = Calls.logged(emptyList(), "so", false, "Let me see.", "Assistant")
+        log = Calls.logged(log, "so what", true, "", "Assistant")
+        assertEquals(listOf(listOf("so what"), listOf("Let me see.")), log.map { it.parts })
+        assertEquals(listOf("so what now"), Calls.yours(log, "so what now", true).first().parts)
+    }
+
     @Test fun aMovedLineKeepsTheLogAndStartsItsOwnTurn() {
-        val log = Calls.logged(emptyList(), "", "Moving you.", "Assistant")
-        assertEquals(log, Calls.logged(log, "", "", "Tracker"))
-        assertEquals(listOf("Assistant", "Tracker"), Calls.logged(log, "", "Hello.", "Tracker").map { it.who })
+        val log = Calls.logged(emptyList(), "", false, "Moving you.", "Assistant")
+        assertEquals(log, Calls.logged(log, "", false, "", "Tracker"))
+        assertEquals(listOf("Assistant", "Tracker"), Calls.logged(log, "", false, "Hello.", "Tracker").map { it.who })
     }
 
     @Test fun aLongCallKeepsItsLatestTurns() {

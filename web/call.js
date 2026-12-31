@@ -211,6 +211,7 @@ function persona(o) {
   face = {
     state: o.state || face.state,
     hearing: has("hearing") ? o.hearing || "" : has("you") ? "" : face.hearing,
+    again: has("hearing") ? !!o.again : face.again,
     you: has("you") ? o.you : face.you,
     said: has("said") ? o.said : face.said,
     tool: o.tool || face.tool,

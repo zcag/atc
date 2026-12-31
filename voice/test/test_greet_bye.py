@@ -149,8 +149,16 @@ class HangUp(unittest.IsolatedAsyncioTestCase):
         await self.run_reply(t)
         self.assertEqual(t.cmds, [{"cmd": "hangup"}])
         self.assertEqual(t.said, ["Tamamdır, WhatsApp'tan yazarım.", "Görüşürüz."])
-        self.assertEqual(t.brain.taken, 2)
+        self.assertEqual(t.brain.taken, 1)
         self.assertFalse(t.brain.interrupted)
+
+    async def test_the_line_moves_when_the_words_are_said_though_work_follows(self):
+        t = replying([("text", "Tamam, bağlıyorum. [LI"), ("text", "NE:@ops] Sonra bakarım."), ("tool", "Bash")])
+        t.moves = []
+        t.ask_line = t.moves.append
+        await self.run_reply(t, "Ops'a bağla")
+        self.assertEqual((t.moves, t.said, t.cmds), (["ops"], ["Tamam, bağlıyorum."], []))
+        self.assertEqual((t.brain.taken, t.brain.interrupted), (2, False))
 
     async def test_a_voice_picked_mid_reply_speaks_the_rest_of_it(self):
         t = replying([("text", "Bakıyorum şimdi hemen. "), ("tool", "Bash"), ("tool_done", ""), ("text", "Nasıl, böyle daha mı iyi? "), ("text", "[KAPAT]"), ("tool", "Bash")])

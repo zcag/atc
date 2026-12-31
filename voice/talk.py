@@ -300,6 +300,13 @@ class HubBrain:
             elif e["type"] == "tool_input":
                 yield "tool_input", e
 
+    def working(self):
+        """Whether its turn still runs, for one nobody listens to any more: a reply that moves the line or hangs up is
+        left at its tag, and what comes after it is work they don't wait for."""
+        while self.busy and not self.events.empty():
+            self.busy = self.events.get_nowait()["type"] != "done"
+        return self.busy
+
     def interrupt(self):
         if self.busy and self.ws and not self.ws.closed:
             asyncio.ensure_future(self.ws.send_str(json.dumps({"type": "interrupt"})))
@@ -506,8 +513,9 @@ class Talk:
         return run[-1] / len(words)
 
     def show(self, **kw):
-        """What the app's call screen shows: the state, what they are saying, what delta says, the tool it uses, and always
-        the language, so a screen opened mid-call or back from a dropped line draws the right person."""
+        """What the app's call screen shows: the state, what they are saying (again: it is their last words and more, so it
+        takes the place of those), what delta says, the tool it uses, and always the language, so a screen opened mid-call
+        or back from a dropped line draws the right person."""
         if self.app:
             asyncio.ensure_future(self.send_cmd({"cmd": "persona", "lang": self.lang, **kw}))
 
@@ -534,7 +542,7 @@ class Talk:
             heard = self.stt.partial(self.lang)
             if heard and heard != self.heard_shown:
                 self.heard_shown = heard
-                self.show(hearing=heard)
+                self.show(hearing=heard, again=bool(self.unfinished))
 
     @property
     def frame(self):
@@ -1011,8 +1019,8 @@ class Talk:
             self.log(event="line-check", text=text, **timing)
             self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": p.LINE_OK}]
             return
-        sent = (text + also).strip()
-        if self.unfinished:
+        sent, again = (text + also).strip(), bool(self.unfinished)
+        if again:
             sent = fill(p.HALF_SENT, text=sent)
         elif self.cut and self.heard is not None:
             sent = fill(p.CUT_OFF, heard=self.heard, text=sent)
@@ -1024,7 +1032,7 @@ class Talk:
         self.cut, self.heard, self.unfinished = False, None, text
         self.log(event="user", text=sent, **timing)
         if not self.moving:
-            self.show(you=text)
+            self.show(you=text, again=again)
         self.history += [{"role": "user", "content": sent}, {"role": "assistant", "content": ""}]
         self.spoken = []
         reply, buf, first, after = "", "", True, ""
@@ -1116,6 +1124,8 @@ class Talk:
                 self.tools_open = 0
                 buf += value
                 reply += value
+                if leaving := LINE_TAG.search(reply) or self.hangup.search(reply):
+                    buf = buf[:max(0, len(buf) - len(reply) + leaving.start())]
                 self.history[-1]["content"] = reply
                 if tag := LANG_TAG.search(buf):
                     buf = buf.replace(tag.group(), "")
@@ -1127,6 +1137,8 @@ class Talk:
                     gap = not first and self.topic_starts(after, buf)
                     sentence, after, buf = buf[:cut].strip(), buf[max(0, cut - 2):cut], buf[cut:]
                     await speak(spoken(sentence), gap)
+                if leaving:
+                    break
             if spoken(buf):
                 await speak(spoken(buf), not first and self.topic_starts(after, buf))
         except asyncio.CancelledError:
@@ -1270,7 +1282,7 @@ class Talk:
         self.leaving = False
         if self.talking():
             self.interrupt_quietly()
-        if was.busy and not silent:
+        if was.working() and not silent:
             await was.send("note", p.LINE_LEFT)
         if to and to not in self.brains:
             self.brains[to] = HubBrain(self.a, self.http, to)

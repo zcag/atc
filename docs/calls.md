@@ -127,7 +127,7 @@ that same call, and hand it back.
   speaks first, knowing what was just said. With `"person": "<id>"` in its `agent.json` it has that person's voices
   and avatar. The app shows its name. With `"language": "en"` the call switches to that language while you are on
   its line, and with it to whoever the assistant is in that language when the agent has no person of its own; leaving
-  brings back the language you were in. A stop word in the language you came from still stops it. An app that loses its connection during a move is told who is on the line when it
+  brings back the language you were in. A stop word in the language you came from still stops it. The line moves (and a call hangs up) once the words before the reply's tag are said; whatever the agent still does in that turn goes on without you. An app that loses its connection during a move is told who is on the line when it
   is back.
 - **Busy or asleep.** An agent in the middle of a turn, or waiting on a permission prompt, can't take the line: it
   stays where it is, and the one you are talking to says so and offers to pass a message. One that is stopped or
@@ -185,7 +185,8 @@ phone app ── wss://<atc>/api/call/line (atc's login) ── atc ── ws://
   (app calls only).
 - **The call screen follows the call.** The character is on screen from the ring on, or while you are calling. The talker sends `persona` events over the line (listening,
   hearing with your words as they are recognised, thinking, the tool it uses, speaking with the
-  sentence) and the screen shows them as a live transcript and a persona. Tapping the persona while
+  sentence) and the screen shows them as a live transcript and a persona. Words said on after a pause
+  come as the whole sentence again with `again`, and take the place of the first ones; a transcript opened later does the same. Tapping the persona while
   it speaks or thinks stops it (`interrupt`). Push to talk (the PTT button on the call, `t` in a browser; each device remembers
   it) keeps the microphone closed unless the talk button is held (or space, in a browser). Pressing stops what the voice is saying
   (`talk-down`), a pause while holding does not end the turn, and letting go sends it at once (`talk-up`).

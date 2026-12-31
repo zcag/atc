@@ -43,6 +43,8 @@ func TestMarks(t *testing.T) {
 		{"[hub: yeni oturum; önceki oturum (0c1d2e3f-0000-4000-8000-000000000042) şu devir notunu bıraktı]\n\nnot", "not", "restart", &Mark{Prev: "0c1d2e3f-0000-4000-8000-000000000042"}},
 		{"what time is it (a second reading of the same sound heard «What time is it?»)", "what time is it", "", &Mark{Alt: "What time is it?"}},
 		{"saat kaç (aynı sesi ikinci okuma «Saat kaç?» diye duydu)", "saat kaç", "", &Mark{Alt: "Saat kaç?"}},
+		{"(my last message was only half of it, here is all of it) what time is it there (a second reading of the same sound heard «What time is it there?»)", "what time is it there", "", &Mark{Whole: true, Alt: "What time is it there?"}},
+		{"(önceki mesajım yarımdı, tamamı şu) saat kaç orada", "saat kaç orada", "", &Mark{Whole: true}},
 		{"(aynı sesi ikinci okuma «evet» diye duydu)", "", "", &Mark{Alt: "evet"}},
 		{"yes (only the second reading heard this, the first was empty)", "yes", "", &Mark{AltOnly: true}},
 		{"(I cut you off; all I heard of your reply was: «Sure, the first») wait, stop", "wait, stop", "", &Mark{Heard: "Sure, the first"}},

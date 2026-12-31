@@ -3,7 +3,7 @@ import { marked as Marked } from "./vendor/marked.esm.js";
 import hljs from "./vendor/highlight.min.js";
 import { diffLines } from "./vendor/diff.mjs";
 import { Call } from "./call.js";
-import { extended, onLine } from "./call-log.js";
+import { onLine, superseded, yours } from "./call-log.js";
 import { persona } from "./persona.js";
 import { minimal } from "./minimal.js";
 import { cube, niceMax } from "./usage-cube.js";
@@ -2047,18 +2047,17 @@ function LineStrip() {
 function CallLog({ f }) {
   const ref = useRef(null);
   const following = useRef(true);
-  const turns = f.hearing ? extended(f.log, "you", "you", f.hearing) : f.log;
-  const yours = f.log.filter((t) => t.by === "you").length;
-  useLayoutEffect(() => { following.current = true; }, [yours]);
+  const turns = f.hearing ? yours(f.log, f.hearing, f.again) : f.log;
+  const mine = turns.findLastIndex((t) => t.by === "you"), said = f.log.findLast((t) => t.by === "you");
+  useLayoutEffect(() => { following.current = true; }, [said]);
   useLayoutEffect(() => { if (following.current) ref.current.scrollTop = ref.current.scrollHeight; });
   const onScroll = (e) => { const el = e.currentTarget; following.current = el.scrollHeight - el.scrollTop - el.clientHeight < 32; };
   const speaking = f.state === "speaking";
   return html`<div class="caps" role="log" ref=${ref} onScroll=${onScroll}>
     ${turns.map((t, i) => {
-      const end = i === turns.length - 1;
-      return html`<div class="cap ${t.by} ${end ? "" : "past"}"><span class="w">${t.who}</span><p>${t.parts.map((part, j) => {
-        const newest = end && j === t.parts.length - 1;
-        const heard = newest && t.by === "you" && !!f.hearing;
+      const end = i === turns.length - 1, hearing = !!f.hearing && i === mine;
+      return html`<div class="cap ${t.by} ${end || hearing ? "" : "past"}"><span class="w">${t.who}</span><p>${t.parts.map((part, j) => {
+        const last = j === t.parts.length - 1, newest = end && last, heard = hearing && last;
         return html`<span class=${heard ? "heard" : end && speaking && t.by === "it" && !newest ? "spoken" : ""}>${part}${(heard || (newest && speaking && t.by === "it")) && html`<i class="caret"></i>`} </span>`;
       })}</p></div>`;
     })}
@@ -8683,6 +8682,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     if (day) lastDay = day;
     if (t.model && lastModel && model(t.model) !== model(lastModel)) rows.push({ k: "model", key: `m${t.from}`, text: model(t.model) });
     if (t.model) lastModel = t.model;
+    if (t.mark?.whole) superseded(rows);
     if (t.mark?.heard) { const said = rows.findLast((x) => x.k === "say" && x.text); if (said) said.cut = t.mark.heard; }
     if (t.switch && t.channel) {
       callAt = t.channel === "phone" ? t.at : null;

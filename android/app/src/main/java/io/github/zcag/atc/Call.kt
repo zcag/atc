@@ -54,7 +54,7 @@ object Calls {
 
     /** What the assistant is doing, from the talker: listening, hearing (the user), thinking, tool, speaking. */
     data class Face(
-        val state: String = "listening", val hearing: String = "", val you: String = "", val said: String = "", val tool: String = "",
+        val state: String = "listening", val hearing: String = "", val again: Boolean = false, val you: String = "", val said: String = "", val tool: String = "",
         val line: String = "assistant", val title: String = "", val moving: Boolean = false, val knock: String = "", val person: String = "", val background: String = "", val lang: String = "", val log: List<Turn> = emptyList(),
     ) {
         val who get() = if (line == "assistant") "Assistant" else title.ifEmpty { line }
@@ -72,9 +72,16 @@ object Calls {
         else (log + Turn(yours, who, listOf(text))).takeLast(KEEP)
     }
 
+    /** What you say or said; `again`: your last words and more, said after a pause, which stand in their place. */
+    fun yours(log: List<Turn>, text: String, again: Boolean): List<Turn> {
+        val at = if (again) log.indexOfLast { it.yours } else -1
+        return if (at < 0) extended(log, true, YOU, text)
+        else log.mapIndexed { i, t -> if (i == at) t.copy(parts = t.parts.dropLast(1) + text) else t }
+    }
+
     /** The talker sends each sentence once, as it starts being spoken, and only what you finished saying as "you". */
-    fun logged(log: List<Turn>, you: String, said: String, who: String): List<Turn> {
-        val heard = if (you.isEmpty()) log else extended(log, true, YOU, you)
+    fun logged(log: List<Turn>, you: String, again: Boolean, said: String, who: String): List<Turn> {
+        val heard = if (you.isEmpty()) log else yours(log, you, again)
         return if (said.isEmpty()) heard else extended(heard, false, who, said)
     }
 
@@ -101,6 +108,7 @@ object Calls {
         val next = f.copy(
             state = o.optString("state").ifEmpty { f.state },
             hearing = if (o.has("hearing")) o.optString("hearing") else if (o.has("you")) "" else f.hearing,
+            again = if (o.has("hearing")) o.optBoolean("again") else f.again,
             you = if (o.has("you")) o.optString("you") else f.you,
             said = if (o.has("said")) o.optString("said") else f.said,
             tool = o.optString("tool").ifEmpty { f.tool },
@@ -112,7 +120,7 @@ object Calls {
             background = if (o.has("background")) o.optString("background") else f.background,
             lang = o.optString("lang").ifEmpty { f.lang },
         )
-        face.value = next.copy(log = logged(f.log, o.optString("you"), o.optString("said"), next.who))
+        face.value = next.copy(log = logged(f.log, o.optString("you"), o.optBoolean("again"), o.optString("said"), next.who))
     }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var cmds: Channel<Cmd>? = null

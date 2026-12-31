@@ -193,7 +193,7 @@ private class Transcript(c: Context, private val limit: Int, onTap: () -> Unit) 
         val mine = f.log.count { it.yours }
         if (mine != yours) following = true
         yours = mine
-        val turns = if (f.hearing.isEmpty()) f.log else Calls.extended(f.log, true, Calls.YOU, f.hearing)
+        val turns = if (f.hearing.isEmpty()) f.log else Calls.yours(f.log, f.hearing, f.again)
         visibility = if (turns.isEmpty()) GONE else VISIBLE
         body.text = SpannableStringBuilder().apply {
             turns.forEachIndexed { i, t ->

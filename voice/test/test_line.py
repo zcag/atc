@@ -37,6 +37,14 @@ class Silent(unittest.IsolatedAsyncioTestCase):
         b.asked -= 30
         self.assertIn("no answer", await self.why(b))
 
+    async def test_a_turn_left_at_its_tag_works_until_its_done(self):
+        b = brain()
+        b.busy, b.events = True, asyncio.Queue()
+        b.events.put_nowait({"type": "tool"})
+        self.assertTrue(b.working())
+        b.events.put_nowait({"type": "done"})
+        self.assertFalse(b.working() or b.busy)
+
     async def test_an_answer_or_a_tool_ends_the_wait(self):
         for kind in ("text", "tool"):
             b = brain(asked_ago=60)

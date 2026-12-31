@@ -9,14 +9,15 @@ import (
 
 // Mark is what atc or the call line said about one of the user's turns, drawn beside it rather than as its words:
 // a scheduled wake-up and how often it comes, a conversation that started over and the one before it, a reply the
-// user cut off and what they had heard of it, a second transcriber's reading of what they said, a call the assistant
-// placed and why.
+// user cut off and what they had heard of it, a second transcriber's reading of what they said, their previous
+// message said on to its end after a pause (Whole: it stands in that one's place), a call the assistant placed and why.
 type Mark struct {
 	Every   string `json:"every,omitempty"`
 	Prev    string `json:"prev,omitempty"`
 	Heard   string `json:"heard,omitempty"`
 	Alt     string `json:"alt,omitempty"`
 	AltOnly bool   `json:"altOnly,omitempty"`
+	Whole   bool   `json:"whole,omitempty"`
 	Called  bool   `json:"called,omitempty"`
 	Reason  string `json:"reason,omitempty"`
 }
@@ -43,15 +44,15 @@ const (
 	ReadNotesUp = "Read notes.md, then tell the user where things stand: what is open, what waits on them, what you were in the middle of. Short."
 )
 
-type callNotes struct{ cut, too, only, outbound *regexp.Regexp }
+type callNotes struct{ half, cut, too, only, outbound *regexp.Regexp }
 
 // UseCallLines teaches the transcript the notes the call line adds to what the user said, in each language it
-// speaks: a voice language pack's CUT_OFF, SECOND_TOO and SECOND_ONLY, and OUTBOUND, what the assistant reads when
+// speaks: a voice language pack's HALF_SENT, CUT_OFF, SECOND_TOO and SECOND_ONLY, and OUTBOUND, what the assistant reads when
 // it places a call.
 func UseCallLines(packs ...map[string]string) {
 	callLines = nil
 	for _, p := range packs {
-		callLines = append(callLines, callNotes{fromTemplate(p["CUT_OFF"]), fromTemplate(p["SECOND_TOO"]), fromTemplate(p["SECOND_ONLY"]), fromTemplate(p["OUTBOUND"])})
+		callLines = append(callLines, callNotes{fromTemplate(p["HALF_SENT"]), fromTemplate(p["CUT_OFF"]), fromTemplate(p["SECOND_TOO"]), fromTemplate(p["SECOND_ONLY"]), fromTemplate(p["OUTBOUND"])})
 	}
 }
 
@@ -155,6 +156,9 @@ func marked(t string) (string, *Mark, string) {
 	}
 	var k Mark
 	for _, c := range callLines {
+		if g, ok := groups(c.half, t); ok {
+			k.Whole, t = true, g["text"]
+		}
 		if g, ok := groups(c.cut, t); ok {
 			k.Heard, t = g["heard"], g["text"]
 		}
