@@ -25,7 +25,7 @@ import (
 
 const (
 	hubName    = "assistant"
-	guestsName = "guests"
+	guestsName = sessions.Guests
 )
 
 // GuestsArgs are the flags for the guests' conversation: its own brief, atc's tools and those its folder's mcp.json
@@ -334,13 +334,6 @@ func (s *Server) hubClaim(sid string) {
 	s.refresh()
 }
 
-// guestWork is the guests' conversation or a session it started in ~/guests: none of it pushes
-// to the user unless it needs them.
-func guestWork(x sessions.Session) bool {
-	dir := guestsDir()
-	return x.Agent == guestsName || x.Cwd == dir || strings.HasPrefix(x.Cwd, dir+"/")
-}
-
 // guestCaller is whether a request comes from the guests' conversation or a session working for it.
 func (s *Server) guestCaller(r *http.Request) bool {
 	sid := r.Header.Get(client.CallerHeader)
@@ -348,18 +341,12 @@ func (s *Server) guestCaller(r *http.Request) bool {
 		return false
 	}
 	x, ok := s.M.Session(sid)
-	return sid == s.guests.session() || ok && guestWork(x)
+	return sid == s.guests.session() || ok && x.ForGuests()
 }
 
 // guestWorkerArgs keep a session working for guests and groups from reaching anyone but through the guests'
 // conversation: no WhatsApp tools of the user's, and none of atc's settings, which hold its WhatsApp key.
 var guestWorkerArgs = []string{"--disallowedTools", "mcp__openwa,Read(~/.config/atc/**),Bash(*.config/atc*)"}
-
-// guestsName's folder, where every guest worker runs.
-func guestsDir() string {
-	home, _ := os.UserHomeDir()
-	return filepath.Join(home, guestsName)
-}
 
 // guestsClaim names the guests' conversation in atc and dates the one it replaces.
 func (s *Server) guestsClaim(sid string) {

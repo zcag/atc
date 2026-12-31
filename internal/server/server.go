@@ -1058,7 +1058,7 @@ func (s *Server) startSession(ctx context.Context, req startReq) (id string, err
 		return "", err
 	}
 	if req.guest {
-		if g := guestsDir(); dir != g && !strings.HasPrefix(dir, g+"/") {
+		if g := sessions.GuestsDir(); dir != g && !strings.HasPrefix(dir, g+"/") {
 			return "", badf("work for guests and groups starts in %s", g)
 		}
 		if req.Engine != "" || req.Worktree || req.Profile != "" {
@@ -1576,7 +1576,7 @@ func (s *Server) notify(list []sessions.Session) {
 	s.seen = states(list)
 	viewing := func(x sessions.Session) bool {
 		return s.Term.Viewing(x.ID) || s.fleet.viewing(x.Host, x.ID) || s.hub != nil && s.hubQuiet(x) ||
-			guestWork(x) && x.State != sessions.NeedsYou
+			x.ForGuests() && x.State != sessions.NeedsYou
 	}
 	shown, showing := pageAlerts(s.shown, list, viewing)
 	s.shown = shown

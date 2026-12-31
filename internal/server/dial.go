@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/zcag/atc/internal/client"
+	"github.com/zcag/atc/internal/sessions"
 	"github.com/zcag/atc/internal/whatsapp"
 )
 
@@ -50,7 +51,7 @@ func (s *Server) dialer() *dialer {
 		guests: &whatsapp.Guests{Path: filepath.Join(cfg, "guests")},
 		callees: &whatsapp.Guests{Path: filepath.Join(cfg, "callees"),
 			Header: "# people atc called, answered until a call with them ends properly: name number [what they are called] (atc dial)"},
-		dir:  guestsDir(),
+		dir:  sessions.GuestsDir(),
 		now:  time.Now,
 		line: s.dialLine,
 	}

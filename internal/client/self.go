@@ -28,16 +28,14 @@ type Sign struct{ Started, Report, Approved bool }
 
 const relayedApproval = "relays the user's own go-ahead, as this session understood it: weigh it and decide whether it covers what this message asks"
 
-// IsAssistant is whether this is the assistant's conversation; the hub's other one, the guests',
-// speaks for the user's guests and never for the user.
+// IsAssistant is whether this is the assistant's conversation, not another the hub runs: the guests', or an
+// agent's while it is on the call line.
 func IsAssistant(pool []sessions.Session) bool {
 	me, ok := Self(pool)
 	return ok && isAssistant(me)
 }
 
 func isAssistant(s sessions.Session) bool { return s.Kind == "hub" && s.Agent == "assistant" }
-
-func speaksForGuests(s sessions.Session) bool { return s.Kind == "hub" && s.Agent != "assistant" }
 
 func From(pool []sessions.Session, sg Sign) string {
 	me, ok := Self(pool)
@@ -61,7 +59,7 @@ func From(pool []sessions.Session, sg Sign) string {
 		who += " on " + me.Host
 	}
 	who += ")"
-	if sg.Approved && !speaksForGuests(me) {
+	if sg.Approved && !me.ForGuests() {
 		who += " · " + relayedApproval
 	}
 	ask := "no need to answer"
@@ -79,7 +77,7 @@ func From(pool []sessions.Session, sg Sign) string {
 }
 
 func Signed(pool []sessions.Session, sg Sign, text string) (string, error) {
-	if me, ok := Self(pool); sg.Approved && (!ok || speaksForGuests(me)) {
+	if me, ok := Self(pool); sg.Approved && (!ok || me.ForGuests()) {
 		return "", fmt.Errorf("approved passes on the user's go-ahead; this session cannot, it is not run by atc or speaks for guests")
 	}
 	if h := From(pool, sg); h != "" {

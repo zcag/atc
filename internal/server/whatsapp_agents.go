@@ -676,7 +676,7 @@ func (s *Server) waTargetOf(caller string) (waTarget, error) {
 		return waTarget{}, nil
 	}
 	x, known := s.M.Session(caller)
-	if caller == s.guests.session() || known && guestWork(x) {
+	if caller == s.guests.session() || known && x.ForGuests() {
 		return waTarget{}, errors.New("a session working for guests reaches people only with --to or --group")
 	}
 	g := &s.wa.groups
