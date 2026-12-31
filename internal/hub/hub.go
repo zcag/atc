@@ -678,10 +678,14 @@ func (h *Hub) read(cmd *exec.Cmd, out io.Reader) {
 		}
 		h.pending = nil
 	}
+	if h.handover != nil && !slices.ContainsFunc(h.pending, func(m msg) bool { return m.channel == reset }) {
+		log.Printf("hub: claude exited before its handover note was done, the conversation goes on")
+		h.handover = nil
+	}
 	h.turn = nil
 	h.emit(Event{Type: "notice", Text: "claude restarted"})
 	quick := h.fails
-	if h.handover == nil && h.seed == "" {
+	if h.seed == "" {
 		h.fails++
 	}
 	h.mu.Unlock()

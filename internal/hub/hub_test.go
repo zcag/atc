@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -86,6 +87,10 @@ func fakeClaude() {
 		}
 		replay(text)
 		if strings.Contains(text, "[hub: this conversation is closing") {
+			if f := os.Getenv("HUB_FAKE_STUCK_NOTE"); f != "" && os.Remove(f) == nil {
+				textBlock("HALF A")
+				<-lines
+			}
 			textBlock("HANDOVER NOTE")
 		} else if strings.Contains(text, "TOOL") {
 			textBlock("looking")
@@ -1090,11 +1095,91 @@ func TestFailedWriteToAClaudeThatWasUpIsAnError(t *testing.T) {
 
 func TestResetSurvivesARefusedStart(t *testing.T) {
 	r, _ := refusedHub(t)
-	all := r.dial("")
-	if err := r.beforeExitIsNoticed(r.h.start, func() error { return r.h.reset("asked") }); err != nil {
+	all, wa := r.dial(""), r.dial("whatsapp")
+	if err := r.beforeExitIsNoticed(r.h.start, func() error {
+		if err := r.h.reset("asked"); err != nil {
+			return err
+		}
+		_, err := r.h.say("whatsapp", "water the plants")
+		return err
+	}); err != nil {
 		t.Fatal(err)
 	}
+	all.until("notice")
+	r.h.mu.Lock()
+	fails := r.h.fails
+	r.h.mu.Unlock()
+	if fails != 1 {
+		t.Errorf("a refused start counted %d times: resending the start-over would never end", fails)
+	}
 	all.until("reset")
+	if es := wa.until("done"); said(es) != "echo: water the plants" || types(es, "held") != 1 {
+		t.Errorf("events %v", es)
+	}
+}
+
+func TestClaudeDyingInAHandoverDropsTheStartOver(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		reset func(t *testing.T, r *rig, all *conn)
+	}{
+		{"writing the note", func(t *testing.T, r *rig, all *conn) {
+			if err := r.h.Reset("asked"); err != nil {
+				t.Fatal(err)
+			}
+			all.until("block")
+		}},
+		{"before reading the request", func(t *testing.T, r *rig, all *conn) {
+			r.h.cmd.Process.Signal(syscall.SIGSTOP)
+			if err := r.h.Reset("asked"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			stuck := filepath.Join(t.TempDir(), "stuck")
+			os.WriteFile(stuck, nil, 0o644)
+			t.Setenv("HUB_FAKE_STUCK_NOTE", stuck)
+			r := newRig(t, CallConfig{})
+			all, wa := r.dial(""), r.dial("whatsapp")
+			all.until("session")
+			for deadline := time.Now().Add(5 * time.Second); !r.up(); time.Sleep(time.Millisecond) {
+				if time.Now().After(deadline) {
+					t.Fatal("claude never came up")
+				}
+			}
+			sid := r.h.Status().Session
+			c.reset(t, r, all)
+			wa.send("message", "hi")
+			wa.until("held")
+			r.h.cmd.Process.Kill()
+			if got := said(wa.until("done")); got != "echo: hi" {
+				t.Fatalf("the held message got %q", got)
+			}
+			if now := r.h.Status().Session; now != sid {
+				t.Fatalf("the conversation went from %s to %s", sid, now)
+			}
+			os.Remove(stuck)
+			if err := r.h.Reset("asked again"); err != nil {
+				t.Fatal(err)
+			}
+			all.until("reset")
+			notes, _ := filepath.Glob(filepath.Join(r.h.cfg.State, "handovers", "*.md"))
+			if len(notes) != 1 {
+				t.Fatalf("notes %v", notes)
+			}
+			if b, _ := os.ReadFile(notes[0]); string(b) != "HANDOVER NOTE\n" {
+				t.Fatalf("note %q", b)
+			}
+		})
+	}
+}
+
+// up is whether the running claude has come up.
+func (r *rig) up() bool {
+	r.h.mu.Lock()
+	defer r.h.mu.Unlock()
+	return r.h.ready
 }
 
 func TestStoppedHubStartsNoClaude(t *testing.T) {
