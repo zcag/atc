@@ -236,6 +236,9 @@ class MainActivity : Activity() {
         }
     }
 
+    fun clipboardText() =
+        getSystemService(ClipboardManager::class.java).primaryClip?.getItemAt(0)?.coerceToText(this)?.toString().orEmpty()
+
     fun copyImage(url: String) {
         if (Uri.parse(url).host != serverHost()) return
         downloadOwn(url, "clip") { f, _ ->

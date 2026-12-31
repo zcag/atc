@@ -5711,13 +5711,21 @@ function BrowserView({ p, say }) {
   const key = (e) => {
     const code = BROWSER_KEYS[e.key];
     const combo = (e.ctrlKey || e.metaKey) && e.key.length === 1;
-    if (!code && !combo) return;
+    if ((!code && !combo) || (combo && e.key.toLowerCase() === "v")) return;
     e.preventDefault();
     const base = { key: e.key, code: e.code, windowsVirtualKeyCode: code || e.key.toUpperCase().charCodeAt(0), modifiers: mods(e) };
     send("Input.dispatchKeyEvent", { type: "keyDown", ...base, ...(e.key === "Enter" ? { text: "\r" } : {}) });
     send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   };
   const text = (e) => { const t = e.target.value; e.target.value = ""; t && send("Input.insertText", { text: t }); };
+  const paste = async () => {
+    let t;
+    try { t = APP?.clipboard ? APP.clipboard() : await navigator.clipboard.readText(); }
+    catch { keys.current?.focus(); return say("The clipboard can't be read here. Paste from your keyboard instead."); }
+    if (!t) return say("There is no text on the clipboard.");
+    const r = await send("Input.insertText", { text: t });
+    r.e && say(`Not pasted: ${r.e}`);
+  };
   const nav = async (step) => {
     const r = await send("Page.getNavigationHistory");
     const h = r.r, entry = h && h.entries[h.currentIndex + step];
@@ -5740,6 +5748,7 @@ function BrowserView({ p, say }) {
         <button type="button" class="icon wide" title="Forward" aria-label="Forward" onClick=${() => nav(1)}>${ICON.fwd}</button>
         <button type="button" class="icon" title="Reload" aria-label="Reload" onClick=${() => send("Page.reload")}>${ICON.refresh}</button>
         <input class="burl" value=${typed ?? url} onInput=${(e) => setTyped(e.target.value)} onFocus=${(e) => e.target.select()} onBlur=${() => setTyped(null)} spellcheck="false" autocapitalize="off" enterkeyhint="go" aria-label="Address" />
+        <button type="button" class="icon" title="Paste into the page's field" aria-label="Paste into the page's field" onMouseDown=${(e) => e.preventDefault()} onClick=${paste}>${ICON.paste}</button>
         <button type="button" class="icon" aria-pressed=${driving} title=${driving ? "Release the page" : "Type into the page"} aria-label="Keyboard" onMouseDown=${(e) => e.preventDefault()} onClick=${() => (driving ? keys.current?.blur() : keys.current?.focus())}>${ICON.keys}</button>
       </form>
       ${driving && html`<div class="bdrive" role="status">${ICON.user}<span><b>You are driving.</b> Your clicks and keys go to the page.</span><button class="btn primary" onMouseDown=${(e) => e.preventDefault()} onClick=${() => keys.current?.blur()}>Release</button></div>`}

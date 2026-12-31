@@ -55,6 +55,7 @@ export const ICON_PATHS = {
   rail: '<rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11"/>',
   info: '<circle cx="8" cy="8" r="6"/><path d="M8 7.3V11M8 5.2v0"/>',
   link: '<path d="M7 9a2.5 2.5 0 0 0 3.5 0l2-2A2.5 2.5 0 0 0 9 3.5l-.8.8M9 7a2.5 2.5 0 0 0-3.5 0l-2 2A2.5 2.5 0 0 0 7 12.5l.8-.8"/>',
+  paste: '<path d="M5.5 3H4a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h8a1 1 0 0 0 1-1V4a1 1 0 0 0-1-1h-1.5"/><rect x="5.5" y="1.8" width="5" height="2.6" rx="1"/><path d="M8 6.8v4.4M6.2 9.5 8 11.3l1.8-1.8"/>',
   attach: '<path d="M12.5 7.5 7.8 12.2a2.8 2.8 0 0 1-4-4l5-5a1.9 1.9 0 0 1 2.7 2.7L6.6 10.8a.9.9 0 0 1-1.3-1.3L9.8 5"/>',
   send: '<path d="M8 13V3M4 7l4-4 4 4"/>',
   up: '<path d="m3 10 5-5 5 5"/>',
