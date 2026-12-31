@@ -175,10 +175,13 @@ async def watch_whatsapp():
 
 async def wa_ring(event):
     """A ring without a number is a WhatsApp call (a self-managed call in Telecom, number hidden) or a
-    hidden-number phone call; WhatsApp's call notification tells which."""
+    hidden-number phone call; WhatsApp's call notification tells which. One that ended while that was read is dropped:
+    its idle has already gone out, and a ring after it would stand until the next call."""
     async with wa_ui:
         for _ in range(5):
             is_wa, number = await wa_caller()
+            if heard["call"] == "idle":
+                return
             if is_wa:
                 wa["phase"] = "ringing"
                 await wa_event("state", call="ringing", precise="incoming", number=number)

@@ -122,5 +122,18 @@ class Ring(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.heard(web), {"event": "ended", "why": "gone"})
 
 
+class NumberlessRing(unittest.IsolatedAsyncioTestCase):
+    async def test_one_that_ends_while_its_caller_is_read_leaves_no_ring(self):
+        async def ended():
+            call.heard["call"] = "idle"
+            return False, None
+        old = call.wa_caller, dict(call.status)
+        self.addCleanup(lambda: (setattr(call, "wa_caller", old[0]), call.status.update(old[1])))
+        call.wa_caller = ended
+        call.status["call"], call.heard["call"] = "idle", "ringing"
+        await call.wa_ring({"event": "state", "call": "ringing"})
+        self.assertEqual(call.status["call"], "idle")
+
+
 if __name__ == "__main__":
     unittest.main()
