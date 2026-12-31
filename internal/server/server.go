@@ -1619,7 +1619,7 @@ func (s *Server) widgetFeed(list []sessions.Session) widgetFeed {
 
 func assistantSaid(list []sessions.Session) *widgetSaid {
 	for _, x := range list {
-		if x.Kind != "hub" {
+		if x.Kind != "hub" || x.Agent != hubName {
 			continue
 		}
 		said := x.LastReply

@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/zcag/atc/internal/sessions"
 	"github.com/zcag/atc/internal/settings"
 	"github.com/zcag/atc/internal/store"
 )
@@ -106,5 +107,15 @@ func TestAgentLine(t *testing.T) {
 	}
 	if m := st.Get(spec.Session); m.Agent != "talker" || m.Parked {
 		t.Errorf("its session is tagged and out of parked: %+v", m)
+	}
+}
+
+func TestTheWidgetSaysOnlyWhatTheAssistantSaid(t *testing.T) {
+	list := []sessions.Session{{Kind: "hub", Agent: "focus", LastReply: "from the agent on the line"}, {Kind: "hub", Agent: hubName, LastReply: "from the assistant"}}
+	if said := assistantSaid(list); said == nil || said.Text != "from the assistant" {
+		t.Fatalf("%+v", said)
+	}
+	if said := assistantSaid(list[:1]); said != nil {
+		t.Fatalf("an agent on the line shown as the assistant: %+v", said)
 	}
 }
