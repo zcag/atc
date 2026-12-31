@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -1005,8 +1006,9 @@ func TestKeepWarmReachesNoOne(t *testing.T) {
 	}
 }
 
-func TestMessageSurvivesARefusedStart(t *testing.T) {
-	refuse := filepath.Join(t.TempDir(), "refuse")
+// refusedHub is a hub, not started yet, whose first claude exits before it reads anything.
+func refusedHub(t *testing.T) (r *rig, refuse string) {
+	refuse = filepath.Join(t.TempDir(), "refuse")
 	os.WriteFile(refuse, nil, 0o644)
 	t.Setenv("HUB_FAKE_REFUSE", refuse)
 	exe, _ := os.Executable()
@@ -1014,7 +1016,12 @@ func TestMessageSurvivesARefusedStart(t *testing.T) {
 	h := New(Config{Bin: exe, Dir: t.TempDir(), State: t.TempDir()})
 	srv := httptest.NewServer(h.Handler())
 	t.Cleanup(func() { srv.Close(); h.Stop() })
-	wa := (&rig{t, h, srv}).dial("whatsapp")
+	return &rig{t, h, srv}, refuse
+}
+
+func TestMessageSurvivesARefusedStart(t *testing.T) {
+	r, refuse := refusedHub(t)
+	wa := r.dial("whatsapp")
 	wa.send("message", "hi")
 	es := wa.until("done")
 	if said(es) != "echo: hi" || types(es, "error") != 0 {
@@ -1022,5 +1029,84 @@ func TestMessageSurvivesARefusedStart(t *testing.T) {
 	}
 	if _, err := os.Stat(refuse); err == nil {
 		t.Fatal("the first claude did not refuse")
+	}
+}
+
+// beforeExitIsNoticed runs do once claude has exited and its stdin is closed, while the hub still takes it for alive.
+// exit is what makes it exit.
+func (r *rig) beforeExitIsNoticed(exit, do func() error) error {
+	r.t.Helper()
+	r.h.mu.Lock()
+	defer r.h.mu.Unlock()
+	if err := exit(); err != nil {
+		r.t.Fatal(err)
+	}
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+		if _, err := r.h.in.Write([]byte("\n")); errors.Is(err, os.ErrClosed) {
+			return do()
+		}
+		if time.Now().After(deadline) {
+			r.t.Fatal("claude never exited")
+		}
+	}
+}
+
+func (r *rig) sayHi() error {
+	_, err := r.h.say("whatsapp", "hi")
+	return err
+}
+
+func TestFailedWriteToARefusedStartIsResent(t *testing.T) {
+	r, _ := refusedHub(t)
+	wa := r.dial("whatsapp")
+	if err := r.beforeExitIsNoticed(r.h.start, r.sayHi); err != nil {
+		t.Errorf("a kept message was reported as lost: %v", err)
+	}
+	if es := wa.until("done"); said(es) != "echo: hi" || types(es, "error") != 0 {
+		t.Errorf("events %v", es)
+	}
+}
+
+func TestFailedWriteOutOfResendsIsAnError(t *testing.T) {
+	r, _ := refusedHub(t)
+	wa := r.dial("whatsapp")
+	r.h.fails = resends
+	if r.beforeExitIsNoticed(r.h.start, r.sayHi) == nil {
+		t.Error("a lost message was reported as sent")
+	}
+	wa.until("error")
+}
+
+func TestFailedWriteToAClaudeThatWasUpIsAnError(t *testing.T) {
+	r := newRig(t, CallConfig{})
+	wa := r.dial("whatsapp")
+	wa.send("message", "hi")
+	wa.until("done")
+	if r.beforeExitIsNoticed(func() error { return r.h.cmd.Process.Kill() }, r.sayHi) == nil {
+		t.Error("a lost message was reported as sent")
+	}
+	wa.until("error")
+}
+
+func TestResetSurvivesARefusedStart(t *testing.T) {
+	r, _ := refusedHub(t)
+	all := r.dial("")
+	if err := r.beforeExitIsNoticed(r.h.start, func() error { return r.h.reset("asked") }); err != nil {
+		t.Fatal(err)
+	}
+	all.until("reset")
+}
+
+func TestStoppedHubStartsNoClaude(t *testing.T) {
+	r, _ := refusedHub(t)
+	all := r.dial("")
+	if err := r.h.Start(); err != nil {
+		t.Fatal(err)
+	}
+	all.until("notice")
+	r.h.Stop()
+	time.Sleep(1500 * time.Millisecond)
+	if r.h.Status().Alive {
+		t.Fatal("a stopped hub started another claude")
 	}
 }

@@ -441,10 +441,21 @@ func (h *Hub) say(ch, text string) (string, error) {
 	return "sent", h.send(msg{ch, text})
 }
 
+// send writes a message to claude. A claude that exits closes its stdin before read has seen it go, so a failed write
+// is an error only when the message doesn't go to the next one.
 func (h *Hub) send(m msg) error {
 	h.pending = append(h.pending, m)
-	return h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": m.text}})
+	err := h.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": m.text}})
+	if err != nil && h.resending() {
+		log.Printf("hub: %s goes to the next claude: %v", m.channel, err)
+		h.cmd.Process.Kill()
+		return nil
+	}
+	return err
 }
+
+// resending is whether the pending messages go to the next claude when this one exits.
+func (h *Hub) resending() bool { return !h.stopped && !h.ready && h.fails < resends }
 
 // aside is a channel whose messages are not the user talking: the reply reaches no one.
 func aside(ch string) bool { return ch == Agent || ch == Guest }
@@ -657,7 +668,7 @@ func (h *Hub) read(cmd *exec.Cmd, out io.Reader) {
 			h.emit(Event{Type: "error", Channel: c, Error: "claude exited mid-turn, the reply is lost"})
 		}
 	}
-	if !h.ready && h.fails < resends {
+	if h.resending() {
 		if len(h.pending) > 0 {
 			log.Printf("hub: %d unread message(s) go to the next claude", len(h.pending))
 		}
@@ -677,6 +688,9 @@ func (h *Hub) read(cmd *exec.Cmd, out io.Reader) {
 	time.Sleep(time.Duration(min(quick*quick+1, 30)) * time.Second)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.stopped {
+		return
+	}
 	if err := h.start(); err != nil {
 		log.Printf("hub: start claude: %v", err)
 	}
