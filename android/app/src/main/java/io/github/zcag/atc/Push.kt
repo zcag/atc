@@ -176,24 +176,23 @@ class Push : PushService() {
 
         private const val CLEAR = 4_000L
 
-        /** Takes down the notifications atc says are dealt with, and their bay's line with the last of them. */
+        /** Takes down the notifications atc says are dealt with, and brings their bay's line up to date. */
         private fun clear(c: Context, tags: List<String>) {
             val nm = c.getSystemService(NotificationManager::class.java)
             val ids = tags.map { it.hashCode() }.toSet()
             val gone = nm.activeNotifications.filter { it.id in ids }
             gone.forEach { nm.cancel(it.id) }
-            val left = nm.activeNotifications.filter { it.id !in ids && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
-            gone.mapNotNull { it.notification.group }.toSet().forEach { g -> if (left.none { it.notification.group == g }) nm.cancel(g.hashCode()) }
+            gone.mapNotNull { it.notification.group }.toSet().forEach { regroup(c, it.removePrefix(group("")), gone = ids) }
         }
 
         private fun group(bay: String) = "bay:$bay"
 
-        private fun regroup(c: Context, bay: String, posted: Pair<Int, Notification>? = null) {
+        private fun regroup(c: Context, bay: String, posted: Pair<Int, Notification>? = null, gone: Set<Int> = emptySet()) {
             if (bay.isEmpty()) return
             val nm = c.getSystemService(NotificationManager::class.java)
             val g = group(bay)
             val id = g.hashCode()
-            val kids = nm.activeNotifications.filter { it.id != posted?.first && it.notification.group == g && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+            val kids = nm.activeNotifications.filter { it.id != posted?.first && it.id !in gone && it.notification.group == g && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
                 .map { it.notification } + listOfNotNull(posted?.second)
             val shown = nm.activeNotifications.any { it.id == id }
             if (kids.isEmpty()) return nm.cancel(id)
