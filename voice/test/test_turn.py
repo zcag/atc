@@ -6,6 +6,7 @@ from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from test_press import FRAME, OFF, ON, fake, frames, talk
+from langpack import Pack
 
 WINDOW_MS = 32
 
@@ -146,6 +147,45 @@ class LongReading(unittest.IsolatedAsyncioTestCase):
         pack = talk.Pack("tr")
         self.assertTrue(pack.WHISPER_JUNK.search("Jók, listeðar, tíkar það"))
         self.assertFalse(pack.WHISPER_JUNK.search("Yok, listeden çıkartabiliriz, şöyle değil mi?"))
+
+
+class AloBeforeTheOpening(unittest.IsolatedAsyncioTestCase):
+    """What they say as they pick up a call delta makes is not spoken over anything: the opening is still held back. It
+    once paused the opening for good, and they heard nothing."""
+
+    def picked_up(self):
+        t = fake()
+        t.app, t.holding, t.live, t.lang, t.packs, t.cache = None, True, True, "tr", {"tr": Pack("tr", "delta", "Ada")}, {}
+        t.own_voice, t.bye_waiting, t.stop_heard, t.stop_from_home = lambda: False, False, lambda _: None, lambda: False
+        t.speaking, t.reply = [["Selam Ada, ben delta.", 50, True, b""]], None
+        t.a.barge, t.a.hold_ms, t.a.hold_max_ms = 300, 1500, 300
+        return t
+
+    async def test_a_long_alo_does_not_pause_it(self):
+        t = self.picked_up()
+        await frames(t, ms(800), ON)
+        await frames(t, ms(400), OFF)
+        self.assertIn("ignored", t.events)
+        self.assertFalse(t.paused)
+        self.assertNotIn("paused", t.events)
+        self.assertTrue(t.speaking)
+
+    async def test_it_plays_at_the_cap_though_they_keep_talking(self):
+        t = self.picked_up()
+        await frames(t, 10, ON)
+        await t.release()
+        self.assertFalse(t.holding)
+        await frames(t, ms(3000), ON)
+        self.assertFalse(t.paused)
+        self.assertTrue(t.speaking)
+
+    async def test_once_it_plays_they_can_cut_in(self):
+        t = self.picked_up()
+        await frames(t, ms(800), ON)
+        await frames(t, ms(400), OFF)
+        await t.release()
+        await frames(t, ms(400), ON)
+        self.assertTrue(t.paused)
 
 
 if __name__ == "__main__":

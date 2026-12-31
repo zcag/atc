@@ -846,7 +846,7 @@ class Talk:
                 if self.in_speech and self.pressed and self.talking():
                     self.log(event="interrupted", by="press")
                     self.interrupt()
-                elif self.in_speech and self.talking() and not self.paused:
+                elif self.in_speech and self.talking() and not self.paused and not self.discard:
                     self.barge_ms += 32
                     if self.barge_ms >= self.a.barge and not self.own_voice():
                         self.paused, self.paused_at = True, time.time()
