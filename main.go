@@ -779,6 +779,7 @@ func showLimits(args []string) error {
 
 func sendTo(args []string) error {
 	fs := flags("send")
+	from := fs.String("from", "", "for a script or a timer: who this message is from, so it is not taken for the user's own words")
 	report := fs.Bool("report", false, "from inside a Claude session: ask it to answer this session")
 	wake := fs.Bool("wake", false, "from inside a Claude session: resume it although it is stopped and not waiting on this session")
 	approved := fs.Bool("approved", false, "this relays the user's go-ahead, as you understood it; the receiver weighs it and acts on it without asking them again")
@@ -797,6 +798,9 @@ func sendTo(args []string) error {
 	}
 	if strings.TrimSpace(text) == "" {
 		return fmt.Errorf("nothing to send")
+	}
+	if *from != "" {
+		text = "[message from " + strings.NewReplacer("]", ")", "\n", " ").Replace(*from) + "]\n" + text
 	}
 	c := client.Load()
 	if agent, ok := strings.CutPrefix(args[0], "@"); ok {

@@ -275,11 +275,12 @@ path under the server's home.`,
 	},
 	"send": {
 		what:  "type a message into a session, resuming it if it stopped.",
-		usage: []string{"[--report] [--wake] [--approved] <session> [text...]"},
+		usage: []string{"[--report] [--wake] [--approved] [--from NAME] <session> [text...]"},
 		flags: [][2]string{
 			{"--report", "from inside a Claude session: ask the other to report back to this one"},
 			{"--wake", "from inside a Claude session: resume it although it stopped and does not wait on this one"},
 			{"--approved", "this relays the user's go-ahead, as you understood it; the receiver weighs it and acts on it without asking them again"},
+			{"--from NAME", "for a script or a timer: who this message is from, so the session does not take it for your own words and no push answers it"},
 		},
 		examples: []string{"atc send 2 run the tests again", "make test 2>&1 | atc send 'upload test'", "atc send @reports what changed today?"},
 		more: `It reads stdin when no text is given. @name wakes that agent, starting its conversation if

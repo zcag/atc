@@ -158,7 +158,10 @@ func read(path string, st os.FileInfo, was *Transcript) *Transcript {
 		t.AskedAt, t.Ended = was.AskedAt, was.Ended
 	}
 	recent := was == nil && time.Since(st.ModTime()) < time.Hour
-	for _, n := range []int64{64 << 10, 1 << 20, 4 << 20} {
+	for _, n := range []int64{64 << 10, 1 << 20, 4 << 20, 64 << 20} {
+		if n > 4<<20 && (t.heard || !recent) {
+			break
+		}
 		n = max(n, min(grown, 4<<20))
 		parseTail(path, n, t)
 		if t.Title != "" && !t.PromptAt.IsZero() && t.Context > 0 && (t.heard || !recent) || n >= st.Size() {
