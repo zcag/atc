@@ -78,12 +78,12 @@ const maxReply = 600
 
 func BuildTurns(msgs []Message, offs []int64, end int64, price func(string, Usage) float64) []Turn {
 	prefix := int64(-1)
-	return buildTurns(msgs, offs, end, price, &prefix)
+	return buildTurns(msgs, offs, end, price, &prefix, "")
 }
 
 // buildTurns takes prefix, the first call's cache read, from an earlier part of the transcript when it starts mid-way;
-// -1 finds it here.
-func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usage) float64, prefix *int64) []Turn {
+// -1 finds it here. channel is the one the user was on by then.
+func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usage) float64, prefix *int64, channel string) []Turn {
 	var turns []Turn
 	var cur *Turn
 	open := func(m Message, off int64, partial bool) {
@@ -94,7 +94,6 @@ func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 		cur = &turns[len(turns)-1]
 	}
 	replyFrom, ended := false, false
-	channel := ""
 	warmed := -1
 	for i, m := range msgs {
 		off := offs[i]
@@ -144,6 +143,9 @@ func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 					cur.Task = &k
 				}
 				cur.ended(m)
+				if m.Kind == "call-end" {
+					channel = ""
+				}
 			case m.Via == nil:
 				cur.Channel = channel
 			}
@@ -166,7 +168,7 @@ func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 		switch m.Role {
 		case "event":
 			if m.Kind == "call-end" {
-				cur.CallEnd = m.Time
+				cur.CallEnd, channel = m.Time, ""
 			}
 			cur.ended(m)
 		case "note":
@@ -212,6 +214,19 @@ func buildTurns(msgs []Message, offs []int64, end int64, price func(string, Usag
 		cur.To = end
 	}
 	return turns
+}
+
+// channelAfter is the channel the user is on once turns are over: the last one switched to, none after a call ended.
+func channelAfter(turns []Turn) string {
+	for _, t := range slices.Backward(turns) {
+		if t.Kind == "call-end" || !t.CallEnd.IsZero() {
+			return ""
+		}
+		if t.Switch {
+			return t.Channel
+		}
+	}
+	return ""
 }
 
 func fileChange(m Message) (FileChange, bool) {
@@ -291,7 +306,7 @@ func (x *Index) Turns(path string) ([]Turn, int64, error) {
 	f.Seek(from, io.SeekStart)
 	rd := newReader()
 	end := rd.read(bufio.NewReaderSize(f, 1<<20), from)
-	fresh := buildTurns(rd.msgs, rd.offs, end, x.Price, &prefix)
+	fresh := buildTurns(rd.msgs, rd.offs, end, x.Price, &prefix, channelAfter(keep))
 	if len(keep) > 0 && len(fresh) > 0 && fresh[0].Partial {
 		fresh[0].Partial = false
 	}

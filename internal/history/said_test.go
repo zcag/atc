@@ -1,6 +1,7 @@
 package history
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -47,6 +48,39 @@ func TestChannelCarriesUntilTheHubSaysItChanged(t *testing.T) {
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestTheCallChannelEndsWithTheCall(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "s.jsonl")
+	x := &Index{}
+	add := func(role, text string) []Turn {
+		f, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := json.Marshal(map[string]any{"type": role, "timestamp": "2026-01-01T10:00:00Z", "message": map[string]any{"role": role, "content": []any{map[string]string{"type": "text", "text": text}}}})
+		f.Write(append(b, '\n'))
+		f.Close()
+		turns, _, err := x.Turns(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return turns
+	}
+	add("user", "[talk-mode: phone, until the next talk-mode line]\nrules\n[message]\none")
+	add("assistant", "ok")
+	add("user", "two")
+	turns := add("assistant", "ok")
+	if got := turns[len(turns)-1]; got.Prompt != "two" || got.Channel != "phone" {
+		t.Fatalf("on the call: %+v", got)
+	}
+	add("user", "[phone event] [call over] (write as usual)")
+	add("assistant", "done")
+	add("user", "typed later")
+	turns = add("assistant", "ok")
+	if got := turns[len(turns)-1]; got.Prompt != "typed later" || got.Channel != "" {
+		t.Fatalf("after the call: %+v", got)
 	}
 }
 

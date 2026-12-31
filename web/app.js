@@ -8032,7 +8032,7 @@ const gapText = (a, b) => {
   const h = (to - from) / 3600e3;
   return h < 1.5 ? `${Math.round(h * 60)} min later` : `${Math.round(h)} hours later`;
 };
-const replyDest = (t) => (t.via?.channel === "agent" || t.via?.channel === "guest" ? "reached no one" : t.channel === "whatsapp" ? "sent on WhatsApp" : t.channel === "phone" ? "said on the call" : "");
+const replyDest = (t, call) => (t.via?.channel === "agent" || t.via?.channel === "guest" ? "reached no one" : t.channel === "whatsapp" ? "sent on WhatsApp" : call ? "said on the call" : "");
 const foldCalls = (rows, open, bodies) => {
   for (let a = 0; a < rows.length; a++) {
     const start = rows[a];
@@ -8690,22 +8690,22 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     }
     const call = !!callAt, callFrom = callAt;
     if (t.kind === "call-end") callAt = null;
+    const hungUp = () => { if (t.callEnd && callAt) { rows.push({ k: "evt", key: `ce${t.from}`, at: t.callEnd, kind: "call-end", call, callFrom }); callAt = null; } };
     const bg = bgCmd(t) && bgEnd(t), quietBg = bg && (bg.how !== "failed" || shownFail.has(bg.id));
-    if (quietBg && !open && !t.reply) return;
+    if (quietBg && !open && !t.reply) return hungUp();
     if (!open) {
       rows.push({ k: "fold", key: `f${t.from}`, at: t.at, i, t, call, callFrom });
-      if (t.callEnd && callAt) { rows.push({ k: "evt", key: `ce${t.from}`, at: t.callEnd, kind: "call-end", call, callFrom }); callAt = null; }
-      return;
+      return hungUp();
     }
     if (bg) { rows.push({ k: quietBg ? "anchor" : "bgfail", key: `y${t.from}`, at: t.at, i, bg, anchor: true, call, callFrom }); shownFail.add(bg.id); }
     else rows.push({ k: t.notice ? "notice" : t.partial ? "partial" : t.kind === "wake" || t.kind === "restart" ? t.kind : "you", key: `y${t.from}`, at: t.at, i, t, b, call, callFrom });
-    if (!b) return rows.push({ k: "skel", key: `s${t.from}`, i, t, call });
+    if (!b) { rows.push({ k: "skel", key: `s${t.from}`, i, t, call }); return hungUp(); }
     agentRows(b).forEach((r, j) => {
       if (t.notice && j === 0 && r.k === "evt") return;
       const ebg = r.k === "evt" && bgCmd({ prompt: r.text, task: r.task }) && bgEnd({ prompt: r.text, task: r.task });
       if (ebg) { if (ebg.how === "failed" && !shownFail.has(ebg.id)) rows.push({ k: "bgfail", key: `${t.from}:${j}`, at: r.at, i, bg: ebg, call, callFrom }); shownFail.add(ebg.id); return; }
       (r.steps || []).filter((x) => x.tool === "AskUserQuestion").forEach((x) => { (x.input.questions || []).forEach((q) => askedQs.add(q.question)); Object.values(answersOf(x)).forEach((a) => shownAns.add(a)); });
-      rows.push({ ...r, key: `${t.from}:${j}`, i, live: working && i === turns.length - 1, call, callFrom, dest: r.answer ? replyDest(t) : "" });
+      rows.push({ ...r, key: `${t.from}:${j}`, i, live: working && i === turns.length - 1, call, callFrom, dest: r.answer ? replyDest(t, callAt) : "" });
       if (r.kind === "call-end") callAt = null;
     });
   };
