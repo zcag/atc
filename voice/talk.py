@@ -348,7 +348,7 @@ class Talk:
         self.outbox: asyncio.Queue = asyncio.Queue()
         self.speaking, self.spoken = [], []   # [text, frames left, made, leftover(, "canned")] queued for the uplink / texts fully sent this reply
         self.reply: asyncio.Task | None = None
-        self.utt, self.preroll, self.voiced_ms = bytearray(), b"", 0
+        self.utt, self.preroll, self.voiced_ms, self.on_screen = bytearray(), b"", 0, False   # on_screen: the words of utt so far
         self.in_speech, self.speech_ms, self.silence_ms, self.barge_ms = False, 0, 0, 0
         self.commit, self.pending, self.cut, self.live = asyncio.Event(), False, False, False
         self.paused, self.paused_at, self.reopening, self.reopened = False, 0.0, False, False
@@ -542,7 +542,7 @@ class Talk:
             heard = self.stt.partial(self.lang)
             if heard and heard != self.heard_shown:
                 self.heard_shown = heard
-                self.show(hearing=heard, again=bool(self.unfinished))
+                self.show(hearing=heard, again=self.on_screen)
 
     @property
     def frame(self):
@@ -826,7 +826,7 @@ class Talk:
                             self.reply.cancel()
                             self.log(event="turn-reopened")
                     else:
-                        self.utt, self.voiced_ms = bytearray(self.preroll), self.speech_ms
+                        self.utt, self.voiced_ms, self.on_screen = bytearray(self.preroll), self.speech_ms, False
                         self.began_after = time.monotonic() - self.speech_ms / 1000 - self.last_voice
                         if self.stt:
                             await self.off(self.stt.start, self.preroll)
@@ -1019,8 +1019,8 @@ class Talk:
             self.log(event="line-check", text=text, **timing)
             self.history += [{"role": "user", "content": text}, {"role": "assistant", "content": p.LINE_OK}]
             return
-        sent, again = (text + also).strip(), bool(self.unfinished)
-        if again:
+        sent = (text + also).strip()
+        if self.unfinished:
             sent = fill(p.HALF_SENT, text=sent)
         elif self.cut and self.heard is not None:
             sent = fill(p.CUT_OFF, heard=self.heard, text=sent)
@@ -1032,7 +1032,8 @@ class Talk:
         self.cut, self.heard, self.unfinished = False, None, text
         self.log(event="user", text=sent, **timing)
         if not self.moving:
-            self.show(you=text, again=again)
+            self.show(you=text, again=self.on_screen)
+            self.on_screen = True
         self.history += [{"role": "user", "content": sent}, {"role": "assistant", "content": ""}]
         self.spoken = []
         reply, buf, first, after = "", "", True, ""

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { extended, logged, onLine, superseded, yours } from "./call-log.js";
+import { extended, logged, onLine, saidOn, superseded, yours } from "./call-log.js";
 
 test("sentences in a row are one turn, with the speaker changing the turn", () => {
   let log = [];
@@ -55,4 +55,16 @@ test("a transcript shows a message said on after a pause once, without the answe
   superseded(rows);
   assert.deepEqual([rows[0].k, rows[0].t.steps], ["fold", 2]);
   superseded([]);
+});
+
+test("a turn that opens with all of your last one says it on", () => {
+  const you = (prompt, channel = "phone") => ({ k: "you", t: { prompt, channel, steps: 0 } });
+  const rows = [you("How many of them left"), { k: "say", text: "Nine." }];
+  assert.ok(saidOn(rows, you("how many of them left, and why?").t));
+  assert.ok(!saidOn(rows, you("How many of them came back?").t));
+  assert.ok(!saidOn(rows, you("How many of them left").t));
+  assert.ok(!saidOn([you("yes")], you("yes and no").t));
+  assert.ok(!saidOn([you("How many of them left", "atc")], you("How many of them left then").t));
+  superseded(rows, "Nine.");
+  assert.deepEqual(rows.map((r) => r.k), ["anchor", "say"]);
 });

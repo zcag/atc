@@ -3,7 +3,7 @@ import { marked as Marked } from "./vendor/marked.esm.js";
 import hljs from "./vendor/highlight.min.js";
 import { diffLines } from "./vendor/diff.mjs";
 import { Call } from "./call.js";
-import { onLine, superseded, yours } from "./call-log.js";
+import { onLine, saidOn, superseded, yours } from "./call-log.js";
 import { persona } from "./persona.js";
 import { minimal } from "./minimal.js";
 import { cube, niceMax } from "./usage-cube.js";
@@ -8682,7 +8682,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
     if (day) lastDay = day;
     if (t.model && lastModel && model(t.model) !== model(lastModel)) rows.push({ k: "model", key: `m${t.from}`, text: model(t.model) });
     if (t.model) lastModel = t.model;
-    if (t.mark?.whole) superseded(rows);
+    if (t.mark?.whole || saidOn(rows, t)) superseded(rows, t.mark?.heard);
     if (t.mark?.heard) { const said = rows.findLast((x) => x.k === "say" && x.text); if (said) said.cut = t.mark.heard; }
     if (t.switch && t.channel) {
       callAt = t.channel === "phone" ? t.at : null;

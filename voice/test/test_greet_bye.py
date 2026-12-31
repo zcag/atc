@@ -120,7 +120,7 @@ def replying(events, wait_ms=0):
     t.commit.set(), t.may_speak.set()
     t.checked, t.history, t.speaking, t.said = [], [], [], []
     t.unfinished = t.opened = t.heard = None
-    t.cut, t.moving, t.opening, t.holding, t.leaving = False, True, False, False, False
+    t.on_screen, t.cut, t.moving, t.opening, t.holding, t.leaving = False, False, True, False, False, False
     t.line_check, t.rate, t.app, t.a.prebuffer, t.a.topic_pause_ms, t.a.chunk_sentences = lambda _: False, talk.RATE, False, 0, 0, 2
     t.show = t.revoice = lambda **kw: None
     t.log, t.cmds = lambda **kw: None, []
@@ -174,6 +174,14 @@ class HangUp(unittest.IsolatedAsyncioTestCase):
         await self.run_reply(t)
         self.assertEqual((by, t.cache), (["old", "new"], {}))
         self.assertGreater(t.render_after, time.monotonic() + 50)
+
+    async def test_words_added_to_ones_on_screen_take_their_place(self):
+        t, shown = replying([("text", "Tamam. [KAPAT]")]), []
+        t.show = lambda **kw: shown.append(kw)
+        for text in ("Şuna", "Şuna bak"):
+            t.moving = False
+            await self.run_reply(t, text)
+        self.assertEqual([(s["you"], s["again"]) for s in shown if "you" in s], [("Şuna", False), ("Şuna bak", True)])
 
     async def test_a_reply_without_the_tag_keeps_the_call(self):
         t = replying([("text", "Bakıyorum."), ("tool", "Bash")])

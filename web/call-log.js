@@ -25,13 +25,23 @@ export function logged(log, o, who) {
   return log;
 }
 
+const words = (s) => s.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [];
+const yourLast = (rows) => rows.findLastIndex((r) => r.k === "you" || r.k === "fold");
+
+/** Whether a turn on a call opens with all of your last one: you talked on while it began to answer. */
+export function saidOn(rows, t) {
+  const last = rows[yourLast(rows)]?.t, was = words(last?.prompt || ""), now = words(t.prompt || "");
+  return last?.channel === "phone" && t.channel === "phone" && was.length > 2 && was.length < now.length && was.every((w, i) => w === now[i]);
+}
+
 /** The same in a transcript's rows, before a turn that says your last one over whole: what you said the first time goes,
- *  and with it any answer to it, which you never heard. Work it did meanwhile stays. */
-export function superseded(rows) {
-  const at = rows.findLastIndex((r) => r.k === "you" || r.k === "fold");
+ *  and with it any answer to it, unless you heard some of it. Work it did meanwhile stays. */
+export function superseded(rows, heard) {
+  const at = yourLast(rows);
   if (at < 0) return;
   const { t, ...row } = rows[at];
   rows[at] = row.k === "fold" && t.steps > 0 ? { ...row, t: { ...t, prompt: "The start of the next message" } } : { ...row, t, k: "anchor" };
+  if (heard) return;
   const after = rows.splice(at + 1).flatMap((r) => (r.k !== "say" ? [r] : r.steps ? [{ ...r, k: "steps", text: "" }] : []));
   rows.push(...after);
 }
