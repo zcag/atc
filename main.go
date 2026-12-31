@@ -152,7 +152,7 @@ func main() {
 	case "notify":
 		err = notify(args)
 	case "open":
-		err = openPage(args)
+		err = openOnPhone(args)
 	case "pages":
 		err = pagesCmd(args)
 	case "board":

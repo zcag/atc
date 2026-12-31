@@ -447,12 +447,19 @@ call; until then atc answers from its last tool list. Use it as the command of a
 server.`,
 	},
 	"open": {
-		what:     "the assistant only: open a page any session or agent shows on the user's phone screen.",
-		usage:    []string{"<session|@agent>/<page>[#id]", "<page>[#id]"},
-		examples: []string{"atc open @reports/summary#intro", "atc open 3/handover"},
-		more: `It is that page itself, with its own state, so never show a copy of someone else's page. A page
-of your own is just <page>[#id]. Same rules as atc show --open: only when they asked to see it,
-or must. atc show -h has the rest.`,
+		what:     "put a page, a session, a browser tab or a link on the user's phone screen, over a call too.",
+		usage:    []string{"[<session|@agent>/]<page>[#id]", "<session|@agent>", "[<session|@agent>/]browser[#words]", "https://..."},
+		examples: []string{"atc open @reports/summary#intro", "atc open 3/handover", "atc open @reports", "atc open browser#github", "atc open https://example.com/invoice"},
+		more: `Only for the assistant, and for an agent while the user's call is with it; anyone else is refused.
+Same rule as atc show --open: only when they asked to see it, or must.
+
+page     that page itself, with its own state, so never show a copy of someone else's page. A
+         page of your own is just its name.
+session  its conversation, where they can read and answer.
+browser  a tab in the shared browser, live: they tap in it, and type with the keyboard button above it, for a sign-in, say. The
+         newest one, or the newest with those words in its title or address.
+link     in the phone's own browser, with their logins; a call goes on behind it, and back
+         returns to atc. A link to atc itself opens in the app.`,
 	},
 	"state": {
 		what:     "a page's state, as JSON.",
@@ -627,7 +634,7 @@ waits for any call to end. Flags are kept in ~/.config/atc/voice.env, with every
 			{"--note N", "one line on what to look at or decide"},
 			{"--at ID", "open it at one section: the element with that id, scrolled to the top and briefly marked. The --open flag and the card in the transcript all land there. Show again without --at to point back at the top"},
 			{"--action NAME='command args'", "a command the page may run with atc.run (repeatable). Showing the page again replaces its actions, so repeat every --action you still want"},
-			{"--open", "the assistant only: also open the page on the user's phone screen right away, over whatever is there (a call). Only when they asked to see it, or must; never as a way to get attention"},
+			{"--open", "the assistant, or an agent while the user's call is with it: also open the page on the user's phone screen right away, over whatever is there (a call). Only when they asked to see it, or must; never as a way to get attention"},
 			{"--list", "this session's pages"},
 			{"--off NAME", "take a page down"},
 			{"--state NAME", "the page's data, as JSON (see atc.state); with --set, write it from stdin: an object replaces only the top-level keys"},

@@ -497,6 +497,7 @@ function App() {
     return { sid, name, at };
   };
   const [alone, setAlone] = useState(aloneRoute);
+  const [linked, setLinked] = useState(linkRoute);
   const readPages = () => { if (location.hash === PAGES) history.replaceState(null, "", pagesHash()); return pagesRoute(); };
   const [pagesAt, setPagesAt] = useState(readPages);
   const [settings, setSettings] = useState(inSettings);
@@ -504,7 +505,7 @@ function App() {
   const [calling, setCalling] = useState(location.hash === CALL);
   const [holding, setHolding] = useState(location.hash === HOLD);
   useEffect(() => {
-    const f = (e) => { if (inSettings() && e.oldURL && !new URL(e.oldURL).hash.startsWith(SETTINGS)) SETTINGS_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash === HOLD && e.oldURL && !e.oldURL.endsWith(SHARE_SCREEN)) HOLD_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash !== HOLD && location.hash !== SHARE_SCREEN && sharedScreen()) APP.clearShared(); setHolding(location.hash === HOLD); setAssisting(fromCall() || location.hash === ASSIST); setCalling(location.hash === CALL); setScr(screenOf()); setAgentName(agentRoute()); setSharing(shareRoute()); setAlone(aloneRoute()); setPagesAt(readPages()); setSettings(inSettings()); setAgentSheet(null); setShellAt(shellRoute()); };
+    const f = (e) => { if (inSettings() && e.oldURL && !new URL(e.oldURL).hash.startsWith(SETTINGS)) SETTINGS_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash === HOLD && e.oldURL && !e.oldURL.endsWith(SHARE_SCREEN)) HOLD_FROM = new URL(e.oldURL).hash || "#/"; if (location.hash !== HOLD && location.hash !== SHARE_SCREEN && sharedScreen()) APP.clearShared(); setHolding(location.hash === HOLD); setAssisting(fromCall() || location.hash === ASSIST); setCalling(location.hash === CALL); setScr(screenOf()); setAgentName(agentRoute()); setSharing(shareRoute()); setAlone(aloneRoute()); setLinked(linkRoute()); setPagesAt(readPages()); setSettings(inSettings()); setAgentSheet(null); setShellAt(shellRoute()); };
     addEventListener("hashchange", f);
     return () => removeEventListener("hashchange", f);
   }, []);
@@ -814,6 +815,7 @@ function App() {
       actions=${{ create: (start) => setCreating(start || true), usage: openUsage, help: () => setHelp(true), talk: openAssistant, ask: openAssistant,
         pane: togglePane, next: () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true })) }} />`}
     ${sharing && html`<${Share} key=${sharing} live=${live} say=${say} hosts=${(me.hosts || [me.host]).filter((h) => !down.some((p) => p.name === h))} home=${me.host} />`}
+    ${linked && html`<${LinkOut} key=${linked.id} url=${linked.url} />`}
     ${alone && html`<${PageAlone} key=${alone.sid} sid=${alone.sid} name=${alone.name} at=${alone.at} live=${all} say=${say} />`}
     ${holding && html`<${Hold} live=${live} me=${me} down=${down} limits=${limits} say=${say} />`}
     ${calling ? html`<${CallScreen} hub=${hub} live=${all} />` : html`<${CallDock} hub=${hub} live=${all} assisting=${assistView} />`}
@@ -5452,6 +5454,7 @@ const isPin = (p) => p?.session === PIN;
 const pinOf = (p) => (isPin(p) ? p.name : p?.pin || null);
 const ownerRef = (p, s) => (p.session.startsWith("@") || isPin(p) ? p.session : linkSlug(s?.title || p.of) || p.session);
 const idRef = (r) => r === PIN || r.startsWith("@") || r.startsWith("+proj-") || /^[0-9a-f]{8}(-[0-9a-f-]*)?$/.test(r);
+const linkRoute = () => { const m = location.hash.match(/^#\/link\/(\w+)\/(.+)$/); try { return m && { id: m[1], url: decodeURIComponent(m[2]) }; } catch { return null; } };
 const splitRef = (r) => { const i = (r || "").indexOf("#"); return i < 0 ? [r, null] : [r.slice(0, i), r.slice(i + 1)]; };
 const pageRef = (p) => (p.at ? `${p.name}#${p.at}` : p.name);
 let AT_SEQ = 0;
@@ -5577,7 +5580,7 @@ function PageFrame({ p, at, onSend, say, changes }) {
 }
 
 function PageBody({ p, at, onSend, say, changes }) {
-  if (p.kind === "browser") return html`<${BrowserView} p=${p} say=${say} />`;
+  if (p.kind === "browser") return html`<${BrowserView} p=${p} at=${at} say=${say} />`;
   if (p.gone) return html`<div class="fbody"><div class="none"><p>The file behind this page is gone.</p><p class="sub">${tilde(p.path)}</p></div></div>`;
   return html`<${FileBody} f=${{ ...p, url: pageSrc(p) }} frame=${p.kind === "html" && html`<${PageFrame} key=${pkey(p)} p=${p} at=${at} onSend=${onSend} say=${say} changes=${changes} />`} />`;
 }
@@ -5654,9 +5657,10 @@ function useTab(sid, tab, stage) {
   return { frame, info, gone, fail, send };
 }
 
-function BrowserView({ p, say }) {
+function BrowserView({ p, at: ask, say }) {
   const tabs = p.tabs || [];
-  const [cur, setCur] = useState(null);
+  const [cur, setCur] = useState(ask?.id);
+  useEffect(() => { ask && setCur(ask.id); }, [ask?.seq]);
   const tab = tabs.find((t) => t.id === cur) || tabs.reduce((a, t) => (!a || t.opened > a.opened ? t : a), null);
   const known = useRef(null);
   useEffect(() => {
@@ -6546,6 +6550,25 @@ function AppTile({ a, size = 32, dot }) {
 
 const agentLabel = (a) => a.title || a.name.replace(/[-_]/g, " ").replace(/^./, (c) => c.toUpperCase());
 
+/** A link an agent put on the phone's screen: opens once in the phone's browser and stays to open it again. */
+function LinkOut({ url }) {
+  const [fired, setFired] = useState(() => !!history.state?.linked);
+  const web = /^https?:\/\//i.test(url), host = web ? url.split("/")[2] : "";
+  useEffect(() => {
+    if (!APP || !web || fired) return;
+    history.replaceState({ ...history.state, linked: true }, "");
+    setFired(true);
+    openOut(url);
+  }, [url]);
+  return html`
+    <div class="palone"><div class="fbody"><div class="none">
+      <p>${!web ? "This is not a web link." : fired ? `Opened ${host} in your browser.` : `Open ${host}?`}</p>
+      <p class="sub linkurl">${url}</p>
+      <div class="acts">${web && html`<button class="btn ${fired ? "" : "primary"}" onClick=${() => { setFired(true); openOut(url); }}>${ICON.out}${fired ? "Open again" : "Open"}</button>`}
+        <button class="btn quiet" onClick=${() => location.replace("#/")}>Done</button></div>
+    </div></div></div>`;
+}
+
 function PageAlone({ sid: ref, name, at, live, say }) {
   const [hit, setHit] = useState(null);
   useEffect(() => {
@@ -6581,6 +6604,7 @@ function PageOf({ sid, via, name, at, live, say }) {
       ${got?.err ? html`<div class="fbody"><p class="empty">${got.err}</p></div>`
         : !s && !got ? html`<div class="fbody"><p class="empty">Loading…</p></div>`
         : list.some((p) => p.name === name) ? html`<${PagePane} s=${owner} list=${list} cur=${name} at=${at} pick=${(n) => location.replace(aloneLink(via, n))} say=${say} onClose=${back} alone />`
+        : name === "browser" ? html`<div class="fbody"><div class="none"><p>No browser tab is open.</p><p class="sub">One that has just opened shows here in a few seconds.</p></div></div>`
         : html`<div class="fbody"><div class="none"><p>This page was taken down.</p><button class="btn" onClick=${() => (location.hash = pagesHash())}>All pages</button></div></div>`}
     </div>`;
 }

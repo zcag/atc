@@ -112,3 +112,5 @@
   .pggal .gh .r .btn { height: 44px; }
   .pggal > .phd .r { display: none; }
 }
+.palone .none .linkurl { max-width: 60ch; margin: var(--s2) auto var(--s4); padding: 0 var(--s4); overflow-wrap: anywhere; font-size: var(--fs-small); color: var(--faint); }
+.palone .none .acts { display: flex; justify-content: center; gap: var(--s2); }

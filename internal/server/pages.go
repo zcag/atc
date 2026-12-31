@@ -93,8 +93,7 @@ func (s *Server) showPage(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no agent named "+strings.TrimPrefix(sid, agentRef)+" on "+s.Host, http.StatusNotFound)
 		return
 	}
-	if req.Open && r.PathValue("sid") != s.hubSID() {
-		http.Error(w, "only the assistant opens pages on the phone's screen", http.StatusForbidden)
+	if req.Open && !s.mayOpen(w, r) {
 		return
 	}
 	for a, argv := range req.Actions {
@@ -119,47 +118,9 @@ func (s *Server) showPage(w http.ResponseWriter, r *http.Request) {
 		go s.waPage(p)
 	}
 	if req.Open {
-		s.pushOpen(p, pages.Link(p.Session, p.Ref()))
+		s.pushOpen(showing(p, pages.Link(p.Session, p.Ref())), p.Session)
 	}
 	reply(w, map[string]any{"page": s.pageURLs([]pages.Page{p})[0], "created": created, "link": s.PublicURL + s.pageLink(p)})
-}
-
-func (s *Server) pushOpen(p pages.Page, link string) {
-	if s.Push != nil {
-		m := push.Message{Tag: p.Session + "/" + p.Name, URL: link, Body: "Showing you " + cmp.Or(p.Title, p.Name) + prefixed(": ", p.Note), Open: true}
-		m.Title, m.Bay = s.pushHead(p.Session)
-		go s.Push.Send(m)
-	}
-}
-
-func (s *Server) openPage(w http.ResponseWriter, r *http.Request) {
-	var req struct{ Session, Name, At string }
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Name == "" {
-		http.Error(w, "which page: {session, name, at}", http.StatusBadRequest)
-		return
-	}
-	if r.PathValue("sid") != s.hubSID() {
-		http.Error(w, "only the assistant opens pages on the phone's screen", http.StatusForbidden)
-		return
-	}
-	owner := s.owner(cmp.Or(req.Session, r.PathValue("sid")))
-	p, ok := s.Pages.Get(owner, req.Name)
-	if !ok {
-		http.Error(w, "no page "+req.Name+" of "+owner+" on "+s.Host, http.StatusNotFound)
-		return
-	}
-	ref, err := pages.Ref(p.Name, strings.TrimPrefix(req.At, "#"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
-		return
-	}
-	if s.Push == nil || s.Push.Count() == 0 {
-		http.Error(w, "atc on "+s.Host+" has no phone to push to", http.StatusServiceUnavailable)
-		return
-	}
-	link := s.aloneLink(owner, ref)
-	s.pushOpen(p, link)
-	reply(w, map[string]string{"ok": "opened", "link": link})
 }
 
 func (s *Server) pinList(w http.ResponseWriter, r *http.Request) {

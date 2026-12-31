@@ -31,7 +31,7 @@ to (it keeps updating over time, or they will look things up in it later), make 
 pinned page instead: atc pages -h.
 
 
-A page of another session or agent opens on the phone with atc open (atc open -h).
+A page of another session or agent, a session, a browser tab or a link opens on the phone with atc open (atc open -h).
 
 A folder shows its index.html, and files beside it (img/, css) load by relative
 path, so keep screenshots as files instead of inlining them. HTML, images, markdown,
@@ -390,33 +390,59 @@ func pagesCmd(args []string) error {
 	return fmt.Errorf("unknown: atc pages %s (atc pages -h)", op)
 }
 
-func openPage(args []string) error {
+func openOnPhone(args []string) error {
 	if len(args) != 1 || strings.HasPrefix(args[0], "-") {
 		usageExit("open")
-	}
-	ref, at, _ := strings.Cut(args[0], "#")
-	owner, name := "", ref
-	if i := strings.LastIndex(ref, "/"); i >= 0 {
-		owner, name = ref[:i], ref[i+1:]
 	}
 	c := client.Load()
 	sid := os.Getenv("CLAUDE_CODE_SESSION_ID")
 	if sid == "" {
-		return fmt.Errorf("only the assistant opens pages on the phone, from inside its session")
+		return fmt.Errorf("only the assistant, or an agent while the user's call is with it, opens things on the phone, from inside its session")
 	}
-	if owner != "" && !strings.HasPrefix(owner, "@") {
-		s, err := c.Find(owner, true)
-		if err != nil {
-			return err
-		}
-		owner = s.SessionID
+	req, err := whatToOpen(c, sid, args[0])
+	if err != nil {
+		return err
 	}
-	r, err := c.OpenPage(sid, map[string]any{"session": owner, "name": name, "at": at})
+	r, err := c.Open(sid, req)
 	if err != nil {
 		return err
 	}
 	fmt.Printf("Opened %s on the phone.\n", r.Link)
 	return nil
+}
+
+func whatToOpen(c *client.Client, sid, arg string) (map[string]any, error) {
+	if strings.HasPrefix(arg, "http://") || strings.HasPrefix(arg, "https://") {
+		return map[string]any{"url": arg}, nil
+	}
+	ref, at, _ := strings.Cut(arg, "#")
+	if i := strings.LastIndex(ref, "/"); i > 0 && i < len(ref)-1 {
+		owner, name := ref[:i], ref[i+1:]
+		if !strings.HasPrefix(owner, "@") || name == "browser" {
+			s, err := c.Find(owner, true)
+			if err != nil {
+				return nil, err
+			}
+			owner = s.SessionID
+		}
+		return map[string]any{"session": owner, "name": name, "at": at}, nil
+	}
+	own := ref == "browser"
+	if !own && !strings.HasPrefix(ref, "@") {
+		list, err := c.Pages(sid)
+		if err != nil {
+			return nil, err
+		}
+		own = slices.ContainsFunc(list, func(p pages.Page) bool { return p.Name == ref })
+	}
+	if own {
+		return map[string]any{"name": ref, "at": at}, nil
+	}
+	s, err := c.Find(arg, true)
+	if err != nil {
+		return nil, fmt.Errorf("no page of yours is named %q, and as a session: %w", ref, err)
+	}
+	return map[string]any{"session": s.SessionID}, nil
 }
 
 func pageState(c *client.Client, sid, name string, write bool) error {

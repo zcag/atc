@@ -2,13 +2,17 @@ package server
 
 import (
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/zcag/atc/internal/history"
+	"github.com/zcag/atc/internal/hub"
 	"github.com/zcag/atc/internal/pages"
+	"github.com/zcag/atc/internal/push"
 	"github.com/zcag/atc/internal/sessions"
 	"github.com/zcag/atc/internal/store"
 )
@@ -134,12 +138,13 @@ func TestPageActions(t *testing.T) {
 	}
 }
 
-func TestAssistantOpensAnotherSessionsPage(t *testing.T) {
-	s, ts := hubServer(t, newFakeHub(t, "hub-sid"), nil)
+func TestOpensOnThePhone(t *testing.T) {
+	f := newFakeHub(t, "hub-sid")
+	s, ts := hubServer(t, f, nil)
 	eventually(t, "hub sid", func() bool { return s.hubSID() == "hub-sid" })
-	f := filepath.Join(t.TempDir(), "picks.html")
-	os.WriteFile(f, []byte("<title>Picks</title>"), 0o644)
-	s.Pages.Show(pages.Page{Session: "@reports", Name: "summary", Path: f})
+	file := filepath.Join(t.TempDir(), "picks.html")
+	os.WriteFile(file, []byte("<title>Picks</title>"), 0o644)
+	s.Pages.Show(pages.Page{Session: "@reports", Name: "summary", Path: file})
 	open := func(sid, body string) int {
 		res, _ := do(t, "POST", ts.URL+"/api/sessions/"+sid+"/open", "tok", body)
 		return res.StatusCode
@@ -155,6 +160,67 @@ func TestAssistantOpensAnotherSessionsPage(t *testing.T) {
 	}
 	if st := open("hub-sid", `{"session":"@reports","name":"summary","at":"intro"}`); st != 503 {
 		t.Fatalf("an existing page, with no phone to push to: %d", st)
+	}
+
+	onLine := func(name string) {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		f.status.OnLine = name
+	}
+	f.mu.Lock()
+	f.lineEvents["focus"], f.lineEvents["other"] = make(chan hub.Event, 1), make(chan hub.Event, 1)
+	f.mu.Unlock()
+	const page = `{"session":"@reports","name":"summary"}`
+	show := `{"path":"` + file + `","name":"mine","open":true}`
+	for _, c := range []struct {
+		line, sid string
+		want      int
+	}{{"", "line-focus", 403}, {"other", "line-focus", 403}, {"focus", "line-focus", 503}, {"focus", "line-other", 403}, {"focus", "l1", 403}, {"focus", "hub-sid", 503}} {
+		onLine(c.line)
+		if st := open(c.sid, page); st != c.want {
+			t.Errorf("%s with the call on %q: %d, want %d", c.sid, c.line, st, c.want)
+		}
+		res, _ := do(t, "POST", ts.URL+"/api/sessions/"+c.sid+"/pages", "tok", show)
+		if ok := res.StatusCode == 200; ok != (c.want != 403) {
+			t.Errorf("show --open by %s with the call on %q: %d", c.sid, c.line, res.StatusCode)
+		}
+	}
+
+	got := make(chan push.Message, 1)
+	phone := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var m push.Message
+		if json.NewDecoder(r.Body).Decode(&m); m.Open {
+			got <- m
+		}
+	}))
+	defer phone.Close()
+	s.Push, _ = push.Open(filepath.Join(t.TempDir(), "devices.json"))
+	s.Push.Add(push.Device{Endpoint: phone.URL})
+	s.PublicURL = "https://atc.example"
+	onLine("focus")
+	for body, want := range map[string]string{
+		page: "/#/p/@reports/summary",
+		`{"session":"9a1a7724-b3a8-435f-91b9-9cd3be3fabb2"}`: "/#/s/9a1a7724-b3a8-435f-91b9-9cd3be3fabb2",
+		`{"url":"https://atc.example/#/s/abc/p/x"}`:          "/#/s/abc/p/x",
+		`{"url":"https://atc.example"}`:                      "/",
+		`{"url":"https://atc.example//evil.example/x"}`:      "/evil.example/x",
+		`{"url":"https://shop.example/a?b=c d&e=/#f"}`:       "/https:%2F%2Fshop.example%2Fa%3Fb=c%20d&e=%2F%23f",
+	} {
+		if st := open("line-focus", body); st != 200 {
+			t.Errorf("%s: %d", body, st)
+			continue
+		}
+		if m := <-got; m.URL != want && !(strings.HasPrefix(m.URL, "/#/link/") && strings.HasSuffix(m.URL, want)) {
+			t.Errorf("%s opened %s", body, m.URL)
+		}
+	}
+	for _, bad := range []string{`{}`, `{"url":"javascript:alert(1)"}`, `{"url":"intent://x"}`, `{"url":"https:///x"}`} {
+		if st := open("line-focus", bad); st != 400 {
+			t.Errorf("%s: %d", bad, st)
+		}
+	}
+	if st := open("line-focus", `{"name":"browser"}`); st != 404 {
+		t.Errorf("a tab, with no shared browser: %d", st)
 	}
 }
 

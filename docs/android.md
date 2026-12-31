@@ -144,7 +144,11 @@ screen or from an app that blocks screenshots.
 What the session is told is in `modes/screen.md` and the `screen.` lines of `modes/lines.json`; your own files in
 `~/.config/atc/modes/` replace them.
 
-The assistant can also put a page straight on the phone's screen with `atc show <file> --open` (on a
-call, say), or any session's or agent's page at a section with `atc open @reports/summary#intro`,
-instead of a notification. It opens through the phone's assistant role, so atc must be the digital
-assistant; anything else falls back to a notification. Other sessions can't use it.
+### Put on your screen
+
+When you ask to see something on a call, the assistant, or the agent your call is with, can put it straight on the phone's
+screen with `atc open`: a page (`atc open @reports/summary#intro`), a session (`atc open @reports`), one of its shared-browser
+tabs, live, so you can tap and type in it (`atc open browser`), or a link (`atc open https://…`). `atc show <file> --open` does it
+for a file of its own. A link opens in the phone's browser, where you are logged in; the call goes on behind it, and back brings
+you to atc. It opens through the phone's assistant role, so atc must be the digital
+assistant; anything else falls back to a notification. No other session can use it, and an agent only while the call is with it.

@@ -362,7 +362,8 @@ func (c *Client) Notify(sid string, req map[string]any) (string, error) {
 	return r.OK, c.do("POST", "/api/sessions/"+url.PathEscape(sid)+"/notify", req, &r)
 }
 
-func (c *Client) OpenPage(sid string, req map[string]any) (r struct{ OK, Link string }, err error) {
+// Open puts a page, session, browser tab or link on the phone's screen; see openOnPhone.
+func (c *Client) Open(sid string, req map[string]any) (r struct{ OK, Link string }, err error) {
 	return r, c.do("POST", "/api/sessions/"+url.PathEscape(sid)+"/open", req, &r)
 }
 
