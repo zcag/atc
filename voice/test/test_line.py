@@ -33,6 +33,7 @@ class Silent(unittest.IsolatedAsyncioTestCase):
         b.follow({"type": "read"})
         self.assertEqual(await self.why(b), "")
         self.assertEqual(await self.why(brain({"alive": True, "owners": ["phone"]}, 9)), "")
+        self.assertEqual(await self.why(brain({"alive": True, "pending": ["phone"]}, 9)), "")
         b.asked -= 30
         self.assertIn("no answer", await self.why(b))
 
@@ -75,15 +76,16 @@ class Socket:
         self.closed = True
 
 
-def on_line(b, wait_ms=100):
+def on_line(b, wait_ms=100, hold_ms=9000):
     t = talk.Talk.__new__(talk.Talk)
-    t.a, t.packs, t.lang = NS(line_wait_ms=wait_ms, line_think_ms=wait_ms * 4), {"en": Pack("en")}, "en"
+    t.a, t.packs, t.lang = NS(line_wait_ms=wait_ms, line_think_ms=wait_ms * 4, line_hold_ms=hold_ms), {"en": Pack("en")}, "en"
     t.home, t.said, t.told, t.shown, t.events, t.moves = [], [], [], [], [], []
 
     async def send(kind, text):
         t.home.append((kind, text))
     t.brain, t.who, t.brains = b, "ops", {None: NS(send=send), "ops": b}
     t.title, t.line_voices, t.line_since, t.guest, t.reply, t.knock = "Ops", {"en": "theirs"}, time.monotonic(), None, None, ""
+    t.speaking = []
     t.home_lang, t.leaving, t.rate, t.history = None, False, talk.RATE, [{"role": "user", "content": "what broke?"}]
     t.talking, t.beep, t.phrases = lambda: False, lambda up: b"", lambda: []
     t.picked = lambda: {"en": "own", **t.line_voices}
@@ -124,6 +126,15 @@ class Back(unittest.IsolatedAsyncioTestCase):
         b.follow({"type": "text", "delta": "hi"})
         await asyncio.sleep(0.6)
         self.assertEqual((t.who, t.said, watch.done()), ("ops", [], False))
+        watch.cancel()
+
+    async def test_a_slow_first_word_gets_one_hold_line(self):
+        b = brain({"alive": True, "pending": ["phone"]})
+        t = on_line(b, wait_ms=1000, hold_ms=100)
+        t.voices = {"en": "theirs"}
+        watch = asyncio.create_task(t.watch_line(b))
+        await asyncio.sleep(1.2)
+        self.assertEqual((t.who, t.said), ("ops", [(t.pack.HOLD[-1], "theirs")]))
         watch.cancel()
 
     async def test_moving_away_ends_the_watch(self):

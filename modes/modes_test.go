@@ -55,3 +55,23 @@ func TestPercentInANameStaysOutOfFormats(t *testing.T) {
 		t.Fatal("this line is a format string")
 	}
 }
+
+func TestAnAgentOnTheLineSpeaksByTheAssistantsRules(t *testing.T) {
+	reset(t)
+	for _, own := range []string{"", "- Two words, {{user}}."} {
+		if own != "" {
+			Dir = t.TempDir()
+			os.WriteFile(filepath.Join(Dir, "spoken.md"), []byte(own), 0o644)
+			os.WriteFile(filepath.Join(Dir, "line.md"), []byte("Mine.\n{{spoken}}\nEnd."), 0o644)
+		}
+		rules := Text("spoken")
+		if rules == "" || own != "" && rules != own {
+			t.Fatalf("spoken: %q", rules)
+		}
+		for _, name := range []string{"phone", "line"} {
+			if !strings.Contains(Text(name), rules) {
+				t.Errorf("%s doesn't hold the shared rules %q", name, own)
+			}
+		}
+	}
+}

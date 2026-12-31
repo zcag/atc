@@ -95,8 +95,8 @@ class En(unittest.TestCase):
 
     def test_marker_matches_the_built_in_modes(self):
         marker = Pack("en").CUT_OFF.split("«")[0]
-        for mode in ("phone.md", "guest-call.md"):
-            text = load("..", "modes", mode)
+        for mode in ("phone.md", "line.md", "guest-call.md"):
+            text = load("..", "modes", mode).replace("{{spoken}}", load("..", "modes", "spoken.md"))
             self.assertIn(marker, text, mode)
             self.assertIn(Pack("en").HANGUP[0], text, mode)
 

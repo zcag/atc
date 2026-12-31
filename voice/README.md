@@ -89,6 +89,15 @@ tell the user switched. The built-in modes
 (`modes/phone.md`, `guest-call.md`) quote the English `CUT_OFF` and `[HANGUP]`; a language with other markers needs its
 own copies of them in `~/.config/atc/modes`.
 
+## Cutting in
+
+Speech over the voice pauses it after `--barge` ms, and stops it at a stop word, three words of theirs or two seconds. On
+the app line a word is needed first, or `--barge-alone` ms of voice, because a phone on speaker or in a car can play the
+voice back into its own microphone. A call counts as clean until that happens: once what was heard over the voice was
+twice its own last few seconds of words, in order (`leaks` in `turns.jsonl`), or its loudness follows the voice's
+(`echo`), only a word that isn't in what it said the last minute pauses it. Voice alone has to do on a clean line: the English transcriber writes a word about a
+second after it is said.
+
 ## Reading a turn twice
 
 With `TALK_STT` set, a short turn is also read by Whisper, because the streaming transcriber has no context for a lone word.

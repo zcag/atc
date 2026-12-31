@@ -47,6 +47,7 @@ ASSISTANT = "assistant"
 BACK_WORDS = 6
 VOICE_STAYS = 60
 SAME_SPEECH = .5
+ECHO_LAG, CHAR_S = 4, .06
 
 
 def setting(name, lang, primary):
@@ -235,14 +236,16 @@ class HubBrain:
 
     async def silent(self, wait, thinking):
         """Why nobody answers here, "" while someone may still: a turn that failed, one no Claude took in wait seconds, or
-        one taken that said and did nothing for thinking seconds. Counted from the first turn left without an answer, so
+        one taken that said and did nothing for thinking seconds. A turn handed to a Claude that runs counts as taken: an
+        agent that comes to the line reads its whole conversation again, uncached, before it says it took the turn.
+        Counted from the first turn left without an answer, so
         them saying «alo?» meanwhile does not start it over."""
         if self.failed or not self.asked:
             return self.failed
         waited = time.monotonic() - self.asked
         if waited >= wait and not self.taken:
             st = await self.status()
-            self.taken = bool(st and st.get("alive") and st.get("owners"))
+            self.taken = bool(st and st.get("alive") and (st.get("owners") or self.channel in (st.get("pending") or [])))
             if not self.taken:
                 return f"nothing took the turn in {waited:.0f} s"
         return f"no answer in {waited:.0f} s" if waited >= thinking else ""
@@ -354,7 +357,7 @@ class Talk:
         self.rate, self.down, self.converting = RATE, None, {}
         self.guest = None
         self.app, self.shown, self.next_shown, self.steady, self.heard_shown = False, None, None, 0, ""
-        self.said_recently, self.echoing = [], False
+        self.said_recently, self.echoing, self.leaks, self.began_at, self.leaked_at = [], False, 0, 0.0, None
         self.bye_waiting, self.answered_at, self.hello = False, None, None
         self.on_hold = False
         self.first_audio = {}
@@ -375,25 +378,51 @@ class Talk:
         """A word delta itself said in the last few seconds of an app call (fuzzy, as the transcriber spells it):
         a phone on speaker or in a car plays delta's voice back into its own microphone, and the transcriber
         hears it as them ("Şey, bakiyim" right after delta said "Şey, bakayım"). The phone line has no such echo."""
-        if not self.app:
+        if not self.leaking():
             return False
-        now = time.monotonic()
-        self.said_recently = [(t, w) for t, w in self.said_recently if now - t < 6 or now - self.last_voice < 3]
-        words = [w for _, w in self.said_recently] + [w for it in self.speaking if it[0] for w in re.findall(r"\w+", it[0].lower())]
-        return any(w == word or prefix and w.startswith(word) or difflib.SequenceMatcher(None, w, word).ratio() >= .75 for w in words)
+        return any(w == word or prefix and w.startswith(word) or difflib.SequenceMatcher(None, w, word).ratio() >= .75 for w in self.lately())
+
+    def leaking(self):
+        """Whether this line has played delta's voice back into their microphone. Most app calls never do, so a call is
+        taken for clean until an overlap turns out to be delta's own words (overlapped) or its loudness (check_echo)."""
+        return self.app and (self.leaks >= 2 or self.echoing)
+
+    def overlapped(self, heard):
+        """Whether what was heard over delta was delta: its own words in its order. The second time they speak and it is, the
+        line is one that leaks; once can be them quoting it."""
+        words = re.findall(r"\w+", heard.lower())
+        if not self.app or not words or all(w in self.pack.BACKCHANNEL for w in words) or self.in_order(words) < .7:
+            return False
+        if not self.leaking() and self.began_at != self.leaked_at:
+            self.leaks, self.leaked_at = self.leaks + 1, self.began_at
+            self.leaking() and self.log(event="leaks", heard=heard)
+        return True
+
+    def lately(self):
+        """The words an echo could be made of: those delta was saying from ECHO_LAG seconds before they began until now, by
+        the pace of its voice (CHAR_S until the whole sentence is there to measure). Not the whole reply: a minute of
+        English has nearly every word they could say in it, «wait» and «stop» too. On a line that leaks it is all of the
+        last minute after all: there one word that gets past cuts delta off for itself."""
+        if self.leaking():
+            return [w for _, w in self.said_recently] + [w for it in self.speaking if it[0] for w in re.findall(r"\w+", it[0].lower())]
+        return [w for t, w in self.said_recently if self.began_at - ECHO_LAG <= t <= time.monotonic() + .5]
 
     def own_voice(self):
-        """On an app call, speech heard while delta talks is only taken for them once a word of it isn't delta's own:
-        on speaker, delta's voice reaches the mic and the VAD alone paused delta for it every second (20 pauses on its own sentences in one call). The phone line has no echo and keeps pausing on the VAD.
-        On a line that echoes (check_echo), it takes two such words or a stop word: a loud echo comes out of the
-        transcriber misspelled («Bostan» for «Boston») or cut mid-word («me»), one word each time."""
+        """Whether speech over delta on an app call is not taken for them yet. A word that isn't delta's own pauses it at once.
+        Without one, --barge-alone ms of voice does, twice that when all they said is «okay»: the English transcriber
+        writes its words a second late, and people who hear delta talk on give up by then. On a line that leaks, on
+        speaker or in a car, voice alone paused delta for itself every second, so there only a word counts, and two or a
+        stop word on one that echoes (check_echo): a loud echo comes out of the transcriber misspelled («Bostan» for
+        «Boston») or cut mid-word («me»), one word each time. The phone line has no echo and pauses on the VAD."""
         if not self.app or not self.stt:
             return False
         heard = self.stt.partial(self.lang)
         if self.stop_heard(heard):
             return False
         words = [w for w in re.findall(r"\w+", heard.lower()) if w not in self.pack.BACKCHANNEL and not self.echoed(w, self.echoing)]
-        return not self.pack.STOP.search(heard) and len(words) < 2 if self.echoing else not words
+        if self.echoing:
+            return not self.pack.STOP.search(heard) and len(words) < 2
+        return not words and (self.leaking() or self.barge_ms < self.a.barge_alone * (2 if heard else 1))
 
     def stop_heard(self, heard):
         """--stop-words: a stop word of theirs (STOP_WORDS: «durdur», «bir saniye», «kapat», «tamam tamam»...) counts
@@ -411,13 +440,13 @@ class Talk:
 
     def own_phrase(self, words):
         """Echo comes back as delta's words in delta's order; a lone word only from the sentence playing now."""
-        if not words or not self.app:
+        if not words or not self.leaking():
             return False
         same = lambda a, b: a == b or abs(len(a) - len(b)) <= 1 and difflib.SequenceMatcher(None, a, b).ratio() >= .75
         if len(words) == 1:
             now = getattr(self, "said_item", None)
             return bool(now and now[0] and any(same(w, words[0]) for w in re.findall(r"\w+", now[0].lower())))
-        said = [w for _, w in self.said_recently] + [w for it in self.speaking if it[0] for w in re.findall(r"\w+", it[0].lower())]
+        said = self.lately()
         return any(all(same(said[i + j], w) for j, w in enumerate(words)) for i in range(len(said) - len(words) + 1))
 
     def check_echo(self):
@@ -467,9 +496,7 @@ class Talk:
 
     def in_order(self, words):
         """Share of words found among delta's last few seconds of words in the same order, as the transcriber spells them."""
-        now = time.monotonic()
-        said = [w for t, w in self.said_recently if now - t < 6 or now - self.last_voice < 3]
-        said += [w for it in self.speaking if it[0] for w in re.findall(r"\w+", it[0].lower())]
+        said = self.lately()
         same = lambda a, b: a == b or abs(len(a) - len(b)) <= 2 and difflib.SequenceMatcher(None, a, b).ratio() >= .75
         run = [0] * (len(said) + 1)
         for w in words:
@@ -494,11 +521,15 @@ class Talk:
         if state != self.shown and self.steady >= 5:
             self.shown = state
             self.show(state=state)
-        if item and item[0] and item is not getattr(self, "said_item", None):
-            self.said_item = item
-            self.show(said=item[0])
+        if item and item[0]:
             now = time.monotonic()
-            self.said_recently += [(now, w) for w in re.findall(r"\w+", item[0].lower())]
+            if new := item is not getattr(self, "said_item", None):
+                self.said_item, self.said_from, self.said_pace = item, now, CHAR_S
+                self.show(said=item[0])
+            if new or item[2] and self.said_pace == CHAR_S:
+                self.said_pace = (now - self.said_from + item[1] * .02) / len(item[0]) if item[2] else CHAR_S
+                self.said_recently = [x for x in self.said_recently if now - 60 < x[0] < self.said_from] \
+                    + [(self.said_from + m.start() * self.said_pace, m.group()) for m in re.finditer(r"\w+", item[0].lower())]
         if self.in_speech and self.stt and self.frames % 15 == 0:
             heard = self.stt.partial(self.lang)
             if heard and heard != self.heard_shown:
@@ -777,7 +808,7 @@ class Talk:
                 self.silence_ms = 0
                 self.last_heard = time.monotonic()
                 if not self.in_speech and (self.pressed or self.speech_ms >= self.a.min_speech):
-                    self.in_speech, self.pending = True, False
+                    self.in_speech, self.pending, self.began_at = True, False, time.monotonic() - self.speech_ms / 1000
                     if self.opening or self.holding:
                         self.discard = True
                     elif self.reply and not self.reply.done() and not self.live:
@@ -830,7 +861,7 @@ class Talk:
         backchannel). Their stop word stops it; three real words stop it only if it had paused, as before."""
         heard = (await self.off(self.stt.text)).get(self.lang, "")
         words = [w for w in re.findall(r"\w+", heard.lower()) if w not in self.pack.BACKCHANNEL and not self.echoed(w)]
-        if self.more_than_bye(heard) if self.bye_waiting else self.stop_heard(heard) or self.paused and len(words) >= self.a.barge_words:
+        if self.more_than_bye(heard) if self.bye_waiting else self.stop_heard(heard) or self.paused and len(words) >= self.a.barge_words and not self.overlapped(heard):
             self.log(event="interrupted", heard=heard, by="stop-words")
             return True
         return False
@@ -840,7 +871,7 @@ class Talk:
         if self.paused and self.in_speech:
             heard = self.stt.partial(self.lang) if self.stt else ""
             words = [w for w in re.findall(r"\w+", heard.lower()) if w not in self.pack.BACKCHANNEL and not self.echoed(w)]
-            if self.more_than_bye(heard) if self.bye_waiting else self.pack.STOP.search(heard) or self.stop_heard(heard) or self.stop_from_home() or len(words) >= self.a.barge_words or time.time() - self.paused_at > self.a.barge_max:
+            if self.more_than_bye(heard) if self.bye_waiting else self.pack.STOP.search(heard) or self.stop_heard(heard) or self.stop_from_home() or time.time() - self.paused_at > self.a.barge_max or len(words) >= self.a.barge_words and not self.overlapped(heard):
                 self.paused = False
                 self.log(event="interrupted", heard=heard)
                 self.interrupt()
@@ -866,7 +897,9 @@ class Talk:
             self.interrupt()
         if self.in_speech and self.silent(self.a.spec_ms) and self.talking():
             self.in_speech, self.utt = False, bytearray()
-            self.log(event="resumed" if self.paused else "backchannel", heard=self.stt.partial(self.lang) if self.stt else "")
+            heard = self.stt.partial(self.lang) if self.stt else ""
+            self.log(event="resumed" if self.paused else "backchannel", heard=heard)
+            self.overlapped(heard)
             self.paused = False
         if self.in_speech and self.silent(self.a.spec_ms) and not self.pending:
             self.pending = True
@@ -1190,8 +1223,15 @@ class Talk:
         return " / ".join(out) or "-"
 
     async def watch_line(self, brain):
-        """An agent's line that gives no answer brings them back to the assistant with a word, instead of silence."""
+        """An agent's line that gives no answer brings them back to the assistant with a word, instead of silence; one
+        that is slow to say its first gets a "still on it" line."""
+        opening = True
         while self.brain is brain:
+            opening = opening and not self.speaking and bool(brain.asked)
+            if opening and time.monotonic() - brain.asked >= self.a.line_hold_ms / 1000:
+                opening, line = False, self.pack.HOLD[-1]
+                self.log(event="hold", text=line, by="line")
+                self.say(line, b"".join([c async for c in self.tts(line)]))
             if why := await brain.silent(self.a.line_wait_ms / 1000, self.a.line_think_ms / 1000):
                 if self.brain is brain:
                     self.log(event="line-silent", line=self.who, why=why)
@@ -1874,11 +1914,13 @@ if __name__ == "__main__":
     p.add_argument("--prebuffer-max-ms", type=int, default=700, help="... or this long after its first audio, whichever comes first")
     p.add_argument("--out-gain-db", type=float, default=6, help="delta's voice into the call")
     p.add_argument("--barge", type=int, default=300, help="ms of caller speech that pauses delta while it decides")
+    p.add_argument("--barge-alone", type=int, default=450, help="app line: ms of caller speech that pauses delta before any word of it is read")
     p.add_argument("--canned-gap-ms", type=int, default=10000, help="ms after a thinking, progress or 'still on it' line before another thinking or progress line")
     p.add_argument("--progress-ms", type=int, default=8000, help="ms of quiet while a tool runs before a 'still on it' line")
     p.add_argument("--progress-every-ms", type=int, default=15000)
     p.add_argument("--progress-max", type=int, default=2, help="'still on it' lines per turn at most")
     p.add_argument("--line-wait-ms", type=int, default=8000, help="on an agent's line: ms for its Claude to take a turn before they come back to the assistant (healthy lines said their first word 2.4 to 6.1 s after a move)")
+    p.add_argument("--line-hold-ms", type=int, default=6000, help="... and ms before a 'still on it' line while they wait for its first word")
     p.add_argument("--line-think-ms", type=int, default=30000, help="... and ms for a turn it took to say or do anything")
     p.add_argument("--greet-wait-ms", type=int, default=6000, help="call in: ms the greeting waits at most for the far end's audio to start")
     p.add_argument("--greet-wait-app-ms", type=int, default=2000, help="call in on the app line: ms the greeting waits at most for the phone's mic audio to start")

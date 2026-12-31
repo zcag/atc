@@ -1,5 +1,5 @@
 // Package modes holds the assistant's words: how it talks on each channel (phone, whatsapp, atc, agent, guest,
-// guest-call), its standing prompts (hub, guests-desk) and the short lines atc puts in its conversation (lines.json).
+// guest-call; spoken is what every call shares), its standing prompts (hub, guests-desk) and the short lines atc puts in its conversation (lines.json).
 // A file of the same name in Dir takes the place of the built-in one, so a user's own wording, language and rules
 // live outside the code. A lines.json in Dir overrides key by key.
 package modes
@@ -34,7 +34,19 @@ func named(s string) string {
 	).Replace(s)
 }
 
+// spoken stands in phone.md and line.md for spoken.md, how to talk on any call, so the assistant and an agent on the
+// line are told the same.
+const spoken = "{{spoken}}"
+
 func Text(name string) string {
+	t := text(name)
+	if name != "spoken" && strings.Contains(t, spoken) {
+		t = strings.ReplaceAll(t, spoken, Text("spoken"))
+	}
+	return t
+}
+
+func text(name string) string {
 	if Dir != "" {
 		if b, err := os.ReadFile(filepath.Join(Dir, name+".md")); err == nil {
 			return strings.TrimSpace(string(b))

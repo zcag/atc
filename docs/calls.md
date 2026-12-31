@@ -132,9 +132,10 @@ that same call, and hand it back.
 - **Busy or asleep.** An agent in the middle of a turn, or waiting on a permission prompt, can't take the line: it
   stays where it is, and the one you are talking to says so and offers to pass a message. One that is stopped or
   has no conversation yet starts in a few seconds.
-- **No answer.** An agent whose Claude doesn't take the turn within 8 s (`--line-wait-ms`), takes it and says or does
-  nothing for 30 s (`--line-think-ms`), or fails, loses the line: the assistant says at once that it isn't answering and
-  carries on from what you last said. `line-silent` in `turns.jsonl` says why.
+- **No answer.** An agent with no Claude running 8 s after the move (`--line-wait-ms`), one that says or does
+  nothing for 30 s (`--line-think-ms`), or one that fails, loses the line: the assistant says at once that it isn't answering and
+  carries on from what you last said. `line-silent` in `turns.jsonl` says why. An agent reads its whole conversation again when it moves to
+  the line, so a long one takes a while to say its first word; after 6 s (`--line-hold-ms`) you hear that it is still on it.
 - **What you miss.** While you talk to an agent, reports still reach the assistant, who is told you are elsewhere,
   and the next time you are back it tells you what you need to hear. `atc call` from anything rings on the line
   instead (outcome `knocked`): two notes and one sentence in the assistant's voice at the next pause.
@@ -143,7 +144,7 @@ that same call, and hand it back.
 - **What it costs the agent.** Nothing lasting. While on the line its conversation runs in the hub as a stream-json
   process on its own session, so its words stream to the voice; messages to it (`atc send`, wake-ups) go through the
   hub, and its reply to those isn't spoken. The way it talks comes from one talk-mode message at the start of the
-  line (`modes/line.md`), and the end-of-call message returns it to writing; those and the short spoken turns are
+  line (`modes/line.md`, with the rules every call shares, how short to be included, from `modes/spoken.md`), and the end-of-call message returns it to writing; those and the short spoken turns are
   all that stay in its transcript. When the call ends and its last turn is done, it goes back to the background.
 
 Moving away from an agent doesn't cut its work: its turn runs on, and it stays open until the call ends, so coming
