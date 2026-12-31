@@ -74,6 +74,9 @@ func Transcript(s Session, msgs []Message) history.Transcript {
 		case "user":
 			if text := m.prompt(); text != "" {
 				t.LastPrompt, t.PromptAt, t.Activity = strings.TrimSpace(text), at(m.Info.Time.Created), ""
+				if t.AskedAt = t.PromptAt; !history.FromUser(text) {
+					t.AskedAt = time.Time{}
+				}
 			}
 		case "assistant":
 			if mod := m.model(); mod != "" {

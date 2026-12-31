@@ -19,7 +19,8 @@ import (
 )
 
 const showMore = `The user sees the page in atc next to this conversation (a button on the session's
-header lists its pages), gets a push on their phone, and can open it full size.
+header lists its pages) and can open it full size. Their phone gets no push for it: when
+they need to look now, say so with atc notify --page NAME.
 It is live: atc serves the file where it is and redraws it every time it changes,
 so to update a page, edit the file. Run show again only to point a page at another
 file or to change its title, note or actions. Reports, handovers, diagrams, screenshots and
@@ -270,8 +271,8 @@ files beside it; it shows once index.html exists. To update the page, edit the f
 from this session or any later one: that folder is the only copy. An existing name gives its
 folder. unpin takes it off the Pinned list and keeps the folder, listed under Unpinned; pin
 brings it back. rm deletes an unpinned page and its folder for good, only on the user's ask.
-show also shows it in this session, as atc show does: it lands in the session's pages with a
-push and stays the one pinned page (same state, same link); taking it down there only takes it
+show also shows it in this session, as atc show does: it lands in the session's pages
+and stays the one pinned page (same state, same link); taking it down there only takes it
 off the session. state is its atc.state, as atc show --state.
 
 Making a session page a pinned one is a move you do yourself: atc pages new, write the

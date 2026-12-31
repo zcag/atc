@@ -63,7 +63,7 @@ func TestNeedsYouPushCarriesTheAsk(t *testing.T) {
 	home, _ := os.UserHomeDir()
 	list := []sessions.Session{{SessionID: "q", Title: "Q", State: sessions.NeedsYou, Cwd: home + "/proj/Storefront",
 		Asks: []opencode.Ask{{ID: "claude", Questions: []opencode.Question{question("Keep both date formats?", "Keep both", "Normalise to cents")}}}}}
-	got, _ := alerts(map[string]string{"q": sessions.Working}, list, func(sessions.Session) bool { return false })
+	got, _ := alerts(map[string]string{"q": sessions.Working}, list, func(sessions.Session) bool { return false }, func(sessions.Session) bool { return true })
 	if len(got) != 1 || got[0].Ask == nil || got[0].Body != "Keep both date formats?" || got[0].Bay != "Storefront" || len(got[0].Ask.Options) != 2 {
 		t.Fatalf("a question pushes with its options and its bay: %+v", got)
 	}

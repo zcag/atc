@@ -228,7 +228,7 @@ func TestParkedComesBackWhenItNeedsYou(t *testing.T) {
 		t.Errorf("widget shows %v, want a parked session only while it needs you", ids)
 	}
 	prev := map[string]string{"a": sessions.Working, "b": sessions.Working, "c": sessions.Working}
-	ms, _ := alerts(prev, list, func(sessions.Session) bool { return false })
+	ms, _ := alerts(prev, list, func(sessions.Session) bool { return false }, func(sessions.Session) bool { return true })
 	var tags []string
 	for _, m := range ms {
 		tags = append(tags, m.Tag)

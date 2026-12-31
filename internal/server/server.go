@@ -151,7 +151,7 @@ type Server struct {
 	kick          chan struct{}
 	left          chan struct{}
 	seen          map[string]string
-	shown         map[string]time.Time
+	pushed        told
 	noted         map[string]time.Time
 	held          map[string]held
 	notes         notes
@@ -1499,7 +1499,7 @@ func (s *Server) poll(ctx context.Context) {
 		n := len(s.subs)
 		s.mu.Unlock()
 		if n == 0 && (s.Push == nil || s.Push.Count() == 0) && !s.hubUp() {
-			s.seen, s.shown, s.noted = nil, nil, nil
+			s.seen, s.noted, s.pushed = nil, nil, told{}
 			if idle++; s.rv == nil || idle%8 != 0 {
 				continue
 			}
@@ -1574,29 +1574,41 @@ func (s *Server) watch(list []sessions.Session) {
 func (s *Server) notify(list []sessions.Session) {
 	prev := s.seen
 	s.seen = states(list)
+	open := func(x sessions.Session) bool { return s.Term.Viewing(x.ID) || s.fleet.viewing(x.Host, x.ID) }
 	viewing := func(x sessions.Session) bool {
-		return s.Term.Viewing(x.ID) || s.fleet.viewing(x.Host, x.ID) || s.hub != nil && s.hubQuiet(x) ||
+		return open(x) || s.hub != nil && s.hubQuiet(x) ||
 			x.ForGuests() && x.State != sessions.NeedsYou
 	}
-	shown, showing := pageAlerts(s.shown, list, viewing)
-	s.shown = shown
 	noted, normal, urgent := noteAlerts(s.noted, list, viewing)
 	s.noted = noted
+	if prev == nil {
+		s.pushed.start(list, time.Now())
+	}
+	s.remindStuck(list, open)
 	if prev == nil || s.Push == nil {
 		return
 	}
-	if len(urgent) > 0 {
-		go s.pushAll(urgent, true)
-	}
-	ms, later := alerts(prev, list, viewing)
-	ms = append(ms, showing...)
+	gone := s.pushed.dealtWith(list, open)
+	ms, later := alerts(prev, list, viewing, s.pushed.first)
 	ms = append(ms, normal...)
 	for _, m := range later {
 		s.held[m.Tag] = held{m, time.Now().Add(holdForSummary)}
 	}
-	if ms = append(ms, s.release(list)...); len(ms) > 0 {
-		go s.pushAll(ms, false)
+	for _, m := range slices.Concat(ms, later, urgent) {
+		s.pushed.sent(m.Tag, list, open)
 	}
+	ms = append(ms, s.release(list)...)
+	go func() {
+		if len(gone) > 0 {
+			s.Push.Clear(gone)
+		}
+		if len(urgent) > 0 {
+			s.pushAll(urgent, true)
+		}
+		if len(ms) > 0 {
+			s.pushAll(ms, false)
+		}
+	}()
 	s.syncWidgets(list)
 }
 
@@ -1719,14 +1731,20 @@ func (s *Server) pushAll(ms []push.Message, urgent bool) {
 	}
 }
 
-func alerts(prev map[string]string, list []sessions.Session, viewing func(sessions.Session) bool) (out, later []push.Message) {
+// alerts are the pushes for what changed since prev: a session that needs the user, and the first turn to end after
+// they wrote to it (first). A turn another session or a schedule started ends without one.
+func alerts(prev map[string]string, list []sessions.Session, viewing, first func(sessions.Session) bool) (out, later []push.Message) {
 	for _, x := range list {
 		was, ok := prev[x.SessionID]
-		if !ok || was == x.State || x.Away() || viewing(x) {
+		if !ok || was == x.State {
+			continue
+		}
+		answered := x.State == sessions.YourTurn && was == sessions.Working && first(x)
+		if x.Away() || viewing(x) {
 			continue
 		}
 		if x.Private {
-			if x.State == sessions.NeedsYou || x.State == sessions.YourTurn && was == sessions.Working {
+			if x.State == sessions.NeedsYou || answered {
 				out = append(out, privatePush(x, map[string]string{sessions.NeedsYou: "Needs you", sessions.YourTurn: "Your turn"}[x.State]))
 			}
 			continue
@@ -1741,7 +1759,7 @@ func alerts(prev map[string]string, list []sessions.Session, viewing func(sessio
 			if m.Ask = pushAsk(x); m.Ask != nil {
 				m.Body = askBody(m.Ask)
 			}
-		case x.State == sessions.YourTurn && was == sessions.Working:
+		case answered:
 			m.Body = cmp.Or(pushBody(x.Summary), x.LastReply, "Finished. Your turn.")
 			answerable(&m, x)
 			if x.Summary == nil && x.Summarizing {

@@ -64,8 +64,9 @@ const instructions = `atc is how the user runs Claude Code sessions on their mac
 ` +
 	`To tell the user something while they are away (a long task finished, you are blocked on them), run ` +
 	"`atc notify <message>`" + `: a push to their phone that opens this session. It follows atc's rules (no push while they ` +
-	`are in atc); --urgent buzzes regardless, --reply TEXT adds a one-tap answer. Your turn ending already pushes, so ` +
-	`notify only for what that push would not say. ` + "`atc notify -h`" + ` has the rest.
+	`are in atc); --urgent buzzes regardless, --reply TEXT adds a one-tap answer. They get a push by themselves ` +
+	`only when you answer what they wrote to you, or when you stop on a permission or a question; not for work another session or a ` +
+	`schedule started, nor for a page you show. So notify when they need to act or asked to be told, not for routine news. ` + "`atc notify -h`" + ` has the rest.
 
 ` +
 	`A browser MCP server that runs through ` + "`atc browser mcp`" + ` gives this session its own tabs in a browser atc shares: ` +

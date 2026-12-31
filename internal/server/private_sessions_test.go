@@ -16,7 +16,7 @@ import (
 func TestPrivatePushSaysNothing(t *testing.T) {
 	list := []sessions.Session{{SessionID: "p", Title: "my secret", State: sessions.YourTurn, Private: true, LastReply: "the secret answer",
 		Activity: "x", Summary: &summary.Summary{Status: "secret status", Replies: []string{"yes"}}, Attachable: true, ID: "p0000001"}}
-	got, later := alerts(map[string]string{"p": sessions.Working}, list, func(sessions.Session) bool { return false })
+	got, later := alerts(map[string]string{"p": sessions.Working}, list, func(sessions.Session) bool { return false }, func(sessions.Session) bool { return true })
 	if len(got) != 1 || len(later) != 0 {
 		t.Fatalf("got %+v, later %+v", got, later)
 	}

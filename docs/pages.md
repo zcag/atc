@@ -14,8 +14,7 @@ An agent shows you something to look at (a report, a handover, a diagram, a scre
   screen, or full width (toggle in the page's bar; atc remembers which), and in a **Pages** tab on
   a phone. Each `atc show` is also a card in the transcript, and the session's row in the list
   carries the page. A new page opens by itself beside the conversation unless you are typing;
-  otherwise you get a note. You get a push when a session shows you a page, unless you are
-  watching it.
+  otherwise you get a note. It sends no push to your phone.
 - **Full size.** ↗ opens the page on its own at `/#/p/<session>/<name>`, a link that works on any
   of your devices for as long as the page is up. `<session>` is its title in link form
   (`/#/p/assistant/weekly-report`), `@agent`, or its id (or the id's first 8 characters); when two

@@ -63,6 +63,7 @@ type Session struct {
 	LastFrom       string           `json:"lastFrom,omitempty"`
 	Context        int              `json:"context,omitempty"`
 	PromptAt       time.Time        `json:"promptAt,omitzero"`
+	AskedAt        time.Time        `json:"askedAt,omitzero"`
 	Activity       string           `json:"activity,omitempty"`
 	Steps          int              `json:"steps,omitempty"`
 	Failed         int              `json:"failed,omitempty"`
@@ -288,7 +289,7 @@ func (m *Manager) build(t history.Transcript) Session {
 		SessionID: t.SessionID, Kind: "transcript", State: Past,
 		Title: title(meta.Name, t), Name: t.AgentName,
 		Cwd: HomePath(t.Cwd), StartCwd: HomePath(t.StartCwd), Branch: t.Branch, Model: t.Model,
-		PermissionMode: t.PermissionMode, LastPrompt: t.LastPrompt, LastFrom: t.LastFrom, Context: t.Context, PromptAt: t.PromptAt,
+		PermissionMode: t.PermissionMode, LastPrompt: t.LastPrompt, LastFrom: t.LastFrom, Context: t.Context, PromptAt: t.PromptAt, AskedAt: t.AskedAt,
 		Activity: t.Activity, LastReply: t.LastReply, Preview: t.Preview, Summary: m.Summary.Get(t),
 		Updated: t.Updated, Pinned: meta.Pinned, Parked: meta.Parked, Engine: meta.Engine, Harness: t.Harness, Agent: meta.Agent,
 		Retired: RetiredHub(meta.Name), Profile: profileName(p),
@@ -305,7 +306,7 @@ func (s Session) Masked() Session {
 		return s
 	}
 	return Session{SessionID: s.SessionID, Host: s.Host, ID: s.ID, Kind: s.Kind, State: s.State, Attachable: s.Attachable, PID: s.PID,
-		Title: PrivateTitle, Profile: s.Profile, Private: true, StartedAt: s.StartedAt, Updated: s.Updated, PromptAt: s.PromptAt}
+		Title: PrivateTitle, Profile: s.Profile, Private: true, StartedAt: s.StartedAt, Updated: s.Updated, PromptAt: s.PromptAt, AskedAt: s.AskedAt}
 }
 
 // profileName names a session's Claude account when it is not the default one.

@@ -471,9 +471,10 @@ or must. atc show -h has the rest.`,
 		},
 		examples: []string{"atc notify the deploy is done", "atc notify --reply 'ship it' --reply wait 'the release is ready'", "echo 'build failed' | atc notify --urgent"},
 		more: `From inside a session the push carries the session's title and opens it when tapped. It
-reads the message from stdin when none is given. By default it follows atc's own rules, the
-same as a finished turn: no push while the user is looking at this session or using atc
-anywhere, or while the session is parked.`,
+reads the message from stdin when none is given. By default it follows atc's own rules:
+no push while the user is looking at this session or using atc anywhere, or while the session is
+parked. atc pushes by itself only when a session stops on a permission or a question, and once
+when it answers what the user wrote to it.`,
 	},
 	"wa": {
 		what: "send the user something on WhatsApp, from the account atc answers them on.",
@@ -622,8 +623,8 @@ waits for any call to end. Flags are kept in ~/.config/atc/voice.env, with every
 		flags: [][2]string{
 			{"--as NAME", "which page this is; defaults to the file's name (a folder's for its index.html). Showing a name again replaces that page. Give each different thing its own name and keep it current, rather than a copy per change"},
 			{"--title T", "defaults to the page's <title> or first # heading"},
-			{"--note N", "one line on what to look at or decide; it goes in the push"},
-			{"--at ID", "open it at one section: the element with that id, scrolled to the top and briefly marked. The push, --open and the card in the transcript all land there. Show again without --at to point back at the top"},
+			{"--note N", "one line on what to look at or decide"},
+			{"--at ID", "open it at one section: the element with that id, scrolled to the top and briefly marked. The --open flag and the card in the transcript all land there. Show again without --at to point back at the top"},
 			{"--action NAME='command args'", "a command the page may run with atc.run (repeatable). Showing the page again replaces its actions, so repeat every --action you still want"},
 			{"--open", "the assistant only: also open the page on the user's phone screen right away, over whatever is there (a call). Only when they asked to see it, or must; never as a way to get attention"},
 			{"--list", "this session's pages"},

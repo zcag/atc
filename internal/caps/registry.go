@@ -200,7 +200,7 @@ func All() []Cap {
 			Fix:   Fix{Command: "atc app characters", Text: "Downloads the built-in characters and rooms. Your own go in the same place, personas/ and personas/_rooms/ in the app folder. Persons are changed under Settings, Persons.", Guide: "calls"},
 		},
 		{
-			ID: "push", Title: "Phone notifications", Group: Phone, Optional: true, Why: "A push when a session waits on you or finishes its turn.",
+			ID: "push", Title: "Phone notifications", Group: Phone, Optional: true, Why: "A push when a session waits on you or answers what you wrote to it.",
 			Check:  checkPush,
 			Fields: []Field{{Key: "ATC_APNS_KEY", Label: "APNs key file (.p8), for the iOS app", Hint: "~/.config/atc/apns.p8"}, {Key: "ATC_APNS_KEY_ID", Label: "APNs key ID"}, {Key: "ATC_APNS_TEAM_ID", Label: "Apple team ID"}},
 			Fix:    Fix{Text: "Install the app and a UnifiedPush distributor such as ntfy on the phone, then open the app once so it registers. The iOS app needs an APNs key from the Apple developer account.", Guide: "android"},

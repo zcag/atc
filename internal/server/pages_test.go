@@ -6,7 +6,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/zcag/atc/internal/history"
 	"github.com/zcag/atc/internal/pages"
@@ -132,33 +131,6 @@ func TestPageActions(t *testing.T) {
 	}
 	if st := show(`{"x":[]}`); st != 400 {
 		t.Fatalf("an empty command: %d", st)
-	}
-}
-
-func TestPageAlerts(t *testing.T) {
-	at := time.Now()
-	list := func(shown time.Time) []sessions.Session {
-		return []sessions.Session{{SessionID: "s1", Title: "work", Shown: []pages.Page{{Name: "handover", Title: "PR", Note: "look", Shown: shown}}}}
-	}
-	never := func(sessions.Session) bool { return false }
-	seen, ms := pageAlerts(nil, list(at), never)
-	if len(ms) != 0 {
-		t.Fatalf("first look sets the baseline, got %v", ms)
-	}
-	if _, ms = pageAlerts(seen, list(at), never); len(ms) != 0 {
-		t.Fatalf("unchanged page pushed: %v", ms)
-	}
-	_, ms = pageAlerts(seen, list(at.Add(time.Minute)), never)
-	if len(ms) != 1 || ms[0].Body != "Showing you PR: look" || ms[0].URL != "/#/s/s1/p/handover" {
-		t.Fatalf("re-shown page: %+v", ms)
-	}
-	if _, ms = pageAlerts(seen, list(at.Add(time.Minute)), func(sessions.Session) bool { return true }); len(ms) != 0 {
-		t.Fatalf("pushed while you watch the session: %v", ms)
-	}
-	towel := list(at.Add(2 * time.Minute))
-	towel[0].Shown[0].At = "towel"
-	if _, ms = pageAlerts(seen, towel, never); len(ms) != 1 || ms[0].URL != "/#/s/s1/p/handover#towel" {
-		t.Fatalf("shown at a section: %+v", ms)
 	}
 }
 

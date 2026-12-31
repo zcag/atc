@@ -54,6 +54,9 @@ class Ring(val reason: String, val at: Long) {
     }
 }
 
+/** The tags of the notifications atc takes down, when that is what a push is. */
+fun cleared(text: String): List<String>? = runCatching { JSONObject(text).optJSONArray("clear") }.getOrNull()?.let { a -> List(a.length()) { a.optString(it) } }
+
 class Note(
     val title: String, val body: String, val tag: String, val url: String,
     val session: String = "", val replies: List<String> = emptyList(), val open: Boolean = false,

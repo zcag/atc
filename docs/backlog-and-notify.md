@@ -26,8 +26,8 @@ shows every machine's. Over HTTP: `GET`/`POST /api/backlog`, `PATCH`/`DELETE /ap
 ## Notify
 
 An agent tells you something with `atc notify <message>` from inside its session: a push that
-opens that session when you tap it. It follows the same rules as a finished turn (no push while
-you are in atc, or the session is open or parked); `--urgent` buzzes regardless, and `--reply TEXT`
+opens that session when you tap it. There is none while
+you are in atc, or the session is open or parked; `--urgent` buzzes regardless, and `--reply TEXT`
 (up to three) adds buttons that send the text back to the session. A session on another machine
 works the same way: its note travels with the session list to the machine your phone is
 registered with.

@@ -40,11 +40,13 @@ type Ask struct {
 
 // Device is a phone registered for pushes. Confirms is set once it has said it got one (POST
 // /api/push/heard): only such a device can be told apart from one that stopped hearing them.
+// Clears is an app that takes notifications down on Clear; an older one would show it as an empty one.
 type Device struct {
 	Endpoint string    `json:"endpoint"`
 	Name     string    `json:"name,omitempty"`
 	Widget   bool      `json:"widget,omitempty"`
 	Confirms bool      `json:"confirms,omitempty"`
+	Clears   bool      `json:"clears,omitempty"`
 	Added    time.Time `json:"added"`
 }
 
@@ -150,6 +152,11 @@ func (p *Pusher) Send(m Message) {
 // Ring has the phone app ring for a call to the user; it connects to the call line to take it.
 func (p *Pusher) Ring(reason string) {
 	p.post(map[string]any{"ring": map[string]any{"reason": reason, "at": time.Now().Unix()}}, "ring", func(Device) bool { return true })
+}
+
+// Clear takes down the notifications with these tags: what they were about is dealt with.
+func (p *Pusher) Clear(tags []string) {
+	p.post(map[string]any{"clear": tags}, "", func(d Device) bool { return d.Clears })
 }
 
 func (p *Pusher) SendWidget(v any) {

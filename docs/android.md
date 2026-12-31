@@ -65,8 +65,17 @@ page opened on the https address, so atc knows which server to look at.
 
 Notifications use [UnifiedPush](https://unifiedpush.org): install a distributor such as the
 [ntfy](https://ntfy.sh) app, point it at your ntfy server, and the atc app registers with atc on its
-own. You get a notification when a session starts waiting for you and when one finishes a turn, with
-the start of its reply, unless you have that session open.
+own. You get a notification when:
+
+- a session stops on a permission or a question;
+- a session answers what you wrote to it, once per message, with the start of its reply. Turns that another
+  session or a schedule started end without one, and so do pages a session shows you;
+- an agent tells you something with `atc notify`;
+- the assistant calls.
+
+There is none while you use atc or have that session open, except for calls and `atc notify --urgent`. A
+notification goes away once you open the session or write to it, or when it no longer asks. A session that has
+waited on you for 15 minutes is said once on WhatsApp too, when atc has it.
 
 The app tells atc each time a push reaches it. When one goes unconfirmed for 5 minutes (the phone is
 offline, or the distributor lost its connection to the server), atc says so on WhatsApp if it has

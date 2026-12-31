@@ -48,7 +48,7 @@ class Push : PushService() {
     companion object {
         private val syncing = AtomicBoolean()
 
-        private fun key(server: String?, endpoint: String?) = "$server $endpoint widget"
+        private fun key(server: String?, endpoint: String?) = "$server $endpoint widget clears"
 
         fun handle(c: Context, content: ByteArray) {
             val text = String(content)
@@ -56,6 +56,7 @@ class Push : PushService() {
             if (ring != null) {
                 if (ring.fresh(System.currentTimeMillis() / 1000)) Calls.ring(c, ring.reason)
             } else if (Feed.parse(text) != null) Live.save(c, text)
+            else if (cleared(text) != null) clear(c, cleared(text)!!)
             else Note.parse(content)?.let { if (!(it.open && AssistService.open(it.url))) notify(c, it) }
         }
 
@@ -75,7 +76,7 @@ class Push : PushService() {
             if (p.registered == key(server, endpoint) || !syncing.compareAndSet(false, true)) return
             thread {
                 try {
-                    val code = Net.post(c, "$server/api/push/register", JSONObject().put("endpoint", endpoint).put("name", Build.MODEL).put("widget", true))
+                    val code = Net.post(c, "$server/api/push/register", JSONObject().put("endpoint", endpoint).put("name", Build.MODEL).put("widget", true).put("clears", true))
                     when (code) {
                         in 200..299 -> { p.registered = key(server, endpoint); p.pushError = null }
                         401 -> p.pushError = null
@@ -174,6 +175,16 @@ class Push : PushService() {
         }
 
         private const val CLEAR = 4_000L
+
+        /** Takes down the notifications atc says are dealt with, and their bay's line with the last of them. */
+        private fun clear(c: Context, tags: List<String>) {
+            val nm = c.getSystemService(NotificationManager::class.java)
+            val ids = tags.map { it.hashCode() }.toSet()
+            val gone = nm.activeNotifications.filter { it.id in ids }
+            gone.forEach { nm.cancel(it.id) }
+            val left = nm.activeNotifications.filter { it.id !in ids && it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 }
+            gone.mapNotNull { it.notification.group }.toSet().forEach { g -> if (left.none { it.notification.group == g }) nm.cancel(g.hashCode()) }
+        }
 
         private fun group(bay: String) = "bay:$bay"
 

@@ -10,7 +10,6 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
-	"time"
 
 	"github.com/zcag/atc/internal/attach"
 	"github.com/zcag/atc/internal/claude"
@@ -95,10 +94,6 @@ func TestSessionsInTheRepoShowItsPages(t *testing.T) {
 		if len(list[i].Shown) != want {
 			t.Errorf("session in %s shows %d pages, want %d", list[i].Cwd, len(list[i].Shown), want)
 		}
-	}
-	_, alerts := pageAlerts(map[string]time.Time{}, list, func(sessions.Session) bool { return false })
-	if len(alerts) != 1 {
-		t.Errorf("one project page shown on two sessions pushed %d times", len(alerts))
 	}
 }
 

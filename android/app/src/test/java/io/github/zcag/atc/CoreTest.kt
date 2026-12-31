@@ -123,4 +123,9 @@ class CoreTest {
         assertEquals(false, r.fresh(1100))
         assertNull(Ring.parse("""{"title":"x","body":"y"}"""))
     }
+
+    @Test fun clearNamesItsNotifications() {
+        assertEquals(listOf("s1", "s1/note"), cleared("""{"clear":["s1","s1/note"]}"""))
+        assertNull(cleared("""{"title":"atc","body":"clear"}"""))
+    }
 }

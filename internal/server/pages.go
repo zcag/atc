@@ -348,29 +348,6 @@ func (s *Server) attachPages(list []sessions.Session) {
 	}
 }
 
-func pageAlerts(prev map[string]time.Time, list []sessions.Session, viewing func(sessions.Session) bool) (map[string]time.Time, []push.Message) {
-	now := map[string]time.Time{}
-	var out []push.Message
-	for _, x := range list {
-		for _, p := range x.Shown {
-			key := x.SessionID + "/" + p.Name
-			if pages.IsProject(p.Session) {
-				if key = p.Session + "/" + p.Name; !now[key].IsZero() {
-					continue
-				}
-			}
-			now[key] = p.Shown
-			was, ok := prev[key]
-			if prev == nil || (ok && !p.Shown.After(was)) || x.Away() || viewing(x) {
-				continue
-			}
-			out = append(out, push.Message{Title: x.Title, Bay: x.Bay(), Tag: key, URL: pages.Link(x.SessionID, p.Ref()),
-				Body: "Showing you " + cmp.Or(p.Title, p.Name) + prefixed(": ", p.Note)})
-		}
-	}
-	return now, out
-}
-
 func prefixed(pre, s string) string {
 	if s == "" {
 		return ""

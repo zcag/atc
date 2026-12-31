@@ -244,7 +244,7 @@ func TestAlerts(t *testing.T) {
 		{SessionID: "h", Title: "H", State: sessions.YourTurn, LastReply: "A long report…", ID: "hhhh0001", Attachable: true,
 			Summary: &summary.Summary{Status: "Found: the cache is stale", Gist: []string{"Clearing it fixes the test"}, Replies: []string{"clear it", "why stale?"}}},
 	}
-	got, later := alerts(prev, list, func(s sessions.Session) bool { return s.ID == "open0001" })
+	got, later := alerts(prev, list, func(s sessions.Session) bool { return s.ID == "open0001" }, func(sessions.Session) bool { return true })
 	if len(got) != 4 || got[2].Title != "F" {
 		t.Fatalf("want 4 alerts, a parked session that needs you among them, got %+v", got)
 	}

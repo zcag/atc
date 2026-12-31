@@ -29,19 +29,22 @@ type Transcript struct {
 	Model          string    `json:"model"`
 	PermissionMode string    `json:"permissionMode"`
 	PromptAt       time.Time `json:"promptAt,omitzero"`
-	Activity       string    `json:"activity,omitempty"`
-	LastReply      string    `json:"lastReply,omitempty"`
-	Preview        string    `json:"preview,omitempty"`
-	ReplyID        string    `json:"replyId,omitempty"`
-	Pending        string    `json:"pending,omitempty"`
-	pendingID      string
-	Ended          bool `json:"ended,omitempty"`
-	warmID         string
-	Harness        string    `json:"harness,omitempty"`
-	Context        int       `json:"context"`
-	Updated        time.Time `json:"updated"`
-	Size           int64     `json:"size"`
-	modTime        time.Time
+	// AskedAt is when the user last wrote to the session, until a turn after the answer starts from anyone else.
+	AskedAt   time.Time `json:"askedAt,omitzero"`
+	heard     bool
+	Activity  string `json:"activity,omitempty"`
+	LastReply string `json:"lastReply,omitempty"`
+	Preview   string `json:"preview,omitempty"`
+	ReplyID   string `json:"replyId,omitempty"`
+	Pending   string `json:"pending,omitempty"`
+	pendingID string
+	Ended     bool `json:"ended,omitempty"`
+	warmID    string
+	Harness   string    `json:"harness,omitempty"`
+	Context   int       `json:"context"`
+	Updated   time.Time `json:"updated"`
+	Size      int64     `json:"size"`
+	modTime   time.Time
 }
 
 type entry struct {
@@ -58,6 +61,7 @@ type entry struct {
 	PromptID       string    `json:"promptId"`
 	UUID           string    `json:"uuid"`
 	IsSidechain    bool      `json:"isSidechain"`
+	IsMeta         bool      `json:"isMeta"`
 	Compact        struct {
 		PostTokens int `json:"postTokens"`
 	} `json:"compactMetadata"`
@@ -105,7 +109,7 @@ func (x *Index) known(sid string) (Transcript, bool) {
 func (x *Index) fresh(p string, st os.FileInfo) *Transcript {
 	t := x.cache[p]
 	if t == nil || t.Size != st.Size() || !t.modTime.Equal(st.ModTime()) {
-		t = read(p, st)
+		t = read(p, st, t)
 		x.cache[p] = t
 	}
 	return t
@@ -140,15 +144,24 @@ func (x *Index) Scan() []Transcript {
 	return out
 }
 
-func read(path string, st os.FileInfo) *Transcript {
+// read takes the end of a transcript, at least what was added since was, the earlier reading of it. A prompt further
+// back is worth a longer look only while the session may still be answering it.
+func read(path string, st os.FileInfo, was *Transcript) *Transcript {
 	t := &Transcript{
 		SessionID: strings.TrimSuffix(filepath.Base(path), ".jsonl"),
 		Path:      path, Size: st.Size(), modTime: st.ModTime(),
 	}
 	t.StartCwd, t.Origin = head(path)
+	grown := int64(0)
+	if was != nil && st.Size() > was.Size {
+		grown = st.Size() - was.Size + 64<<10
+		t.AskedAt, t.Ended = was.AskedAt, was.Ended
+	}
+	recent := was == nil && time.Since(st.ModTime()) < time.Hour
 	for _, n := range []int64{64 << 10, 1 << 20, 4 << 20} {
+		n = max(n, min(grown, 4<<20))
 		parseTail(path, n, t)
-		if t.Title != "" && !t.PromptAt.IsZero() && t.Context > 0 || n >= st.Size() {
+		if t.Title != "" && !t.PromptAt.IsZero() && t.Context > 0 && (t.heard || !recent) || n >= st.Size() {
 			break
 		}
 	}
@@ -243,6 +256,9 @@ func apply(t *Transcript, e *entry, custom *string) {
 			t.Ended = true
 		}
 	case "user":
+		if !e.IsSidechain && !e.IsMeta {
+			t.hear(promptText(e.Message.Content), e.Timestamp)
+		}
 		t.Ended = false
 		if e.PromptID != "" && !e.Timestamp.IsZero() {
 			t.PromptAt, t.Activity, t.Pending, t.pendingID = e.Timestamp, "", "", ""
@@ -283,6 +299,29 @@ func apply(t *Transcript, e *entry, custom *string) {
 	if e.GitBranch != "" {
 		t.Branch = e.GitBranch
 	}
+}
+
+// hear takes in a user turn: the user's own words are a question to answer, and anyone else's end the last one if
+// it was answered. A background task's news and the like belong to the turn before them.
+func (t *Transcript) hear(text string, at time.Time) {
+	if strings.TrimSpace(text) == "" || IsNoise(text) {
+		return
+	}
+	if _, ok := event(text, at); ok {
+		return
+	}
+	t.heard = true
+	if FromUser(text) {
+		t.AskedAt = at
+	} else if t.Ended {
+		t.AskedAt = time.Time{}
+	}
+}
+
+// FromUser says a prompt is the user's own words, not another session's, a schedule's or atc's.
+func FromUser(text string) bool {
+	sd := envelope(text)
+	return sd.via == nil && sd.kind == "" && !IsKeepWarm(text)
 }
 
 // replyPreview is a reply as one line of prose for a list: code, tables and rules say nothing there, so they go. LastReply
