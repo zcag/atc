@@ -453,13 +453,14 @@ server.`,
 		more: `Only for the assistant, and for an agent while the user's call is with it; anyone else is refused.
 Same rule as atc show --open: only when they asked to see it, or must.
 
-page     that page itself, with its own state, so never show a copy of someone else's page. A
-         page of your own is just its name.
+page     that page itself, with its own state, so never show a copy of one. A page of
+         your own is just its name.
 session  its conversation, where they can read and answer.
-browser  a tab in the shared browser, live: they tap in it, and type with the keyboard button above it, for a sign-in, say. The
-         newest one, or the newest with those words in its title or address.
-link     in the phone's own browser, with their logins; a call goes on behind it, and back
-         returns to atc. A link to atc itself opens in the app.`,
+browser  a tab in the shared browser, live, for a sign-in, say: they tap in it, and type
+         with the keyboard button above it. The newest tab, or the newest with those
+         words in its title or address.
+link     in the phone's own browser, with their logins; a call goes on behind it, and
+         back returns to atc. A link to atc itself opens in the app.`,
 	},
 	"state": {
 		what:     "a page's state, as JSON.",
