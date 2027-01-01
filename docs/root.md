@@ -34,7 +34,9 @@ paths in `/etc/atc-root/config.json` as `cert` and `key`. Port 943 is on purpose
 program can put up a page at that address.
 
 A passkey belongs to a domain. On a tailnet that is the tailnet's own name, so one passkey works for every machine on it; each
-machine still has its own service, its own page and its own list of passkeys, and checks the signature itself. An agent asks for
+machine still has its own service, its own page and its own list of passkeys, and checks the signature itself. To set up another
+machine without enrolling again, give `install` a copy of this one's list (`--passkeys`, only public keys are in it) and this atc's
+address (`--atc`). An agent asks for
 another machine with `--on HOST`, over ssh.
 
 Tell your agents in your `CLAUDE.md` to use `atc-root` instead of `sudo`, to put what one piece of work needs into one job, and to always give `--why`.

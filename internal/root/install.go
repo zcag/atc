@@ -30,6 +30,8 @@ const (
 // Setup is what an install is told; what it leaves out comes from Tailscale and the user who ran sudo.
 type Setup struct {
 	User, Listen, Origin, RPID, Rules, ATC string
+	// Passkeys is another machine's passkeys.json, for the same domain: who approves there approves here too.
+	Passkeys string
 }
 
 func installable() error {
@@ -79,6 +81,11 @@ func Install(s Setup, dir, state, socket string) error {
 	if _, err := Load(dir, state, socket); err != nil {
 		return err
 	}
+	if s.Passkeys != "" {
+		if err := copyPasskeys(s.Passkeys, filepath.Join(dir, "passkeys.json")); err != nil {
+			return err
+		}
+	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
@@ -107,6 +114,21 @@ func Install(s Setup, dir, state, socket string) error {
 		return fmt.Errorf("systemd-run: %w: %s", err, b)
 	}
 	return nil
+}
+
+func copyPasskeys(from, to string) error {
+	if _, err := os.Stat(to); !errors.Is(err, fs.ErrNotExist) {
+		return errors.Join(err, fmt.Errorf("%s is there already; --passkeys is for a first install", to))
+	}
+	b, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	var o owner
+	if err := json.Unmarshal(b, &o); err != nil || len(o.ID) == 0 || len(o.Creds) == 0 {
+		return fmt.Errorf("%s holds no passkeys", from)
+	}
+	return place(to, b, 0o600)
 }
 
 func (s Setup) config() (c Config, err error) {

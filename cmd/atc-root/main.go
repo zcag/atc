@@ -49,8 +49,9 @@ Denied or unanswered means no: don't ask for the same thing again.
 
 The user, in a terminal
   sudo atc-root install    set it up as a service (Linux); again to update it. Flags: --user NAME (who may ask),
-                           --rules FILE, --atc URL (the atc that shows requests), and for a page not on Tailscale
-                           --origin URL --rpid DOMAIN --listen ADDR
+                           --rules FILE, --atc URL (the atc that shows requests), --passkeys FILE (another
+                           machine's /etc/atc-root/passkeys.json, instead of enrolling again), and for a page
+                           not on Tailscale --origin URL --rpid DOMAIN --listen ADDR
   sudo atc-root enroll     add a phone or computer that can approve
   sudo atc-root uninstall  take it away; --purge also its rules, passkeys and log
 `
@@ -363,6 +364,7 @@ func install(args []string) error {
 	f := flag.NewFlagSet("install", flag.ContinueOnError)
 	f.StringVar(&s.User, "user", "", "who may ask")
 	f.StringVar(&s.Rules, "rules", "", "rules file")
+	f.StringVar(&s.Passkeys, "passkeys", "", "another machine's passkeys.json")
 	f.StringVar(&s.ATC, "atc", "http://127.0.0.1:7272", "the atc that shows requests")
 	f.StringVar(&s.Origin, "origin", "", "the page's address")
 	f.StringVar(&s.RPID, "rpid", "", "the passkey's domain")
@@ -376,7 +378,10 @@ func install(args []string) error {
 	if err := root.Install(s, dir, state, socket); err != nil {
 		return err
 	}
-	fmt.Println("atc-root runs. sudo is untouched. Next, on a phone that should approve: sudo atc-root enroll")
+	fmt.Println("atc-root runs. sudo is untouched.")
+	if s.Passkeys == "" {
+		fmt.Println("To add a phone that approves: sudo atc-root enroll")
+	}
 	return nil
 }
 
