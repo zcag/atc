@@ -103,9 +103,14 @@ personas:
 build-root:
 	CGO_ENABLED=0 go build -trimpath -o atc-root ./cmd/atc-root
 
+# Updates the installed service by an approval on your phone. What runs is the build with the hash you approve.
+update-root: build-root
+	@h=$$(sha256sum < atc-root | cut -d' ' -f1); printf 'set -e\nd=$$(mktemp -d)\ntrap "rm -rf $$d" EXIT\ninstall -m700 %s "$$d/atc-root"\necho "%s  $$d/atc-root" | sha256sum -c --quiet\n"$$d/atc-root" install\n' "$(CURDIR)/atc-root" "$$h" | \
+	  atc-root script --why "Update atc-root itself to $$(git describe --always --dirty). Rules and passkeys stay." -
+
 test-root:
 	mkdir -p test/root/build
 	CGO_ENABLED=0 go test -c -o test/root/build/root.test ./internal/root
 	docker run --rm --network none -v $(CURDIR)/test/root/build:/t:ro -w / debian:trixie-slim sh -c 'useradd -u 1000 -U asker; /t/root.test -test.v' | grep -E '^(---|PASS|FAIL| )'
 
-.PHONY: build-root test-root build check install install-hub install-voice install-opencode install-mac android android-publish ios ios-testflight personas cel pit
+.PHONY: build-root update-root test-root build check install install-hub install-voice install-opencode install-mac android android-publish ios ios-testflight personas cel pit

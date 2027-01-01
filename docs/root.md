@@ -27,6 +27,8 @@ sudo ./atc-root install      # asks for your password, as sudo does
 sudo atc-root enroll         # open the link it prints on your phone
 ```
 
+`make update-root` updates it later with an approval instead of your password; requests waiting at that moment have to be asked again.
+
 Without Tailscale, give `install` the page's address (`--origin https://box.example:943 --rpid box.example`) and put a certificate's
 paths in `/etc/atc-root/config.json` as `cert` and `key`. Port 943 is on purpose: only root can listen below 1024, so no other
 program can put up a page at that address.

@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"syscall"
 	"testing"
@@ -387,6 +388,12 @@ func TestSwapAfterAsking(t *testing.T) {
 	}
 }
 
+func TestStandingDevicesAreNotWarnedAbout(t *testing.T) {
+	if p := scriptPaths("cat >/dev/null </dev/stdin 2>/dev/fd/3; cat /dev/sda /etc/x"); !slices.Equal(p, []string{"/dev/sda", "/etc/x"}) {
+		t.Error(p)
+	}
+}
+
 func TestPut(t *testing.T) {
 	asRoot(t)
 	s, _ := service(t)
@@ -415,6 +422,22 @@ func TestPut(t *testing.T) {
 	approve(t, s, k, r, "")
 	if exit, _ := finish(t, s, r); exit == 0 {
 		t.Error("overwrote what the user never saw")
+	}
+	asAsker(t, "echo linked > /tmp/asker-unit; chmod 666 /tmp/asker-unit")
+	os.Symlink("/tmp/asker-unit", d+"/link")
+	r = mustAsk(t, s, put(d+"/link", "linked\n"))
+	if v := r.Views[0]; !strings.Contains(v.Title, "until now a link to /tmp/asker-unit") {
+		t.Errorf("%+v", v)
+	}
+	approve(t, s, k, r, "")
+	finish(t, s, r)
+	if st, _ := os.Lstat(d + "/link"); !st.Mode().IsRegular() || st.Mode().Perm() != 0o644 || st.Sys().(*syscall.Stat_t).Uid != 0 {
+		t.Error("the file is still the asker's", st.Mode())
+	}
+	r = mustAsk(t, s, Ask{Steps: []Step{{Argv: []string{"install", "-d", "-m755", d + "/new"}}, {Put: &Put{Path: d + "/new/f", Content: "x", Mode: 0o755}}}})
+	approve(t, s, k, r, "")
+	if exit, out := finish(t, s, r); exit != 0 {
+		t.Error(exit, out)
 	}
 	secret := d + "/secret"
 	os.WriteFile(secret, []byte("hunter2\n"), 0o600)

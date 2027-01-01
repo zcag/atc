@@ -347,6 +347,9 @@ func (s *Service) settlePut(w who, p Put) (view, string, error) {
 			v.Text = "no change"
 		}
 	}
+	if to, err := os.Readlink(p.Path); err == nil {
+		v.Title += ", until now a link to " + Visible(to) + ", from now root's own file"
+	}
 	return v, sum(old), nil
 }
 
@@ -597,6 +600,10 @@ func writeFile(p Put, old string) error {
 		st, err := os.Stat(p.Path)
 		if err != nil {
 			return err
+		}
+		if to, err := os.Readlink(p.Path); err == nil && to != "" {
+			uid, gid = os.Geteuid(), os.Getegid()
+			break
 		}
 		mode = st.Mode().Perm()
 		sys := st.Sys().(*syscall.Stat_t)

@@ -98,7 +98,15 @@ func Install(s Setup, dir, state, socket string) error {
 	if err := place(unitPath, unit, 0o644); err != nil {
 		return err
 	}
-	return systemctl([]string{"daemon-reload"}, []string{"enable", "atc-root"}, []string{"restart", "atc-root"})
+	if err := systemctl([]string{"daemon-reload"}, []string{"enable", "--now", "atc-root"}); err != nil {
+		return err
+	}
+	// An update may itself run as an approved request, whose answer the restart would cut off.
+	b, err := exec.Command("systemd-run", "--quiet", "--collect", "--on-active=3", "--timer-property=AccuracySec=100ms", "systemctl", "restart", "atc-root").CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("systemd-run: %w: %s", err, b)
+	}
+	return nil
 }
 
 func (s Setup) config() (c Config, err error) {
