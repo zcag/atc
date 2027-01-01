@@ -491,7 +491,7 @@ when it answers what the user wrote to it.`,
 			"--poll QUESTION --option A --option B... [--multi]", "--to NAME [--file PATH]... [--voice TEXT] [text...]",
 			"--group GROUP [--file PATH]... [--voice TEXT] [text...]"},
 		flags: [][2]string{
-			{"--file PATH", "a file: images and videos show inline, audio plays, anything else arrives as a document (PDF, CSV, a zip). Repeat for more"},
+			{"--file PATH", "a file: images and videos show inline, audio plays, anything else arrives as a document (PDF, CSV, a zip), at most 50 MB each. Repeat for more"},
 			{"--render PAGE", "an HTML file drawn as an image, 480px wide: a chart, a diagram, a layout text can't hold. Repeat for more"},
 			{"--caption TEXT", "a caption under the files and rendered pages"},
 			{"--voice TEXT", "a voice note, TEXT spoken by atc's text-to-speech"},

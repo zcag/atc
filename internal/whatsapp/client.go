@@ -48,7 +48,7 @@ func FromEnv() *Client {
 		Session: os.Getenv("ATC_WHATSAPP_SESSION"),
 		Secret:  os.Getenv("ATC_WHATSAPP_SECRET"), Hook: os.Getenv("ATC_WHATSAPP_HOOK"), Alerts: os.Getenv("ATC_WHATSAPP_ALERTS"),
 		Maker: os.Getenv("ATC_WHATSAPP_GROUP_MAKER"),
-		http:  &http.Client{Timeout: 60 * time.Second},
+		http:  &http.Client{},
 	}
 	for _, id := range strings.Split(os.Getenv("ATC_WHATSAPP_OWNER"), ",") {
 		if id = strings.TrimPrefix(strings.TrimSpace(id), "+"); id != "" {
@@ -100,10 +100,14 @@ func (c *Client) UseChat(id string) {
 
 func (c *Client) do(ctx context.Context, method, path string, body, out any) error {
 	var rd io.Reader
+	limit := time.Minute
 	if body != nil {
 		b, _ := json.Marshal(body)
 		rd = bytes.NewReader(b)
+		limit += time.Duration(len(b)>>20) * 3 * time.Second
 	}
+	ctx, cancel := context.WithTimeout(ctx, limit)
+	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.URL+"/api/sessions/"+c.Session+path, rd)
 	if err != nil {
 		return err
@@ -187,9 +191,16 @@ func (c *Client) IsOwner(ctx context.Context, from, senderPhone string) bool {
 	return err == nil && p == c.Owner
 }
 
+// maxFile is the largest file OpenWA takes (its MEDIA_DOWNLOAD_MAX_BYTES); its BODY_SIZE_LIMIT, 25mb
+// unless set, has to hold that in base64, and past it OpenWA answers 404 "Cannot POST".
+const maxFile = 50 << 20
+
 // Media sends a file as the kind WhatsApp shows best for it: image, video, a voice note
 // (ptt, already Ogg/Opus) or audio, and anything else as a document.
 func (c *Client) Media(ctx context.Context, data []byte, mime, filename, caption string, ptt bool) (string, error) {
+	if len(data) > maxFile {
+		return "", fmt.Errorf("too big for WhatsApp: %d MB, at most %d MB goes", len(data)>>20, maxFile>>20)
+	}
 	kind := mediaKind(mime, len(data), ptt)
 	body := map[string]any{"chatId": c.chatOf(ctx)}
 	if caption != "" && kind != "audio" {
@@ -233,6 +244,8 @@ func (c *Client) Voice(ctx context.Context, audio []byte) ([]byte, error) {
 }
 
 func (c *Client) Download(ctx context.Context, chat, id string) ([]byte, string, error) {
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
 	req, _ := http.NewRequestWithContext(ctx, "GET", c.URL+"/api/sessions/"+c.Session+"/messages/"+url.PathEscape(chat)+"/"+url.PathEscape(id)+"/media", nil)
 	req.Header.Set("x-api-key", c.Key)
 	res, err := c.http.Do(req)

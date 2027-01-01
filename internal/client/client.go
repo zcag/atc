@@ -535,7 +535,9 @@ func (c *Client) GroupSet(op, group string) ([]WAGroup, error) {
 
 func (c *Client) WhatsApp(req map[string]any) ([]string, error) {
 	var r struct{ Sent []string }
-	return r.Sent, c.do("POST", "/api/whatsapp/send", req, &r)
+	slow := *c
+	slow.http = &http.Client{Timeout: 10 * time.Minute, Transport: c.tr}
+	return r.Sent, slow.do("POST", "/api/whatsapp/send", req, &r)
 }
 
 // Feed is what changed in atc after seq since, or with full how things stand now: one short try,
