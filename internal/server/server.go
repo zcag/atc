@@ -1747,7 +1747,7 @@ func alerts(prev map[string]string, list []sessions.Session, viewing, first func
 			continue
 		}
 		answered := x.State == sessions.YourTurn && was == sessions.Working && first(x)
-		if x.Away() || viewing(x) {
+		if x.Away() || viewing(x) || len(x.Asks) > 0 && x.Asks[0].Open != "" {
 			continue
 		}
 		if x.Private {

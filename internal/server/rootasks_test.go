@@ -30,6 +30,13 @@ func TestRootAskNeedsTheUserAndOnlyTheirPageSaysYes(t *testing.T) {
 	if a := pushAsk(list[0]); a.Open != told.URL || a.Tool != "root on box" {
 		t.Errorf("%+v", a)
 	}
+	never := func(sessions.Session) bool { return false }
+	if now, later := alerts(map[string]string{"s1": sessions.Working}, list, never, never); len(now)+len(later) != 0 {
+		t.Error("pushed twice: as the session's ask and as the request")
+	}
+	if m := rootPush(told); m.Tag != "root-1" || m.Ask.Open != told.URL || m.Ask.SID != "s1" {
+		t.Errorf("%+v", m)
+	}
 	asked := []sessions.Session{{SessionID: "s1", State: sessions.NeedsYou, Asks: []opencode.Ask{{ID: "claude"}}}}
 	if s.roots.attach(asked); len(asked[0].Asks) != 1 || asked[0].Asks[0].ID != "claude" {
 		t.Error("hid the session's own question")

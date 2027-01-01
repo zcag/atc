@@ -108,13 +108,21 @@ func (s *Server) postRootAsk(w http.ResponseWriter, r *http.Request) {
 	if !fresh {
 		return
 	}
-	list, err := s.M.Live(context.WithoutCancel(r.Context()))
-	if _, here := find(list, t.Session); err == nil && here {
-		return
+	m := rootPush(t)
+	if t.Session != "" {
+		if title, bay := s.pushHead(t.Session); title != "atc" {
+			m.Title, m.Bay, m.URL = m.Title+": "+title, bay, "/#/s/"+t.Session
+		}
 	}
+	go s.pushAll([]push.Message{m}, true)
+}
+
+// rootPush goes out even while the user is in atc elsewhere: the request expires within minutes, and the passkey that
+// answers it may only be on the phone.
+func rootPush(t rootask.Told) push.Message {
 	a := rootAsk(t)
-	go s.pushAll([]push.Message{{Title: "Root on " + t.Machine, Body: cmp.Or(t.Why, "An agent asks") + "\n" + a.Patterns[0], Tag: tag, URL: "/",
-		Ask: &push.Ask{SID: "root", ID: a.ID, Key: a.Key, Tool: a.Permission, Cmd: a.Patterns[0], Open: a.Open}}}, true)
+	return push.Message{Title: "Root on " + t.Machine, Body: cmp.Or(t.Why, "An agent asks") + "\n" + a.Patterns[0], Tag: rootAskID + t.ID, URL: "/",
+		Ask: &push.Ask{SID: cmp.Or(t.Session, "root"), ID: a.ID, Key: a.Key, Tool: a.Permission, Cmd: a.Patterns[0], Open: a.Open}}
 }
 
 // answerRoot passes on a no. A yes is not atc's to give.
