@@ -261,8 +261,9 @@ func TestChecksNeverBlockTheList(t *testing.T) {
 }
 
 func TestNoAnswerNeverAsksForAttention(t *testing.T) {
-	defer func(d time.Duration) { Timeout = d }(Timeout)
-	Timeout = 300 * time.Millisecond
+	usual, short := Timeout, 300*time.Millisecond
+	defer func() { Timeout = usual }()
+	Timeout = short
 	ctx, core := context.Background(), func(x Cap) bool { return x.Group == Core }
 	ok := `case "$1" in --version) echo "2.1.318 (Claude Code)";; agents) echo '[]';; auth) echo '{"loggedIn":true,"authMethod":"claude.ai"}';; esac`
 	slow := script(t, "sleep 2")
@@ -275,7 +276,9 @@ func TestNoAnswerNeverAsksForAttention(t *testing.T) {
 	}
 
 	var rn Runner
+	Timeout = usual
 	rn.Rows(ctx, envOf(script(t, ok), nil), core)
+	Timeout = short
 	rn.mu.Lock()
 	rn.cache = map[string]cached{}
 	rn.mu.Unlock()
