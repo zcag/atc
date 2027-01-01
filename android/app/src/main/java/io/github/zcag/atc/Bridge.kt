@@ -45,6 +45,7 @@ class Bridge(private val a: MainActivity) {
         Live.render(a)
     }
     @JavascriptInterface fun openExternal(url: String) { a.openOutside(url) }
+    @JavascriptInterface fun openSheet(url: String) { a.runOnUiThread { runCatching { a.startActivity(Push.sheet(url)) } } }
     @JavascriptInterface fun openInBrowser(url: String) { a.openInBrowser(url) }
     @JavascriptInterface fun clipboard() = a.clipboardText()
     @JavascriptInterface fun copyImage(url: String) { a.copyImage(url) }

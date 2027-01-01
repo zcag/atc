@@ -148,6 +148,7 @@ type Server struct {
 	last          []byte
 	lastAt        time.Time
 	stale         []byte
+	looseRoots    []byte
 	kick          chan struct{}
 	left          chan struct{}
 	seen          map[string]string
@@ -1406,7 +1407,7 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 	ch := make(chan []byte, 4)
 	s.mu.Lock()
 	s.subs[ch] = true
-	last, stale := s.last, s.stale
+	last, stale, loose := s.last, s.stale, s.looseRoots
 	s.mu.Unlock()
 	defer func() { s.mu.Lock(); delete(s.subs, ch); s.mu.Unlock() }()
 	s.refresh()
@@ -1419,6 +1420,9 @@ func (s *Server) events(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if stale != nil && !send(frame("stale", stale)) {
+		return
+	}
+	if loose != nil && !send(frame("roots", loose)) {
 		return
 	}
 	ping := time.NewTicker(15 * time.Second)
@@ -1532,16 +1536,21 @@ func (s *Server) poll(ctx context.Context) {
 		}
 		b, _ := json.Marshal(list)
 		st, _ := json.Marshal(staleOf(s.Host))
+		rt, _ := json.Marshal(s.roots.loose(list))
 		s.mu.Lock()
 		s.lastAt = time.Now()
 		changed, staleChanged := !bytes.Equal(b, s.last), !bytes.Equal(st, s.stale)
-		s.last, s.stale = b, st
+		rootsChanged := !bytes.Equal(rt, s.looseRoots)
+		s.last, s.stale, s.looseRoots = b, st, rt
 		s.mu.Unlock()
 		if changed {
 			s.broadcast("sessions", b)
 		}
 		if staleChanged {
 			s.broadcast("stale", st)
+		}
+		if rootsChanged {
+			s.broadcast("roots", rt)
 		}
 	}
 }

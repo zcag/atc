@@ -364,6 +364,7 @@ function App() {
   const [agents, setAgents] = useState(null);
   const [off, setOff] = useState(0);
   const [claudeStale, setClaudeStale] = useState(null);
+  const [rootAsks, setRootAsks] = useState([]);
   const [link, relink] = useState(0);
   const [past, setPast] = useState({});
   const [creating, setCreating] = useState(false);
@@ -425,7 +426,8 @@ function App() {
   useEffect(() => {
     if (!me) return;
     const es = new EventSource("/api/events");
-    let pinged = false, lost = 0, raw = [];
+    let pinged = false, lost = 0, raw = [], loose = [];
+    const settle = () => closeReviews(new Set([...loose.map((t) => `root-${t.id}`), ...raw.flatMap((s) => (s.asks || []).map((a) => a.id))]));
     SHOW_LIVE = () => {
       LIVE = DOOMED.size ? raw.filter((x) => !doomed(x)) : raw;
       LIVE_NAMES = LIVE.map((x) => `${keyOf(x)}:${x.title}:${x.agent || ""}`).join("|");
@@ -441,7 +443,12 @@ function App() {
       raw = steady(JSON.parse(e.data) || []);
       DOOMED.forEach((_, sid) => !raw.some((x) => x.sessionId === sid) && DOOMED.delete(sid));
       SHOW_LIVE();
+      settle();
       hear();
+    });
+    es.addEventListener("roots", (e) => {
+      setRootAsks(loose = JSON.parse(e.data) || []);
+      settle();
     });
     es.addEventListener("stale", (e) => { const s = JSON.parse(e.data); setClaudeStale(s.since ? s : null); });
     es.addEventListener("look", (e) => LOOK.adopt(JSON.parse(e.data)));
@@ -775,7 +782,7 @@ function App() {
   return html`
     <div class="app ${assistView ? "assisting" : ""} ${phone && screen === "session" ? "insession" : ""}">
     <${BayBar} bays=${bays} hid=${hid} only=${only} view=${settings ? "settings" : screen} off=${off} live=${live} peek=${peek} onPeek=${setPeek} />
-    <${StaleLines} off=${off} stale=${claudeStale} retry=${retry} />
+    <${StaleLines} off=${off} stale=${claudeStale} retry=${retry} roots=${rootAsks} />
     ${peek && html`<${BayPeek} key=${peek} bay=${peek} live=${live} hist=${hist} more=${canMore && moreHist} sel=${sel} say=${say} onClose=${() => setPeek(null)} />`}
     ${settings ? html`<main class="shell scr"><${SettingsPage} me=${me} say=${say} onClose=${closeSettings} /></main>`
     : assistView ? html`<${AssistantView} hub=${hub} live=${all} loaded=${!!runs} say=${say} panes=${panes} togglePane=${togglePane} />`
@@ -988,11 +995,15 @@ function StaleLine({ children, retry }) {
     ${retry && html`<button class="btn sm" aria-busy=${busy} onClick=${run}>${ICON.refresh}Retry</button>`}</div>`;
 }
 
-function StaleLines({ off, stale, retry }) {
+function StaleLines({ off, stale, retry, roots }) {
   return html`<div class="staleslot">${off
     ? html`<${StaleLine} retry=${retry}>Offline since <span class="tm">${hhmm(off)}</span>. Showing what was there.<//>`
-    : stale && html`<${StaleLine}>Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`}</div>`;
+    : stale && html`<${StaleLine}>Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`}<${RootLines} asks=${roots} /></div>`;
 }
+
+// A request for root from no session here, such as a script in a plain shell: nothing else on screen would show it.
+const RootLines = ({ asks }) => asks.map((t) => html`<div class="staleline root" key=${t.id} role="status">${ICON.warn}<span class="t"><b>Root on ${t.machine}</b> ${t.why || t.steps.join("; ")}</span>
+  <button class="btn sm primary" onClick=${() => openReview(t.url, `root-${t.id}`)}>Review</button></div>`);
 
 function MemMeter() {
   const b = useMachineBrief();
@@ -5238,6 +5249,22 @@ function openOut(url) {
   window.open(abs, "_blank", "noopener");
 }
 
+// The approval page of a request for root, in a small window of its own rather than a tab. It is never a frame in atc:
+// whatever draws around a frame could cover what it says, and the user would sign something they did not read.
+const REVIEWS = new Map();
+function openReview(url, id) {
+  if (APP?.openSheet) return APP.openSheet(url);
+  if (APP || matchMedia("(pointer: coarse)").matches) return openOut(url);
+  const w = Math.min(560, screen.availWidth), h = Math.min(820, screen.availHeight);
+  const win = window.open(url, id, `popup,width=${w},height=${h},left=${Math.round(screenX + (outerWidth - w) / 2)},top=${Math.round(screenY + (outerHeight - h) / 2)}`);
+  if (!win) return openOut(url);
+  win.focus();
+  REVIEWS.set(id, win);
+}
+function closeReviews(waiting) {
+  for (const [id, win] of REVIEWS) if (win.closed || !waiting.has(id)) { REVIEWS.delete(id); setTimeout(() => win.close(), 1500); }
+}
+
 function useOutputs(s, every) {
   const [data, setData] = useState(null);
   useEffect(() => {
@@ -7773,7 +7800,7 @@ function Ask({ s, a, say, keyRef = { current: null }, onType, compact, sheet }) 
   const pick = (qi, i) => {
     const q = spec.qs[qi], o = q?.options[i];
     if (!o || locked) return;
-    if (o.open) return openOut(o.open);
+    if (o.open) return openReview(o.open, a.id);
     if (one) return go(o.body || { answers: [[o.label]] }, i + 1, o.label, q.text);
     const cur = picked[qi] || [];
     const next = q.multiple ? (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]) : cur.includes(i) ? [] : [i];

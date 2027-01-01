@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -82,6 +83,25 @@ func (a *rootAsks) attach(list []sessions.Session) {
 			}
 		}
 	}
+}
+
+// loose are the waiting requests no session in list shows, such as one from a plain shell.
+func (a *rootAsks) loose(list []sessions.Session) []rootask.Told {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	out := []rootask.Told{}
+	for _, t := range a.m {
+		if t.State != rootask.Waiting || time.Now().After(t.Expires) {
+			continue
+		}
+		if !slices.ContainsFunc(list, func(x sessions.Session) bool {
+			return slices.ContainsFunc(x.Asks, func(k opencode.Ask) bool { return k.ID == rootAskID+t.ID })
+		}) {
+			out = append(out, t)
+		}
+	}
+	slices.SortFunc(out, func(a, b rootask.Told) int { return a.Expires.Compare(b.Expires) })
+	return out
 }
 
 func (s *Server) postRootAsk(w http.ResponseWriter, r *http.Request) {

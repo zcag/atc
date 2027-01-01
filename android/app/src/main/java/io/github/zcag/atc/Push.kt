@@ -128,9 +128,12 @@ class Push : PushService() {
             Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_PATH, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-        /** A page outside atc, in the phone's browser. */
+        /** A page outside atc, as the browser's panel over it (a custom tab) instead of one more tab in the browser. */
+        fun sheet(url: String): Intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            .putExtras(android.os.Bundle().apply { putBinder("android.support.customtabs.extra.SESSION", null) })
+
         fun outside(c: Context, url: String): PendingIntent = PendingIntent.getActivity(c, url.hashCode(),
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            sheet(url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
         fun action(c: Context, label: CharSequence, pi: PendingIntent, unlock: Boolean): Notification.Action =
             Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_notification), label, pi).apply {
@@ -154,7 +157,7 @@ class Push : PushService() {
                 .setContentTitle(note.title)
                 .setContentText(body)
                 .setStyle(Notification.BigTextStyle().bigText(body))
-                .setContentIntent(opener(c, note.url))
+                .setContentIntent(note.ask?.link?.takeIf { it.isNotEmpty() }?.let { outside(c, it) } ?: opener(c, note.url))
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(quiet)
             b.extras.putCharSequence(LINE, "${note.title}  $body")

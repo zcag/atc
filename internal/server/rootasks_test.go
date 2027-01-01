@@ -49,6 +49,11 @@ func TestRootAskNeedsTheUserAndOnlyTheirPageSaysYes(t *testing.T) {
 	if err := s.answerRoot(context.Background(), "root-1", opencode.Answer{Reject: true}); err != nil || strings.Join(denied, ",") != "POST /r/x/deny" {
 		t.Error(err, denied)
 	}
+	shell := rootask.Told{ID: "9", Machine: "box", State: rootask.Waiting, URL: told.URL, Expires: time.Now().Add(time.Minute)}
+	s.roots.put(shell)
+	if l := s.roots.loose(list); len(l) != 1 || l[0].ID != "9" {
+		t.Errorf("only the one no session shows: %+v", l)
+	}
 	list = []sessions.Session{{SessionID: "s1", State: sessions.Working}}
 	if s.roots.put(told); true {
 		s.roots.attach(list)

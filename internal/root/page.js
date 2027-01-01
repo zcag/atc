@@ -16,12 +16,16 @@ function draw({ state, exit, failed }) {
   if (state === "expired") say("Nobody answered in time. Nothing ran.");
 }
 
+// The page was opened for this one answer, so it goes away once there is nothing to read; a failure stays.
+const leave = (s) => { if (answered && !s.exit) setTimeout(() => close(), 1500); };
+let answered = false;
+
 async function follow() {
   for (;;) {
     try {
       const s = await (await fetch(`${base}/state`)).json();
       draw(s);
-      if (!["waiting", "running"].includes(s.state)) return;
+      if (!["waiting", "running"].includes(s.state)) return leave(s);
     } catch {}
     await new Promise((ok) => setTimeout(ok, 1500));
   }
@@ -44,6 +48,7 @@ acts.addEventListener("click", async (e) => {
   try {
     if (what === "deny") await post("/deny");
     else await sign(what === "hour" ? "?hour=1" : "");
+    answered = true;
     if (ask) draw(await (await fetch(`${base}/state`)).json());
     else { acts.hidden = true; say("Added. You can close this page."); }
   } catch (err) {
