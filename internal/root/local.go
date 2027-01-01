@@ -106,6 +106,14 @@ func (s *Service) local() http.Handler {
 			}
 		}
 	})
+	mux.HandleFunc("GET /status", func(w http.ResponseWriter, q *http.Request) {
+		o, err := s.owner()
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		reply(w, map[string]int{"passkeys": len(o.Creds)})
+	})
 	mux.HandleFunc("GET /rules", func(w http.ResponseWriter, q *http.Request) {
 		rules, err := readRules(s.rulesPath())
 		if err != nil {

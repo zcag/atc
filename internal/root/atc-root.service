@@ -1,0 +1,13 @@
+[Unit]
+Description=atc-root, runs things as root for agents, by a rule or a passkey
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/lib/atc-root/atc-root serve
+Restart=always
+RestartSec=3
+KillMode=process
+
+[Install]
+WantedBy=multi-user.target

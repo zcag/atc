@@ -108,6 +108,12 @@ func All() []Cap {
 			Cost:  "Free.",
 		},
 		{
+			ID: "root", Title: "Root for agents", Group: Core, Optional: true, Why: "An agent that needs root asks here instead of needing your password: what your rules cover runs at once, the rest waits until you approve exactly that with your phone's fingerprint or screen lock.",
+			Check: checkRoot,
+			Fix:   Fix{Command: "sudo atc-root enroll", Text: "Build and install the atc-root service on this machine (Linux), then run this to add the phone that approves.", Guide: "root#set-it-up"},
+			Cost:  "Free. A service that runs as root.",
+		},
+		{
 			ID: "stt", Title: "Speech to text", Group: Core, Optional: true, Why: "The microphone in every prompt box: your words appear as you say them. WhatsApp voice notes and voice messages left from the phone's side key are read with it too.",
 			Fields: []Field{{Key: "ATC_STT_URL", Label: "Speech to text (OpenAI-compatible)", Hint: "http://127.0.0.1:8000/v1/audio/transcriptions", URL: true},
 				{Key: "ATC_STT_MODEL", Label: "Model", Hint: "whisper-1"},

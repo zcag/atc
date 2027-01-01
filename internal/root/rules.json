@@ -1,0 +1,9 @@
+[
+  {"name": "read a service's log", "argv": ["journalctl", "--no-pager"], "args": ["-[beknru]", "[0-9]+", "-[0-9]+", "[A-Za-z0-9_][A-Za-z0-9@_.:-]*"]},
+  {"name": "see how much a folder holds", "argv": ["du", "-xsh"], "args": ["/.*"]},
+  {"name": "see which process has a file or port open", "argv": ["lsof", "-nP"], "args": ["/.*", "-i(:[0-9]+)?"]},
+  {"name": "list sockets and who holds them", "argv": ["ss", "-tunap"]},
+  {"name": "list listening sockets", "argv": ["ss", "-tulnp"]},
+  {"name": "list firewall rules", "argv": ["iptables", "-S"]},
+  {"name": "read a disk's health", "argv": ["smartctl", "-a"], "args": ["/dev/(sd[a-z]|nvme[0-9](n[0-9])?)"]}
+]

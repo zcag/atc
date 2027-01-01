@@ -53,6 +53,11 @@ else [is not behind the token](#what-is-not-behind-the-token). On a network you 
   the sender.
 - Output file links, which are signed for a session and folder and expire after 12 hours.
 
+## Root
+
+atc has no root. [atc-root](root.md), an optional service of its own, runs what its rules allow or what you approved with a passkey.
+atc only shows a request and passes on a no: neither a login to atc nor a session can approve one.
+
 ## Pages and files
 
 Pages and previews are written by agents and can hold text nobody vetted (mail, web pages). They run

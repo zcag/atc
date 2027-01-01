@@ -339,6 +339,34 @@ func checkShell(ctx context.Context, env Env) Result {
 	return Result{OK, strings.TrimSpace(string(out)) + "."}
 }
 
+const rootSocket = "/run/atc-root.sock"
+
+func checkRoot(ctx context.Context, env Env) Result {
+	if _, err := os.Stat(rootSocket); err != nil {
+		return Result{Missing, "Not installed. Agents that need root ask you to open sudo in a terminal."}
+	}
+	c := http.Client{Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", rootSocket)
+	}}}
+	q, err := http.NewRequestWithContext(ctx, "GET", "http://atc-root/status", nil)
+	if err != nil {
+		return Result{Broken, err.Error()}
+	}
+	res, err := c.Do(q)
+	if err != nil {
+		return Result{Broken, "Installed, but it does not answer: " + err.Error()}
+	}
+	defer res.Body.Close()
+	var st struct{ Passkeys int }
+	if res.StatusCode != 200 || json.NewDecoder(res.Body).Decode(&st) != nil {
+		return Result{Broken, "It refuses this user: it takes requests from another one."}
+	}
+	if st.Passkeys == 0 {
+		return Result{Broken, "It runs, but no phone can approve yet, so only its rules work."}
+	}
+	return Result{OK, fmt.Sprintf("Runs, and %d passkey(s) can approve.", st.Passkeys)}
+}
+
 func checkGH(ctx context.Context, env Env) Result {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return Result{Missing, "gh was not found on this machine's PATH."}

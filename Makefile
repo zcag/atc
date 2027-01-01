@@ -99,9 +99,13 @@ personas:
 	python3 tools/persona/pack.py $${ATC_APP_DIR:-$$HOME/.local/share/atc/app}/personas android/dist
 
 # What the root service refuses, run as root against a user who isn't, in a throwaway container.
+# The installer needs your password once, in a terminal; see docs/root.md.
+build-root:
+	CGO_ENABLED=0 go build -trimpath -o atc-root ./cmd/atc-root
+
 test-root:
 	mkdir -p test/root/build
 	CGO_ENABLED=0 go test -c -o test/root/build/root.test ./internal/root
 	docker run --rm --network none -v $(CURDIR)/test/root/build:/t:ro -w / debian:trixie-slim sh -c 'useradd -u 1000 -U asker; /t/root.test -test.v' | grep -E '^(---|PASS|FAIL| )'
 
-.PHONY: test-root build check install install-hub install-voice install-opencode install-mac android android-publish ios ios-testflight personas cel pit
+.PHONY: build-root test-root build check install install-hub install-voice install-opencode install-mac android android-publish ios ios-testflight personas cel pit

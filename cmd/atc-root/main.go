@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net"
@@ -47,7 +48,11 @@ It prints the command's output and exits with its code; 125 means it did not run
 Denied or unanswered means no: don't ask for the same thing again.
 
 The user, in a terminal
+  sudo atc-root install    set it up as a service (Linux); again to update it. Flags: --user NAME (who may ask),
+                           --rules FILE, --atc URL (the atc that shows requests), and for a page not on Tailscale
+                           --origin URL --rpid DOMAIN --listen ADDR
   sudo atc-root enroll     add a phone or computer that can approve
+  sudo atc-root uninstall  take it away; --purge also its rules, passkeys and log
 `
 
 var (
@@ -105,6 +110,14 @@ func do(args []string) error {
 		return root.Serve(c)
 	case "enroll":
 		return enroll()
+	case "install":
+		return install(args[1:])
+	case "uninstall":
+		purge := slices.Equal(args[1:], []string{"--purge"})
+		if len(args) > 1 && !purge {
+			return errors.New("uninstall takes only --purge")
+		}
+		return root.Uninstall(purge, dir, state, socket)
 	case "rules":
 		return rules()
 	case "log":
@@ -343,6 +356,28 @@ func follow(p root.Progress) error {
 			return quit{p.Exit, p.Failed}
 		}
 	}
+}
+
+func install(args []string) error {
+	var s root.Setup
+	f := flag.NewFlagSet("install", flag.ContinueOnError)
+	f.StringVar(&s.User, "user", "", "who may ask")
+	f.StringVar(&s.Rules, "rules", "", "rules file")
+	f.StringVar(&s.ATC, "atc", "http://127.0.0.1:7272", "the atc that shows requests")
+	f.StringVar(&s.Origin, "origin", "", "the page's address")
+	f.StringVar(&s.RPID, "rpid", "", "the passkey's domain")
+	f.StringVar(&s.Listen, "listen", "", "address the page listens on")
+	if err := f.Parse(args); err != nil {
+		return quit{code: 2}
+	}
+	if f.NArg() > 0 {
+		return fmt.Errorf("install takes no %q", f.Arg(0))
+	}
+	if err := root.Install(s, dir, state, socket); err != nil {
+		return err
+	}
+	fmt.Println("atc-root runs. sudo is untouched. Next, on a phone that should approve: sudo atc-root enroll")
+	return nil
 }
 
 func enroll() error {

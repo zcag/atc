@@ -348,6 +348,7 @@ The core and the assistant work right after install. The rest is optional.
 [Install](docs/install.md) ·
 [Settings and doctor](docs/settings.md) ·
 [Security](docs/security.md) ·
+[Root for agents](docs/root.md) ·
 [Using atc](docs/using.md) ·
 [Several machines](docs/machines.md) ·
 [Android app](docs/android.md) ·
