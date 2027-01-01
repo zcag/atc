@@ -133,14 +133,16 @@ func (c Config) lookup(name string) (string, error) {
 	return "", fmt.Errorf("%s is not on root's PATH (%s): %w", name, c.Path, exec.ErrNotFound)
 }
 
-// standing are devices a script names to read or write itself, not files that someone could change for it.
+// standing are devices a command reads or writes itself, not files that someone could change for it.
 var standing = map[string]bool{"/dev/null": true, "/dev/zero": true, "/dev/full": true, "/dev/random": true, "/dev/urandom": true,
 	"/dev/tty": true, "/dev/stdin": true, "/dev/stdout": true, "/dev/stderr": true}
+
+func stands(p string) bool { return standing[p] || strings.HasPrefix(p, "/dev/fd/") }
 
 func scriptPaths(script string) []string {
 	var out []string
 	for _, w := range strings.FieldsFunc(script, func(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("\"'`;|&<>()=,", r) }) {
-		if strings.HasPrefix(w, "/") && !standing[w] && !strings.HasPrefix(w, "/dev/fd/") {
+		if strings.HasPrefix(w, "/") && !stands(w) {
 			out = append(out, filepath.Clean(w))
 		}
 	}

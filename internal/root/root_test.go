@@ -541,7 +541,7 @@ for n; do :; done
 case "$1 $n" in
 "show bad") echo "User="; echo "ExecStart={ path=`+d+`/job.sh ; argv[]=`+d+`/job.sh ; ignore_errors=no }";;
 "show theirs") echo "User=someone"; echo "ExecStart={ path=`+d+`/job.sh ; argv[]=`+d+`/job.sh ; }";;
-"show good") echo "User="; echo "ExecStart={ path=/usr/bin/id ; argv[]=/usr/bin/id ; }";;
+"show good") echo "User="; echo "ExecStart={ path=/bin/sh ; argv[]=/bin/sh -c /usr/bin/id 2>/dev/null || /usr/bin/id >/dev/null; ; }";;
 esac
 `), 0o755)
 	s.c.Path = bin + ":/usr/bin:/bin"

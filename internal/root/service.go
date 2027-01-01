@@ -404,7 +404,7 @@ func (s *Service) units(w who, args []string) (warn []string) {
 				continue
 			}
 			for _, p := range execPath.FindAllString(val, -1) {
-				if _, err := os.Stat(p); err == nil && w.changes(p) {
+				if _, err := os.Stat(p); err == nil && !stands(p) && w.changes(p) {
 					x := Visible(n) + " runs " + Visible(p) + " as root, and any agent can change that file."
 					if !slices.Contains(warn, x) {
 						warn = append(warn, x)
