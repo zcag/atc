@@ -6,7 +6,7 @@ from unittest import mock
 
 class Clocked(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
-        now, selector = 1000.0, asyncio.get_running_loop()._selector
+        now, selector = time.monotonic(), asyncio.get_running_loop()._selector
         real = selector.select
 
         def select(timeout=None):
