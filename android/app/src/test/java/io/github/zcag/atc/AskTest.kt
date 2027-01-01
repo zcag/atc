@@ -23,6 +23,17 @@ class AskTest {
         assertTrue(c.none { it.label.contains("Always") })
     }
 
+    @Test fun rootIsApprovedOnItsOwnPageOnly() {
+        val a = ask("""{"sid":"s1","id":"root-1","key":"k","tool":"root on box","cmd":"id","open":"https://box.example:943/r/x"}""")
+        assertEquals("Wants root on box: id", a.says())
+        val c = a.choices()
+        assertEquals(listOf("1 Review", "2 Deny", "Open"), c.map { it.button })
+        assertEquals("https://box.example:943/r/x", c[0].link)
+        assertTrue(c.none { it.body.contains("once") })
+        assertEquals(a.link, Ask.parse(a.json())!!.link)
+        assertEquals("", ask("""{"sid":"s1","id":"root-1","key":"k","tool":"x","open":"intent://x"}""").link)
+    }
+
     @Test fun questionOptionsAreNumbered() {
         val a = ask("""{"sid":"s1","id":"claude","key":"k","text":"Back closes?","options":["Close the dialog","Go back a screen"]}""")
         val c = a.choices()

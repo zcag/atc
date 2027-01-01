@@ -280,7 +280,7 @@ object Live {
                 tint(id, "setBackgroundTintList", if (first) pal.ink else pal.lineStrong)
                 setTextColor(id, if (first) pal.board else pal.ink)
             }
-            setOnClickPendingIntent(id, if (ch.open || a == null) open else Answer.pending(c, a, i, null))
+            setOnClickPendingIntent(id, if (ch.link.isNotEmpty()) Push.outside(c, ch.link) else if (ch.open || a == null) open else Answer.pending(c, a, i, null))
         }
     }
 

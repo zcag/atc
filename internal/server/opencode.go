@@ -92,6 +92,10 @@ func (s *Server) answer(w http.ResponseWriter, r *http.Request) {
 		}
 		s.done(w, id, err)
 	}
+	if strings.HasPrefix(got.Ask, rootAskID) {
+		done(sid, s.answerRoot(r.Context(), got.Ask, a))
+		return
+	}
 	if !s.M.OpenCode(sid) {
 		s.answerClaude(w, r, sid, a, got.Key, done)
 		return

@@ -230,6 +230,8 @@ type Ask struct {
 	Permission string     `json:"permission,omitempty"`
 	Patterns   []string   `json:"patterns,omitempty"`
 	Key        string     `json:"key,omitempty"`
+	// Open is a page that alone can say yes: atc offers to open it, and No.
+	Open string `json:"open,omitempty"`
 }
 
 // Wants is how a permission reads everywhere: Wants to run <cmd>, or Wants to use <tool>: <what>.
@@ -237,6 +239,8 @@ func Wants(tool, cmd string) string {
 	switch {
 	case tool == "Bash" && cmd != "":
 		return "Wants to run " + cmd
+	case strings.HasPrefix(tool, "root on "):
+		return "Wants " + tool + ": " + cmd
 	case cmd != "":
 		return "Wants to use " + tool + ": " + cmd
 	}
@@ -257,6 +261,9 @@ func (a Ask) Says() string {
 func (a Ask) Fingerprint() string {
 	h := sha256.New()
 	fmt.Fprintf(h, "%s\x00%s", a.Permission, strings.Join(a.Patterns, "\x00"))
+	if a.Open != "" {
+		fmt.Fprintf(h, "\x03%s", a.Open)
+	}
 	for _, q := range a.Questions {
 		fmt.Fprintf(h, "\x01%s", q.Question)
 		for _, o := range q.Options {

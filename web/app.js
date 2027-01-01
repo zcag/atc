@@ -568,7 +568,7 @@ function App() {
         const a = s.asks?.[0], q = a?.questions?.[0];
         if (!a || (!a.permission && !q)) return undefined;
         const base = { sid: s.sessionId, id: a.id, key: a.key, host: s.host || undefined };
-        if (a.permission) return { ...base, tool: a.permission, cmd: (a.patterns || []).join(" ") };
+        if (a.permission) return { ...base, tool: a.permission, cmd: (a.patterns || []).join(" "), open: a.open };
         return { ...base, text: q.question, options: a.questions.length === 1 ? q.options.map((o) => o.label) : undefined };
       };
       const rows = arrange(reach).filter((s) => !away(s) && FEED_STATES.includes(s.state)).slice(0, 12).map((s) => ({
@@ -1332,7 +1332,7 @@ const dismissEnded = (list, say, undo) => Promise.allSettled(list.map((s) => api
   .then(() => !undo && say?.(list.length === 1 ? "Dismissed: it moves to Earlier." : `Dismissed ${list.length}: they move to Earlier.`, { undo: () => dismissEnded(list, say, true) }));
 const groupOf = (s) => (away(s) ? "parked" : s.pinned ? "pinned" : waiting(s) ? "waiting" : s.state === "working" ? "working" : cutOff(s) ? "cut" : "earlier");
 const byUrgency = (a, b) => (a.state === "needs-you" ? 0 : 1) - (b.state === "needs-you" ? 0 : 1) || (Date.parse(b.updated || 0) || 0) - (Date.parse(a.updated || 0) || 0);
-const doingLine = (s) => s.state === "working" ? doing(s) : s.state === "needs-you" && s.asks?.[0] ? oneLine(s.asks[0].questions?.[0]?.question || (s.asks[0].permission && `Wants to use ${s.asks[0].permission}`)) : "";
+const doingLine = (s) => s.state === "working" ? doing(s) : s.state === "needs-you" && s.asks?.[0] ? oneLine(s.asks[0].questions?.[0]?.question || (s.asks[0].permission && `Wants ${s.asks[0].open ? "" : "to use "}${s.asks[0].permission}`)) : "";
 const runningOf = (s) => [s.background?.length > 0 && plural(s.background.length, "task"), ...(s.servers || []).slice(0, 2).map((p) => `:${p}`), s.tabs?.length > 0 && plural(s.tabs.length, "tab")].filter(Boolean);
 
 function useBayHistory(enabled, onPast) {
@@ -1380,7 +1380,7 @@ function CardGist({ s }) {
 const askLine = (s) => {
   const a = s.state === "needs-you" && s.asks?.[0];
   if (!a) return null;
-  if (a.permission) { const cmd = (a.patterns || []).join(" "); return cmd ? html`Wants to run <code class="mono">${cmd}</code>` : `Wants to use ${toolName(a.permission)}`; }
+  if (a.permission) { const cmd = (a.patterns || []).join(" "); return a.open ? html`Wants ${a.permission}: <code class="mono">${cmd}</code>` : cmd ? html`Wants to run <code class="mono">${cmd}</code>` : `Wants to use ${toolName(a.permission)}`; }
   return oneLine(a.questions?.[0]?.question) || null;
 };
 const statusOf = (s) => (s.state === "needs-you" ? oneLine(s.summary?.line || s.summary?.status) || oneLine(s.preview || s.lastReply) || "Needs you" : headline(s, true)) || WORD[s.state] || "";
@@ -7726,6 +7726,9 @@ async function answerAsk(s, a, rec) {
 }
 
 function askSpec(s, a) {
+  if (a.open) return { perm: true, qs: [{ text: `Wants ${a.permission}`, cmd: (a.patterns || []).join(" "), options: [
+    { label: "Review", note: "shows all of it; you approve there with your fingerprint or screen lock", open: a.open },
+    { label: "Deny", note: "nothing runs, and it is told no", body: { reject: true } }] }] };
   if (a.permission) {
     const cmd = (a.patterns || []).join(" ");
     return { perm: true, qs: [{ text: cmd ? "Wants to run" : `Wants to use ${toolName(a.permission)}`, cmd, options: [
@@ -7770,6 +7773,7 @@ function Ask({ s, a, say, keyRef = { current: null }, onType, compact, sheet }) 
   const pick = (qi, i) => {
     const q = spec.qs[qi], o = q?.options[i];
     if (!o || locked) return;
+    if (o.open) return openOut(o.open);
     if (one) return go(o.body || { answers: [[o.label]] }, i + 1, o.label, q.text);
     const cur = picked[qi] || [];
     const next = q.multiple ? (cur.includes(i) ? cur.filter((x) => x !== i) : [...cur, i]) : cur.includes(i) ? [] : [i];
@@ -8490,7 +8494,7 @@ function Transcript({ s, say, resume, busy, cmp = {} }) {
   };
   const send = async (text, { suggested, voice: v } = {}) => {
     const a = s.asks?.[0];
-    if (a?.permission && !s.harness) { say("Answer the request above first: Allow once or Deny."); return false; }
+    if (a?.permission && !a.open && !s.harness) { say("Answer the request above first: Allow once or Deny."); return false; }
     if (a && !a.permission) {
       if (a.questions?.length !== 1) { say("Answer the questions above first."); return false; }
       answerAsk(s, a, { body: { answers: [[text]] }, i: 0, label: text, q: a.questions[0].question, options: (a.questions[0].options || []).map((o) => ({ label: o.label, note: "" })) });

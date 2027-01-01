@@ -26,7 +26,8 @@ type Message struct {
 
 // Ask is a session's question or permission as the phone answers it, from a push's actions or the
 // widget, through POST /api/sessions/{sid}/asks/{id}?key=, which refuses once the session asks
-// something else. A permission has a Tool; a question has Options when one tap answers it.
+// something else. A permission has a Tool; a question has Options when one tap answers it;
+// one with Open is approved only on that page.
 type Ask struct {
 	SID     string   `json:"sid"`
 	ID      string   `json:"id"`
@@ -36,6 +37,7 @@ type Ask struct {
 	Tool    string   `json:"tool,omitempty"`
 	Cmd     string   `json:"cmd,omitempty"`
 	Options []string `json:"options,omitempty"`
+	Open    string   `json:"open,omitempty"`
 }
 
 // Device is a phone registered for pushes. Confirms is set once it has said it got one (POST

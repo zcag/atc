@@ -70,7 +70,7 @@ func pushAsk(x sessions.Session) *push.Ask {
 	a := x.Asks[0]
 	out := &push.Ask{SID: x.SessionID, ID: a.ID, Key: a.Fingerprint(), Host: x.Host}
 	if a.Permission != "" {
-		out.Tool, out.Cmd = a.Permission, strings.Join(a.Patterns, " ")
+		out.Tool, out.Cmd, out.Open = a.Permission, strings.Join(a.Patterns, " "), a.Open
 		return out
 	}
 	if len(a.Questions) == 0 {

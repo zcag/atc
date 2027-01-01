@@ -160,6 +160,7 @@ type Server struct {
 	widgetSent string
 	widgetAt   time.Time
 	answers    answers
+	roots      rootAsks
 }
 
 func (s *Server) Handler() http.Handler {
@@ -247,6 +248,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/sessions/{id}/compact", s.compact)
 	mux.HandleFunc("POST /api/sessions/{id}/keys", s.keys)
 	mux.HandleFunc("POST /api/sessions/{sid}/asks/{ask}", s.answer)
+	mux.HandleFunc("POST /api/root", s.postRootAsk)
 	mux.HandleFunc("GET /api/widget", s.widget)
 	mux.HandleFunc("GET /api/presets", s.presets)
 	mux.HandleFunc("GET /api/backlog", s.backlogList)
@@ -897,6 +899,7 @@ func (s *Server) liveAll(ctx context.Context, localOnly bool) ([]sessions.Sessio
 	s.attachPages(list)
 	s.notes.attach(list)
 	s.answers.attach(list)
+	s.roots.attach(list)
 	s.attachTabs(list)
 	s.fleet.remember(s.Host, list)
 	if !localOnly && len(s.Peers) > 0 {
@@ -977,7 +980,11 @@ func (s *Server) route(next http.Handler) http.Handler {
 			}
 		}
 		p := s.fleet.peer(host)
-		if p == nil || host == s.Host {
+		mine := false
+		if len(parts) == 6 && parts[4] == "asks" {
+			_, mine = s.roots.waiting(strings.TrimPrefix(parts[5], rootAskID))
+		}
+		if p == nil || host == s.Host || mine {
 			next.ServeHTTP(w, r)
 			return
 		}

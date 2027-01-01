@@ -109,7 +109,7 @@ func applePayload(v any) (payload []byte, collapse string, ok bool) {
 // field on a session's push. A question opens the app, whose buttons are fixed when it registers them.
 func appleCategory(m Message) string {
 	switch {
-	case m.Ask != nil && m.Ask.Tool != "":
+	case m.Ask != nil && m.Ask.Tool != "" && m.Ask.Open == "":
 		return "permission"
 	case m.Ask != nil:
 		return ""

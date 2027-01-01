@@ -79,26 +79,28 @@ class Note(
 }
 
 /** One tap's answer to an ask: what the button says, its number, and the body the answer API takes. */
-class Choice(val n: String, val label: String, val body: String, val unlock: Boolean = false, val open: Boolean = false) {
+class Choice(val n: String, val label: String, val body: String, val unlock: Boolean = false, val open: Boolean = false, val link: String = "") {
     val button get() = if (n.isEmpty()) label else "$n $label"
 }
 
 class Ask(
     val sid: String, val id: String, val key: String, val host: String,
-    val text: String, val tool: String, val cmd: String, val options: List<String>,
+    val text: String, val tool: String, val cmd: String, val options: List<String>, val link: String = "",
 ) {
     val perm get() = tool.isNotEmpty()
 
     fun says() = when {
         tool == "Bash" -> "Wants to run $cmd"
+        link.isNotEmpty() -> "Wants $tool: $cmd"
         perm -> if (cmd.isEmpty()) "Wants to use $tool" else "Wants to use $tool: $cmd"
         else -> text
     }
 
-    /** A permission is 1 Allow once (behind the unlock), 2 Deny and Open, never Always; a question its options in
+    /** A permission is 1 Allow once (behind the unlock), 2 Deny and Open, never Always; one with a page of its own only Review there and Deny; a question its options in
      *  order, at most [max] buttons in all, with Open last when some are left out. */
     fun choices(max: Int = 3): List<Choice> {
         val open = Choice("", "Open", "", open = true)
+        if (link.isNotEmpty()) return listOf(Choice("1", "Review", "", open = true, link = link), Choice("2", "Deny", """{"reject":true}"""), open).take(max)
         if (perm) return listOf(Choice("1", "Allow once", """{"reply":"once"}""", unlock = true), Choice("2", "Deny", """{"reject":true}"""), open).take(max)
         val all = options.mapIndexed { i, o -> Choice("${i + 1}", o, JSONObject().put("answers", JSONArray().put(JSONArray().put(o))).toString()) }
         return if (all.isNotEmpty() && all.size <= max) all else all.take(max - 1) + open
@@ -108,7 +110,7 @@ class Ask(
         (if (host.isEmpty()) "" else "&host=${enc(host)}")
 
     fun json(): String = JSONObject().put("sid", sid).put("id", id).put("key", key).put("host", host).put("text", text)
-        .put("tool", tool).put("cmd", cmd).put("options", JSONArray(options)).toString()
+        .put("tool", tool).put("cmd", cmd).put("options", JSONArray(options)).put("open", link).toString()
 
     companion object {
         private fun enc(s: String) = URLEncoder.encode(s, "UTF-8")
@@ -118,7 +120,7 @@ class Ask(
             val id = optString("id")
             if (sid.isEmpty() || id.isEmpty()) return null
             val opts = optJSONArray("options")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty().filter { it.isNotBlank() }
-            Ask(sid, id, optString("key"), optString("host"), optString("text"), optString("tool"), optString("cmd"), opts)
+            Ask(sid, id, optString("key"), optString("host"), optString("text"), optString("tool"), optString("cmd"), opts, optString("open").takeIf { it.startsWith("https://") } ?: "")
         }
 
         fun parse(json: String?): Ask? = runCatching { parse(JSONObject(json!!)) }.getOrNull()

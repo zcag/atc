@@ -128,13 +128,17 @@ class Push : PushService() {
             Intent(c, MainActivity::class.java).putExtra(MainActivity.EXTRA_PATH, path).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
+        /** A page outside atc, in the phone's browser. */
+        fun outside(c: Context, url: String): PendingIntent = PendingIntent.getActivity(c, url.hashCode(),
+            Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+
         fun action(c: Context, label: CharSequence, pi: PendingIntent, unlock: Boolean): Notification.Action =
             Notification.Action.Builder(Icon.createWithResource(c, R.drawable.ic_notification), label, pi).apply {
                 if (unlock && Build.VERSION.SDK_INT >= 31) setAuthenticationRequired(true)
             }.build()
 
         private fun askActions(c: Context, note: Note, ask: Ask) = ask.choices(Answer.MAX).mapIndexed { i, ch ->
-            action(c, ch.button, if (ch.open) opener(c, note.url) else Answer.pending(c, ask, i, note), ch.unlock)
+            action(c, ch.button, if (ch.link.isNotEmpty()) outside(c, ch.link) else if (ch.open) opener(c, note.url) else Answer.pending(c, ask, i, note), ch.unlock)
         }
 
         /** A push as Android draws it: the session as the title, its bay beside the app's name, the ask whole; its

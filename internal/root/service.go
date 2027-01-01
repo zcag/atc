@@ -26,6 +26,8 @@ import (
 	"time"
 
 	"github.com/go-webauthn/webauthn/webauthn"
+
+	"github.com/zcag/atc/internal/rootask"
 )
 
 type Config struct {
@@ -662,25 +664,11 @@ func (s *Service) record(r *request, what string) {
 	}
 }
 
-// Told is what the configured address hears when a request starts or stops waiting.
-type Told struct {
-	ID       string    `json:"id"`
-	Machine  string    `json:"machine"`
-	State    string    `json:"state"`
-	URL      string    `json:"url"`
-	Who      string    `json:"who,omitempty"`
-	Session  string    `json:"session,omitempty"`
-	Why      string    `json:"why,omitempty"`
-	Steps    []string  `json:"steps"`
-	Warnings []string  `json:"warnings,omitempty"`
-	Expires  time.Time `json:"expires"`
-}
-
 func (s *Service) notify(r *request) {
 	if s.c.Notify.URL == "" {
 		return
 	}
-	t := Told{ID: r.ID, Machine: s.c.Name, State: r.State, URL: s.link(r), Who: r.Who, Session: r.Session, Why: r.Why, Warnings: r.Warnings, Expires: r.At.Add(askTTL)}
+	t := rootask.Told{ID: r.ID, Machine: s.c.Name, State: r.State, URL: s.link(r), Who: r.Who, Session: r.Session, Why: r.Why, Warnings: r.Warnings, Expires: r.At.Add(askTTL)}
 	for _, st := range r.Steps {
 		t.Steps = append(t.Steps, st.Line())
 	}
