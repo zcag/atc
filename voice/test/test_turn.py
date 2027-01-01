@@ -5,6 +5,7 @@ import asyncio, os, sys, time, unittest
 from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from clock import Clocked
 from test_press import FRAME, OFF, ON, fake, frames, talk
 from langpack import Pack
 
@@ -62,7 +63,7 @@ class SpeechOverASentTurn(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(t.live)
 
 
-class Hold(unittest.IsolatedAsyncioTestCase):
+class Hold(Clocked):
     def line(self, heard_ago):
         t = talk.Talk.__new__(talk.Talk)
         now = time.monotonic()

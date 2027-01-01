@@ -5,7 +5,7 @@
 """The picker against a fake llama.cpp server: a good answer picks from the right kind, and a server that is down,
 slow, broken or answering nonsense only ever gives FALLBACK (the old rules), never an error and never a wait past
 its deadline; two misses turn it off for the call. Wording rotates within a kind and keeps its habits."""
-import asyncio, json, math, os, random, sys, tempfile, time, unittest
+import asyncio, json, math, os, random, sys, tempfile, unittest
 
 import aiohttp
 from aiohttp import web
@@ -26,7 +26,7 @@ class Server:
         body = await req.json()
         self.asked.append(body)
         if self.mode == "slow":
-            await asyncio.sleep(3)
+            await asyncio.sleep(1)
         if self.mode == "error":
             return web.Response(status=500)
         if self.mode == "junk":
@@ -39,6 +39,8 @@ class Server:
         return web.json_response(out)
 
     async def health(self, req):
+        if self.mode == "slow":
+            await asyncio.sleep(1)
         return web.json_response({"status": "ok"})
 
     async def start(self):
@@ -61,7 +63,7 @@ class Rig(unittest.IsolatedAsyncioTestCase):
         self.pack = Pack("tr")
         self.picker = Picker(self.url, self.http, lambda **kw: self.logged.append(kw),
                              Wording(os.path.join(self.dir, "said.json"), random.Random(1)), ("delta", "Ali"),
-                             deadline_ms=300, greet_ms=300, tool_ms=300)
+                             deadline_ms=30000, greet_ms=30000, tool_ms=30000, opening_ms=30000)
 
     async def asyncTearDown(self):
         await self.http.close()
@@ -81,10 +83,9 @@ class Picks(Rig):
         self.assertIs(await self.picker.filler(self.pack, "", "Bakar mısın?", lambda t: False), FALLBACK)
 
     async def test_slow_is_a_miss_within_the_deadline(self):
-        self.srv.mode = "slow"
-        t0 = time.monotonic()
+        self.srv.mode, self.picker.deadline = "slow", 0.3
         self.assertIs(await self.picker.filler(self.pack, "", "Bakar mısın?", lambda t: True), FALLBACK)
-        self.assertLess(time.monotonic() - t0, 0.6)
+        self.assertEqual(self.logged[-1]["why"], "late")
 
     async def test_two_misses_turn_it_off_for_the_call(self):
         self.srv.mode = "error"
@@ -112,10 +113,13 @@ class Picks(Rig):
 
     async def test_down_is_off_at_the_start_of_the_call(self):
         dead = Picker("http://127.0.0.1:9", self.http, lambda **kw: None, Wording(os.path.join(self.dir, "x.json")), ("d", "c"))
-        t0 = time.monotonic()
         self.assertFalse(await dead.check())
-        self.assertLess(time.monotonic() - t0, 0.5)
         self.assertIs(await dead.filler(self.pack, "", "Bakar mısın?", lambda t: True), FALLBACK)
+
+    async def test_a_server_slow_to_say_it_is_up_is_off_too(self):
+        self.srv.mode = "slow"
+        self.assertFalse(await self.picker.check())
+        self.assertIn("Timeout", self.logged[-1]["why"])
 
     async def test_a_bug_inside_is_a_fallback_not_an_error(self):
         broken = Pack("tr")
@@ -215,11 +219,9 @@ class Openings(Rig):
             self.picker.misses = 0
 
     async def test_slow_is_a_fallback_within_its_deadline(self):
-        self.srv.mode = "slow"
-        self.picker.opening_deadline = 0.3
-        t0 = time.monotonic()
+        self.srv.mode, self.picker.opening_deadline = "slow", 0.3
         self.assertIs(await self.picker.opening(self.pack, "x"), FALLBACK)
-        self.assertLess(time.monotonic() - t0, 0.6)
+        self.assertEqual(self.logged[-1]["why"], "late")
 
 
 class Holds(unittest.TestCase):

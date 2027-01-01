@@ -6,6 +6,7 @@ import asyncio, json, os, sys, tempfile, time, unittest
 from types import SimpleNamespace as NS
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from clock import Clocked
 from test_press import talk
 from langpack import Pack
 
@@ -57,11 +58,13 @@ def leaving(wait_ms):
     return t
 
 
-class ByeWait(unittest.IsolatedAsyncioTestCase):
+class ByeWait(Clocked):
+    STEP = 0.051
+
     async def test_hangs_up_after_the_wait_when_they_say_nothing(self):
         t, start = leaving(300), time.monotonic()
         await t.bye_wait()
-        self.assertAlmostEqual(time.monotonic() - start, 0.3, delta=0.1)
+        self.assertAlmostEqual(time.monotonic() - start, 0.3, delta=self.STEP)
         self.assertFalse(t.bye_waiting)
 
     async def test_waits_for_their_goodbye_to_end(self):
@@ -74,12 +77,12 @@ class ByeWait(unittest.IsolatedAsyncioTestCase):
             t.in_speech, t.last_heard = False, time.monotonic()
         asyncio.create_task(they_say_bye())
         await t.bye_wait()
-        self.assertAlmostEqual(time.monotonic() - start, 1.2, delta=0.15)
+        self.assertAlmostEqual(time.monotonic() - start, 1.2, delta=self.STEP)
 
     async def test_off_is_the_old_half_second(self):
         t, start = leaving(0), time.monotonic()
         await t.bye_wait()
-        self.assertAlmostEqual(time.monotonic() - start, 0.5, delta=0.1)
+        self.assertAlmostEqual(time.monotonic() - start, 0.5, delta=self.STEP)
 
     def test_a_goodbye_is_not_more(self):
         t = leaving(2500)
@@ -95,7 +98,7 @@ class ByeWait(unittest.IsolatedAsyncioTestCase):
     async def test_no_wait_when_they_asked_for_it(self):
         t, start = leaving(2500), time.monotonic()
         await t.bye_wait(asked=True)
-        self.assertAlmostEqual(time.monotonic() - start, 0.5, delta=0.1)
+        self.assertAlmostEqual(time.monotonic() - start, 0.5, delta=self.STEP)
 
 
 class Brain:
@@ -221,9 +224,10 @@ class CalloutHello(unittest.IsolatedAsyncioTestCase):
 
 
 
-class GreetWait(unittest.IsolatedAsyncioTestCase):
+class GreetWait(Clocked):
     """The greeting waits for the far end's first sound on every line: the app's audio path comes up about a second
     after the call is answered, and a greeting sent before that lost its first word."""
+    STEP = 0.021
 
     def answering(self, app):
         t = talk.Talk.__new__(talk.Talk)
@@ -242,19 +246,19 @@ class GreetWait(unittest.IsolatedAsyncioTestCase):
         asyncio.create_task(path_up())
         await t.greet()
         self.assertEqual(t.said[0][0], "Selam Ada.")
-        self.assertAlmostEqual(t.said[0][1] - start, 0.15, delta=0.05)
+        self.assertAlmostEqual(t.said[0][1] - start, 0.15, delta=self.STEP)
         self.assertTrue(t.events[-1]["line_up"])
 
     async def test_a_silent_app_mic_gives_up_at_its_own_cap(self):
         t, start = self.answering(app=True), time.monotonic()
         await t.greet()
-        self.assertAlmostEqual(t.said[0][1] - start, 0.3, delta=0.05)
+        self.assertAlmostEqual(t.said[0][1] - start, 0.3, delta=self.STEP)
         self.assertFalse(t.events[-1]["line_up"])
 
     async def test_a_phone_line_keeps_the_longer_cap(self):
         t, start = self.answering(app=False), time.monotonic()
         await t.greet()
-        self.assertAlmostEqual(t.said[0][1] - start, 0.6, delta=0.05)
+        self.assertAlmostEqual(t.said[0][1] - start, 0.6, delta=self.STEP)
 
     async def test_a_line_already_up_greets_at_once(self):
         t = self.answering(app=True)

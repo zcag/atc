@@ -6,6 +6,7 @@
 others are told it was answered elsewhere, a decline on either ends it, and a browser counts as the call reaching the
 user (so the hub stops waiting to fall back to the SIM line) only when they used that page moments ago."""
 import asyncio, json, os, sys, tempfile, unittest
+from unittest import mock
 
 VOICE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, VOICE)
@@ -95,6 +96,7 @@ class Ring(unittest.IsolatedAsyncioTestCase):
         await web.send_json({"cmd": "accept"})
         self.assertEqual(await self.heard(web), {"event": "active"})
 
+    @mock.patch.object(call, "APP_GRACE", 30)
     async def test_a_move_missed_while_the_line_was_down_is_there_on_resume(self):
         phone = await self.device("ringing")
         await phone.send_json({"cmd": "accept"})
