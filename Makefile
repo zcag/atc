@@ -105,8 +105,9 @@ build-root:
 
 # Updates the installed service by an approval on your phone. What runs is the build with the hash you approve.
 update-root: build-root
-	@h=$$(sha256sum < atc-root | cut -d' ' -f1); printf 'set -e\nd=$$(mktemp -d)\ntrap "rm -rf $$d" EXIT\ninstall -m700 %s "$$d/atc-root"\necho "%s  $$d/atc-root" | sha256sum -c --quiet\n"$$d/atc-root" install\n' "$(CURDIR)/atc-root" "$$h" | \
-	  atc-root script --why "Update atc-root itself to $$(git describe --always --dirty). Rules and passkeys stay." -
+	@f="$(CURDIR)/atc-root"; $(if $(ON),f=/tmp/atc-root.$$(id -u); scp -q atc-root "$(ON):$$f" || exit 1;) \
+	h=$$(sha256sum < atc-root | cut -d' ' -f1); printf 'set -e\nd=$$(mktemp -d)\ntrap "rm -rf $$d" EXIT\ninstall -m700 %s "$$d/atc-root"\necho "%s  $$d/atc-root" | sha256sum -c --quiet\n"$$d/atc-root" install\n' "$$f" "$$h" | \
+	  atc-root script $(if $(ON),--on $(ON)) --why "Update atc-root itself$(if $(ON), on $(ON)) to $$(git describe --always --dirty). Rules and passkeys stay." -
 
 test-root:
 	mkdir -p test/root/build
