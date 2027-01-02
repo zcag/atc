@@ -19,6 +19,9 @@ fun pretty(hex: String) = hex.uppercase().chunked(2).joinToString(":")
 fun serverUrl(input: String): String? =
     input.trim().trimEnd('/').takeIf { Regex("^https?://[^/\\s?#]+(/\\S*)?$").matches(it) }
 
+/** [car]: CarConnection's type, 2 while the phone is on Android Auto and null until it is known. */
+fun canUpdate(call: Boolean, car: Int?) = !call && car != null && car != 2
+
 class Release(val versionCode: Int, val versionName: String, val apk: String, val sha256: String, val size: Long = 0, val notes: List<Pair<Int, String>> = emptyList()) {
     fun newerThan(own: Int) = versionCode > own
     val localApk get() = apk.takeIf(Pairing::isLocalPath)

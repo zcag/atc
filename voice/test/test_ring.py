@@ -111,6 +111,24 @@ class Ring(unittest.IsolatedAsyncioTestCase):
                                                    "person": "", "lang": "en", "state": "speaking"})
         await self.c.post("/hangup", json={"via": "app"})
 
+    @mock.patch.object(call, "APP_GRACE", 30)
+    async def test_calling_again_after_the_app_died_is_not_busy(self):
+        talker = await self.c.ws_connect("/call?line=app")
+        phone = await self.device("ringing")
+        await phone.send_json({"cmd": "accept"})
+        self.assertEqual(await self.heard(phone), {"event": "active"})
+        other = await self.device("call")
+        self.assertEqual(await self.heard(other), {"event": "ended", "why": "busy"})
+        await phone.close()
+        await asyncio.sleep(.02)
+        again = await self.device("call")
+        self.assertEqual(await self.precise(), "incoming")
+        heard = [json.loads(m.data) for m in [await talker.receive(timeout=1) for _ in range(5)]]
+        self.assertEqual([e["call"] for e in heard if e["event"] == "state"][-2:], ["idle", "ringing"])
+        await talker.send_json({"cmd": "answer"})
+        self.assertEqual(await self.heard(again), {"event": "active"})
+        await self.c.post("/hangup", json={"via": "app"})
+
     async def test_closing_the_tab_leaves_the_phone_ringing(self):
         phone, web = await self.device("ringing"), await self.device("ring-here")
         await web.close()

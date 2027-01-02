@@ -135,4 +135,11 @@ class CoreTest {
         assertEquals(listOf("s1", "s1/note"), cleared("""{"clear":["s1","s1/note"]}"""))
         assertNull(cleared("""{"title":"atc","body":"clear"}"""))
     }
+
+    @Test fun updatesWaitForTheCallAndTheCar() {
+        assertTrue(canUpdate(call = false, car = 0))
+        assertFalse(canUpdate(call = true, car = 0))
+        assertFalse(canUpdate(call = false, car = 2))
+        assertFalse(canUpdate(call = false, car = null))
+    }
 }

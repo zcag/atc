@@ -64,6 +64,7 @@ class MainActivity : Activity() {
             private set
         private const val REQ_MIC = 5
         private const val REQ_LEAVE = 6
+        const val REQ_INSTALL = 7
         private const val COOKIE_AGE = 400 * 24 * 3600
     }
 
@@ -108,7 +109,7 @@ class MainActivity : Activity() {
         route(intent)
         if (prefs.server != null) started()
         getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(network)
-        scope.launch { Calls.state.collect { showCall(it) } }
+        scope.launch { Calls.state.collect { showCall(it); updater.changed() } }
         scope.launch { Shared.screens.collect { js("window.atcScreen?.()") } }
         Hinge.watch(this, scope) { hinge = it; tellHinge() }
     }
@@ -143,6 +144,7 @@ class MainActivity : Activity() {
 
     override fun onPause() {
         super.onPause()
+        updater.pause()
         web?.onPause()
         CookieManager.getInstance().flush()
     }
@@ -164,6 +166,7 @@ class MainActivity : Activity() {
     override fun onDestroy() {
         runCatching { getSystemService(ConnectivityManager::class.java).unregisterNetworkCallback(network) }
         ui.removeCallbacks(retry)
+        updater.close()
         scope.cancel()
         web?.destroy()
         super.onDestroy()

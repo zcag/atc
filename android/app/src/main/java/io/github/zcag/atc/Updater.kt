@@ -8,15 +8,55 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
+import androidx.car.app.connection.CarConnection
 import androidx.core.content.FileProvider
+import androidx.lifecycle.Observer
 import java.io.File
 import kotlin.concurrent.thread
 
 private const val PLAY_STORE = "com.android.vending"
 
+/** An update ends atc's process, and with it a call or the car's screen, so it is offered and installed only when neither is on. */
 class Updater(private val a: MainActivity) {
     private val prefs = Prefs(a)
     private var awaitingPermission: File? = null
+    private var waiting: (() -> Unit)? = null
+    private var installing: File? = null
+    private var resumed = false
+    private var car: Int? = null
+    private val connection = CarConnection(a).type
+    private val onCar = Observer<Int> { car = it; changed() }
+    private val free get() = canUpdate(Calls.state.value.live, car)
+
+    init { connection.observeForever(onCar) }
+
+    fun close() = connection.removeObserver(onCar)
+
+    /** A call or the car came or went: an installer still open closes, and what waited goes on once atc is in front. */
+    fun changed() {
+        if (free) return goOn()
+        val apk = installing ?: return
+        installing = null
+        a.finishActivity(MainActivity.REQ_INSTALL)
+        install(apk)
+    }
+
+    private fun goOn() {
+        if (!free || !resumed) return
+        val act = waiting ?: return
+        waiting = null
+        act()
+    }
+
+    private fun whenFree(say: Boolean, act: () -> Unit) {
+        waiting = act
+        if (say) sayWaiting()
+        goOn()
+    }
+
+    private fun sayWaiting() {
+        if (!free) toast(if (Calls.state.value.live) "The update waits until the call ends" else "The update waits until the phone leaves the car")
+    }
 
     fun maybeCheck() {
         if (System.currentTimeMillis() - (prefs.lastCheck?.toLongOrNull() ?: 0) > 6 * 3600_000) check(manual = false)
@@ -24,19 +64,28 @@ class Updater(private val a: MainActivity) {
 
     fun check(manual: Boolean) {
         val server = prefs.server ?: return
+        if (waiting != null) {
+            if (manual) sayWaiting()
+            return
+        }
         prefs.lastCheck = System.currentTimeMillis().toString()
         thread {
             val release = runCatching { Release.parse(Net.get(a, "$server/app/version.json")) }
             a.runOnUiThread {
                 release.fold(
-                    { if (it.newerThan(BuildConfig.VERSION_CODE)) offer(server, it) else if (manual) toast("atc is up to date") },
+                    { if (it.newerThan(BuildConfig.VERSION_CODE)) whenFree(manual) { offer(server, it) } else if (manual) toast("atc is up to date") },
                     { if (manual) toast("Update check failed: ${it.message}") },
                 )
             }
         }
     }
 
+    fun pause() { resumed = false }
+
     fun resume() {
+        resumed = true
+        installing = null
+        goOn()
         val apk = awaitingPermission ?: return
         awaitingPermission = null
         if (a.packageManager.canRequestPackageInstalls()) install(apk) else fallback("Installing apps from atc is not allowed.")
@@ -82,7 +131,9 @@ class Updater(private val a: MainActivity) {
         Ui(a).message("Update refused", "$why\n\natc did not install it. The server may be misconfigured or compromised: check it before updating.")
     }
 
-    private fun install(apk: File) {
+    private fun install(apk: File) = whenFree(say = true) { open(apk) }
+
+    private fun open(apk: File) {
         if (!a.packageManager.canRequestPackageInstalls()) {
             awaitingPermission = apk
             a.startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:${a.packageName}")))
@@ -95,8 +146,9 @@ class Updater(private val a: MainActivity) {
                 .putExtra(Intent.EXTRA_INSTALLER_PACKAGE_NAME, PLAY_STORE)
                 .putExtra("android.content.pm.extra.VERIFICATION_INSTALLER_PACKAGE", PLAY_STORE)
                 .putExtra(Intent.EXTRA_REFERRER_NAME, "android-app://$PLAY_STORE")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
-            a.startActivity(view.setPackage(systemInstaller(view)))
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            a.startActivityForResult(view.setPackage(systemInstaller(view)), MainActivity.REQ_INSTALL)
+            installing = apk
         }.onFailure { fallback(it.message) }
     }
 

@@ -9,7 +9,7 @@ and your sessions beside it.
 
 `atc app update` downloads the latest app and call characters from atc's releases (`atc setup` offers the app, and fetches the characters either way), and the server
 offers it at `/app/`. Settings › Devices shows a QR code to its download. The app checks that folder
-and updates itself, and only installs an update signed like the app you have. The folder is
+and updates itself, and only installs an update signed like the app you have. An update waits while a call is on or the phone is on Android Auto, and goes on when you are next in the app. The folder is
 `~/.local/share/atc/app`, or `ATC_APP_DIR`; a build of your own (`make android`) goes there too.
 
 To build it you need the Android SDK and a JDK 17, from a source checkout:

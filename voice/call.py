@@ -313,7 +313,8 @@ async def ws_app(request):
     It hears active, ended (with why) and the talker's audio.
     A call belongs to the connection that placed or took it. Another one (a second phone, an emulator) cannot
     take it over: its call is busy, its ringing and resume are told the call is gone, and its other commands and
-    audio are ignored. Only a resume after the owner's connection has dropped carries the call on."""
+    audio are ignored. After the owner's connection has dropped a resume carries
+    the call on, and a new call ends it and starts over: the app that held it is gone (it crashed, or was updated)."""
     if request.remote not in ("127.0.0.1", "::1"):
         raise web.HTTPForbidden(text="the app line is only reachable through atc")
     ws = web.WebSocketResponse(heartbeat=10)
@@ -352,6 +353,9 @@ async def ws_app(request):
                 continue
             print("app:", cmd, f"({phase or 'idle'})", "" if owner() else "(not the call's connection)", flush=True)
             if cmd == "call":
+                if phase in ("ringing", "active") and free():
+                    await app_end("lost")
+                    phase = None
                 if app_status["call"] != "idle" or phase:
                     await reply({"event": "ended", "why": "busy"})
                 elif not listening("app"):
