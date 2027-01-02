@@ -8,12 +8,15 @@ const post = async (path, body) => {
   return r.status === 204 ? null : r.json();
 };
 
+let late = false;
 function draw({ state, exit, failed }) {
-  acts.hidden = state !== "waiting";
+  acts.hidden = !["waiting", "expired"].includes(state);
+  if (state === "waiting" && late) say("");
+  late = state === "expired";
   if (state === "running") say("Approved. Running now.");
   if (state === "done") say(exit ? `It ran and failed: ${failed || `exit code ${exit}`}.` : "Done.", !!exit);
   if (state === "denied") say("Denied. Nothing ran.");
-  if (state === "expired") say("Nobody answered in time. Nothing ran.");
+  if (state === "expired") say(`This ran out of time at ${main.dataset.until} and nothing ran. You can still approve it.`);
 }
 
 // The page was opened for this one answer, so it goes away once there is nothing to read; a failure stays.
@@ -21,18 +24,20 @@ const leave = (s) => { if (answered && !s.exit) setTimeout(() => close(), 1500);
 let answered = false;
 
 async function follow() {
+  let drawn = main.dataset.state;
   for (;;) {
     try {
       const s = await (await fetch(`${base}/state`)).json();
-      draw(s);
-      if (!["waiting", "running"].includes(s.state)) return leave(s);
+      if (s.state !== drawn) draw(s);
+      drawn = s.state;
+      if (!["waiting", "expired", "running"].includes(s.state)) return leave(s);
     } catch {}
     await new Promise((ok) => setTimeout(ok, 1500));
   }
 }
 
 async function sign(query) {
-  const { publicKey } = await post(`/sign${query}`);
+  const { publicKey } = await post(`/sign?${new URLSearchParams({ seen: main.dataset.seen || "", ...query })}`);
   const cred = ask
     ? await navigator.credentials.get({ publicKey: PublicKeyCredential.parseRequestOptionsFromJSON(publicKey) })
     : await navigator.credentials.create({ publicKey: PublicKeyCredential.parseCreationOptionsFromJSON(publicKey) });
@@ -47,7 +52,7 @@ acts.addEventListener("click", async (e) => {
   say("");
   try {
     if (what === "deny") await post("/deny");
-    else await sign(what === "hour" ? "?hour=1" : "");
+    else await sign(what === "hour" ? { hour: 1 } : {});
     answered = true;
     if (ask) draw(await (await fetch(`${base}/state`)).json());
     else { acts.hidden = true; say("Added. You can close this page."); }

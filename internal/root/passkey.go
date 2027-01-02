@@ -29,7 +29,7 @@ func (o owner) WebAuthnCredentials() []webauthn.Credential { return o.Creds }
 type signing struct {
 	session *webauthn.SessionData
 	id      string
-	hash    string
+	seen    string
 	hour    bool
 	until   time.Time
 }
@@ -65,7 +65,10 @@ func (s *Service) enrolled() bool {
 	return err == nil && len(o.Creds) > 0
 }
 
-func (s *Service) beginSign(r *request, hour bool) (*protocol.CredentialAssertion, error) {
+func (s *Service) beginSign(r *request, seen string, hour bool) (*protocol.CredentialAssertion, error) {
+	if err := s.refresh(r); err != nil {
+		return nil, fmt.Errorf("this can't run any more: %w", err)
+	}
 	o, err := s.owner()
 	if err != nil {
 		return nil, err
@@ -77,10 +80,13 @@ func (s *Service) beginSign(r *request, hour bool) (*protocol.CredentialAssertio
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweep()
-	if r.State != Waiting {
-		return nil, errors.New("this request is no longer waiting")
+	if !r.open() {
+		return nil, errNotWaiting
 	}
-	s.signs[sess.Challenge] = signing{sess, r.ID, r.whole(), hour, s.now().Add(signTTL)}
+	if !same(r.seen(), seen) {
+		return nil, errChanged
+	}
+	s.signs[sess.Challenge] = signing{sess, r.ID, seen, hour, s.now().Add(signTTL)}
 	return opts, nil
 }
 
@@ -115,7 +121,7 @@ func (s *Service) finishSign(id string, q *http.Request) error {
 	if !a.Response.AuthenticatorData.Flags.UserVerified() {
 		return errors.New("the device did not check who you are")
 	}
-	return s.decide(x.id, x.hash, true, x.hour)
+	return s.decide(x.id, x.seen, true, x.hour)
 }
 
 const enrollTTL = 10 * time.Minute

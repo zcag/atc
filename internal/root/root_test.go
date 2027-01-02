@@ -220,9 +220,9 @@ func TestDenyAndSilence(t *testing.T) {
 	ch := challenge(t, s, "/r/"+r.Code+"/sign")
 	ck.at = ck.at.Add(askTTL)
 	if code, _ := web(s, "POST", "/r/"+r.Code+"/approve", k.sign(ch)); code == 204 || state(s, r) != Expired {
-		t.Error("approved after its time:", state(s, r))
+		t.Error("took a signature from ten minutes ago:", state(s, r))
 	}
-	if again := mustAsk(t, s, cmd("echo", "b")); again == r || state(s, again) != Waiting {
+	if again := mustAsk(t, s, cmd("echo", "b")); again != r || state(s, r) != Waiting {
 		t.Error("silence counted as an answer:", state(s, again))
 	}
 	if _, err := s.ask(cmd("echo", "a")); err == nil {
@@ -230,6 +230,93 @@ func TestDenyAndSilence(t *testing.T) {
 	}
 	ck.at = ck.at.Add(coolTTL)
 	mustAsk(t, s, cmd("echo", "a"))
+}
+
+func expire(s *Service, ck *clock) {
+	ck.at = ck.at.Add(askTTL)
+	s.mu.Lock()
+	s.sweep()
+	s.mu.Unlock()
+}
+
+func TestApprovedLate(t *testing.T) {
+	s, ck := service(t)
+	k := enrolled(t, s)
+	r := mustAsk(t, s, cmd("echo", "a"))
+	expire(s, ck)
+	if _, body := web(s, "GET", "/r/"+r.Code, nil); !strings.Contains(body, `data-state="expired"`) || !strings.Contains(body, "echo a") {
+		t.Error("its page doesn't show it:", body)
+	}
+	if code, _ := web(s, "POST", "/r/"+r.Code+"/approve", k.sign("x")); code == 204 {
+		t.Error("late, it runs without a signature")
+	}
+	if code, b := approve(t, s, k, r, ""); code != 204 {
+		t.Fatal(b)
+	}
+	if _, out := finish(t, s, r); out != "a\n" || !r.late {
+		t.Error(out, r.late)
+	}
+	if again := mustAsk(t, s, cmd("echo", "a")); again == r || state(s, again) != Waiting {
+		t.Error("one late yes counted twice")
+	}
+
+	// What it would run changes after they opened the page.
+	r = mustAsk(t, s, Ask{Steps: []Step{{Script: "echo b\n"}}})
+	expire(s, ck)
+	seen := r.seen()
+	r.Warnings = append(r.Warnings, "something new")
+	now := r.seen()
+	if code, _ := web(s, "POST", "/r/"+r.Code+"/sign?seen="+now, nil); code == 200 {
+		t.Error("signs what it would no longer do")
+	}
+	if code, _ := web(s, "POST", "/r/"+r.Code+"/sign", nil); code == 200 {
+		t.Error("signs without saying what was on the screen")
+	}
+	if code, _ := web(s, "POST", "/r/"+r.Code+"/sign?seen="+seen, nil); code != 200 {
+		t.Error("refuses though nothing changed")
+	}
+	sig := k.sign(challenge(t, s, "/r/"+r.Code+"/sign"))
+	r.Warnings = append(r.Warnings, "something new")
+	if code, _ := web(s, "POST", "/r/"+r.Code+"/approve", sig); code == 204 || state(s, r) != Expired {
+		t.Error("ran what was not on the screen")
+	}
+
+	web(s, "POST", "/r/"+r.Code+"/deny", nil)
+	if _, err := s.ask(r.Ask); err == nil {
+		t.Error("a late no doesn't hold")
+	}
+}
+
+func TestRepeatsGoQuietAndOldOnesGo(t *testing.T) {
+	s, ck := service(t)
+	enrolled(t, s)
+	var r *request
+	for i := range 6 {
+		if r = mustAsk(t, s, cmd("echo", "a")); r.quiet() != (i >= loudAsks) {
+			t.Errorf("ask %d: quiet %v", i+1, r.quiet())
+		}
+		if i < 5 {
+			expire(s, ck)
+		}
+	}
+	ck.at = ck.at.Add(time.Hour)
+	if r = mustAsk(t, s, cmd("echo", "a")); r.quiet() {
+		t.Error("quiet for good")
+	}
+	expire(s, ck)
+	ck.at = ck.at.Add(keepLate)
+	expire(s, ck)
+	if code, _ := web(s, "GET", "/r/"+r.Code, nil); code != 404 || state(s, r) != Gone {
+		t.Error("kept for good:", state(s, r))
+	}
+	for i := range maxLate + 5 {
+		mustAsk(t, s, cmd("echo", strings.Repeat("x", i+1)))
+		expire(s, ck)
+	}
+	expire(s, ck)
+	if len(s.reqs) != maxLate {
+		t.Error("keeps", len(s.reqs))
+	}
 }
 
 func TestHour(t *testing.T) {

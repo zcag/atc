@@ -23,6 +23,8 @@ type Progress struct {
 	Next     int      `json:"next"`
 	Exit     int      `json:"exit"`
 	Failed   string   `json:"failed,omitempty"`
+	// Quiet is a request that shows on their phone without a push, since they left it unanswered several times.
+	Quiet bool `json:"quiet,omitempty"`
 }
 
 type peerKey struct{}
@@ -140,7 +142,7 @@ func (s *Service) local() http.Handler {
 
 // progress is what the asker may see. The caller holds the lock.
 func (s *Service) progress(r *request, after int) Progress {
-	p := Progress{ID: r.ID, State: r.State, Via: r.Via, Warnings: r.Warnings, Exit: r.Exit, Failed: r.Failed}
+	p := Progress{ID: r.ID, State: r.State, Via: r.Via, Warnings: r.Warnings, Exit: r.Exit, Failed: r.Failed, Quiet: r.quiet()}
 	if r.Code != "" {
 		p.URL = s.link(r)
 	}

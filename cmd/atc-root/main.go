@@ -46,7 +46,8 @@ Group what one piece of work needs into one script or job, so they are asked onc
 result without root where you can. In a job file a line may also be: put FILE DEST [MODE].
 It prints the command's output and exits with its code; 125 means it did not run, and why is on stderr.
 Denied means no: the same thing can't be asked again for an hour. Unanswered is not a no, they may be busy: ask again
-when they tell you to or are back, not over and over.
+when they tell you to or are back, not over and over. For a day they can also still approve it from their phone; it then
+runs, and your session is told.
 
 The user, in a terminal
   sudo atc-root install    set it up as a service (Linux); again to update it. Flags: --user NAME (who may ask),
@@ -329,6 +330,9 @@ func ask(a root.Ask) error {
 	}
 	if p.State == root.Waiting {
 		fmt.Fprintf(os.Stderr, "atc-root: waiting for their approval, up to 10 minutes: %s\n", p.URL)
+		if p.Quiet {
+			fmt.Fprintln(os.Stderr, "atc-root: they left this unanswered several times within the hour, so it shows in atc but does not buzz")
+		}
 		for _, w := range p.Warnings {
 			fmt.Fprintln(os.Stderr, "atc-root: they are warned:", w)
 		}
@@ -353,7 +357,7 @@ func follow(p root.Progress) error {
 		case root.Denied:
 			return quit{125, "they denied it. Nothing ran"}
 		case root.Expired:
-			return quit{125, "nobody answered in 10 minutes. Nothing ran. That is not a no: ask again when they tell you to or are back"}
+			return quit{125, "nobody answered in 10 minutes. Nothing ran. That is not a no: ask again when they tell you to or are back. They can also still approve it from their phone for a day; if they do, it runs and your session is told"}
 		case root.Done:
 			return quit{p.Exit, p.Failed}
 		}

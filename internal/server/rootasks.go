@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"slices"
@@ -20,39 +21,71 @@ import (
 	"github.com/zcag/atc/internal/sessions"
 )
 
-const rootAskID = "root-"
+const (
+	rootAskID    = "root-"
+	rootAsksFile = "root-asks.json"
+)
 
 // rootAsks are the requests for root that wait on the user. atc shows them and leads to the approval page of the
 // machine's root service; only that page, with the user's passkey, can say yes.
 type rootAsks struct {
 	mu sync.Mutex
 	m  map[string]rootask.Told
+	// save keeps them over a restart of atc: the services that asked don't say them twice.
+	save func(any) error
 }
 
-func (a *rootAsks) put(t rootask.Told) (fresh bool) {
+var rootStep = map[string]int{rootask.Waiting: 0, rootask.Expired: 1, rootask.Running: 2, rootask.Done: 3}
+
+// supersedes says t is later news than was. Word arrives out of order, and a request asked again waits anew with a later end.
+func supersedes(t, was rootask.Told) bool {
+	if !t.Expires.Equal(was.Expires) {
+		return t.Expires.After(was.Expires)
+	}
+	step := func(x rootask.Told) int {
+		if n, ok := rootStep[x.State]; ok {
+			return n
+		}
+		return len(rootStep)
+	}
+	return step(t) > step(was)
+}
+
+// late is a request nobody answered in time that can still be approved on its page.
+func late(t rootask.Told) bool { return t.State == rootask.Expired && time.Now().Before(t.Until) }
+
+func waits(t rootask.Told) bool { return t.State == rootask.Waiting && time.Now().Before(t.Expires) }
+
+// put takes word of a request: news when it says something new, fresh when it now waits for the user.
+func (a *rootAsks) put(t rootask.Told) (news, fresh bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.m == nil {
 		a.m = map[string]rootask.Told{}
 	}
 	for id, x := range a.m {
-		if time.Since(x.Expires) > time.Hour {
+		if time.Since(x.Expires) > time.Hour && !late(x) {
 			delete(a.m, id)
 		}
 	}
-	was, known := a.m[t.ID]
-	if known && was.State != rootask.Waiting {
-		return false
+	if was, known := a.m[t.ID]; known && !supersedes(t, was) {
+		return false, false
 	}
 	a.m[t.ID] = t
-	return !known && t.State == rootask.Waiting
+	if a.save != nil {
+		if err := a.save(a.m); err != nil {
+			log.Printf("root requests: %v", err)
+		}
+	}
+	return true, t.State == rootask.Waiting
 }
 
-func (a *rootAsks) waiting(id string) (rootask.Told, bool) {
+// open is a request the user can still answer.
+func (a *rootAsks) open(id string) (rootask.Told, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	t, ok := a.m[id]
-	return t, ok && t.State == rootask.Waiting && time.Now().Before(t.Expires)
+	return t, ok && (waits(t) || late(t))
 }
 
 func rootAsk(t rootask.Told) opencode.Ask {
@@ -73,7 +106,7 @@ func (a *rootAsks) attach(list []sessions.Session) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	for _, t := range a.m {
-		if t.Session == "" || t.State != rootask.Waiting || time.Now().After(t.Expires) {
+		if t.Session == "" || !waits(t) {
 			continue
 		}
 		for i := range list {
@@ -85,16 +118,16 @@ func (a *rootAsks) attach(list []sessions.Session) {
 	}
 }
 
-// loose are the waiting requests no session in list shows, such as one from a plain shell.
+// loose are the requests no session in list shows: a waiting one from a plain shell, and those that ran out of time.
 func (a *rootAsks) loose(list []sessions.Session) []rootask.Told {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	out := []rootask.Told{}
 	for _, t := range a.m {
-		if t.State != rootask.Waiting || time.Now().After(t.Expires) {
-			continue
+		if late(t) {
+			out = append(out, t)
 		}
-		if !slices.ContainsFunc(list, func(x sessions.Session) bool {
+		if waits(t) && !slices.ContainsFunc(list, func(x sessions.Session) bool {
 			return slices.ContainsFunc(x.Asks, func(k opencode.Ask) bool { return k.ID == rootAskID+t.ID })
 		}) {
 			out = append(out, t)
@@ -114,18 +147,24 @@ func (s *Server) postRootAsk(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "its page must be on https", http.StatusBadRequest)
 		return
 	}
-	fresh := s.roots.put(t)
-	s.refresh()
+	news, fresh := s.roots.put(t)
 	w.WriteHeader(http.StatusNoContent)
+	if !news {
+		return
+	}
+	s.refresh()
+	if t.Late && t.State == rootask.Done && t.Session != "" {
+		s.spawn(func(ctx context.Context) { s.tellLateRoot(ctx, t) })
+	}
 	tag := rootAskID + t.ID
-	if s.Push == nil {
+	if s.Push == nil || late(t) {
 		return
 	}
 	if t.State != rootask.Waiting {
 		go s.Push.Clear([]string{tag})
 		return
 	}
-	if !fresh {
+	if !fresh || t.Quiet {
 		return
 	}
 	m := rootPush(t)
@@ -145,9 +184,21 @@ func rootPush(t rootask.Told) push.Message {
 		Ask: &push.Ask{SID: cmp.Or(t.Session, "root"), ID: a.ID, Key: a.Key, Tool: a.Permission, Cmd: a.Patterns[0], Open: a.Open}}
 }
 
+// tellLateRoot tells the session that asked how its request ended: it stopped waiting when the time ran out.
+func (s *Server) tellLateRoot(ctx context.Context, t rootask.Told) {
+	if err := s.sendSession(ctx, t.Session, lateRootText(t)); err != nil {
+		log.Printf("root: telling %s that %s ran late: %v", t.Session, t.ID, err)
+	}
+}
+
+func lateRootText(t rootask.Told) string {
+	return fmt.Sprintf("[atc: your root request on %s that ran out of time at %s (%s) has now been approved by the user on their phone, and it ran: exit %d. Don't ask for it again. Its output, on %s: atc-root wait %s]",
+		t.Machine, t.Expires.Local().Format("15:04"), cmp.Or(clip(t.Why, 200), clip(strings.Join(t.Steps, "; "), 200)), t.Exit, t.Machine, t.ID)
+}
+
 // answerRoot passes on a no. A yes is not atc's to give.
 func (s *Server) answerRoot(ctx context.Context, id string, a opencode.Answer) error {
-	t, ok := s.roots.waiting(strings.TrimPrefix(id, rootAskID))
+	t, ok := s.roots.open(strings.TrimPrefix(id, rootAskID))
 	if !ok {
 		return errors.New("it no longer waits")
 	}
@@ -167,7 +218,7 @@ func (s *Server) answerRoot(ctx context.Context, id string, a opencode.Answer) e
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 300))
 		return fmt.Errorf("%s", strings.TrimSpace(string(b)))
 	}
-	t.State = "denied"
+	t.State = rootask.Denied
 	s.roots.put(t)
 	s.refresh()
 	return nil

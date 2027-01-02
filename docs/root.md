@@ -13,7 +13,11 @@ An agent asks with `atc-root run`, `script`, `job` or `put` (`atc-root -h`). The
    like any other approval. Review opens the service's own page with everything that would run: each command, a script's full text,
    a file's changes. You approve there with a passkey, so your phone asks for your fingerprint, face or screen lock.
    Denied or unanswered means nothing runs. After your no, the same thing can't be asked again for an hour; one you didn't
-   answer can be asked again at any time.
+   answer can be asked again at any time, though from the fourth time within an hour it only shows, without a push.
+
+A request that ran out of time isn't lost: its notification stays, and atc shows it at the top for a day. Review opens the same page,
+which looks at everything again and shows what it would do now; approve it there and it runs, and the session that asked is told how
+it ended. Asked again, it is the same request waiting once more, not a second one.
 
 A script or file is copied when the agent asks. That copy is what you see and what runs; changing the file afterwards changes nothing.
 One job can hold many steps and takes one approval. It stops at the first step that fails.
@@ -28,7 +32,7 @@ sudo ./atc-root install      # asks for your password, as sudo does
 sudo atc-root enroll         # open the link it prints on your phone
 ```
 
-`make update-root` updates it later with an approval instead of your password; requests waiting at that moment have to be asked again.
+`make update-root` updates it later with an approval instead of your password; requests waiting at that moment, and those that ran out of time, have to be asked again.
 
 Without Tailscale, give `install` the page's address (`--origin https://box.example:943 --rpid box.example`) and put a certificate's
 paths in `/etc/atc-root/config.json` as `cert` and `key`. Port 943 is on purpose: only root can listen below 1024, so no other

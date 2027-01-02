@@ -63,6 +63,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .staleline > svg { flex: none; color: var(--dim); }
 .staleline .t { flex: 1; min-width: 0; }
 .staleline.root { border-left: 3px solid var(--needs, var(--ink)); }
+.staleline.root.expired { border-left-color: var(--line); }
 .staleline.root .t { overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .staleline .tm { font-family: var(--mono); font-size: var(--fs-small); }
 .staleline .btn { flex: none; }

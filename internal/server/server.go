@@ -192,6 +192,8 @@ func (s *Server) Handler() http.Handler {
 	}
 	s.claims = newClaimLimiter()
 	if s.StateDir != "" {
+		s.loadPref(rootAsksFile, &s.roots.m)
+		s.roots.save = func(v any) error { return s.savePref(rootAsksFile, v) }
 		s.rv = &reviver{path: revivePath(s.StateDir)}
 		if lost := s.rv.afterReboot(); len(lost) > 0 && s.rv.begin() {
 			go func() {
@@ -986,7 +988,7 @@ func (s *Server) route(next http.Handler) http.Handler {
 		p := s.fleet.peer(host)
 		mine := false
 		if len(parts) == 6 && parts[4] == "asks" {
-			_, mine = s.roots.waiting(strings.TrimPrefix(parts[5], rootAskID))
+			_, mine = s.roots.open(strings.TrimPrefix(parts[5], rootAskID))
 		}
 		if p == nil || host == s.Host || mine {
 			next.ServeHTTP(w, r)

@@ -7,14 +7,14 @@
 <p>This device will ask for your fingerprint, face or screen lock each time.</p>
 <div class="acts"><button class="go" data-do="sign">Add this device</button></div><p id="msg" role="status"></p></main>
 {{else}}
-<main data-mode="ask" data-state="{{.State}}" data-exit="{{.Exit}}">
+<main data-mode="ask" data-state="{{.State}}" data-exit="{{.Exit}}" data-until="{{.Until}}" data-seen="{{.Seen}}">
 <h1>Root on {{.Machine}}</h1>
 {{if or .Who .Why}}<p class="says">{{if .Who}}<b>{{.Who}}</b>{{else}}<b>An agent</b>{{end}}{{if .Why}} says: {{.Why}}{{end}}</p>{{end}}
 {{if .Warnings}}<ul class="warn">{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>{{end}}
 <ol class="steps">{{range .Steps}}<li>{{if .Title}}<h2>{{.Title}}</h2>{{end}}<div class="code {{.Kind}}">{{range lines .}}<div{{if .Kind}} class="{{.Kind}}"{{end}}><i>{{.N}}</i><span>{{.Text}}</span></div>{{end}}</div></li>{{end}}</ol>
 {{if ne .Cwd "/"}}<p class="small">In {{.Cwd}}</p>{{end}}
 <p id="msg" role="status"></p>
-<div class="acts" hidden><button class="go" data-do="sign">Approve</button>{{if .Hour}}<button data-do="hour">Approve, and repeats for an hour</button>{{end}}<button data-do="deny">Deny</button><p class="small">Waits until {{.Until}}.</p></div>
+<div class="acts" hidden><button class="go" data-do="sign">Approve</button>{{if .Hour}}<button data-do="hour">Approve, and repeats for an hour</button>{{end}}<button data-do="deny">Deny</button><p class="small">{{if .Late}}It runs as soon as you approve. What you see here is what it would do now.{{else}}Waits until {{.Until}}.{{end}}</p></div>
 </main>
 {{end}}
 </body></html>

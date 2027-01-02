@@ -63,6 +63,10 @@ const (
 	coolTTL   = time.Hour
 	stepLimit = 2 * time.Hour
 	keepDone  = 6 * time.Hour
+	// keepLate is how long a request nobody answered can still be approved from its page.
+	keepLate  = 24 * time.Hour
+	maxLate   = 30
+	loudAsks  = 3
 	maxOpen   = 20
 	maxSteps  = 50
 	maxBytes  = 1 << 20
@@ -75,6 +79,7 @@ const (
 	Done    = "done"
 	Denied  = "denied"
 	Expired = "expired"
+	Gone    = "gone"
 )
 
 // Ask is what a client sends.
@@ -88,22 +93,29 @@ type Ask struct {
 
 type request struct {
 	Ask
-	ID       string
-	Code     string
-	At       time.Time
-	State    string
-	Via      string
-	Exit     int
-	Failed   string
-	Warnings []string
-	Views    []view
+	ID     string
+	Code   string
+	At     time.Time
+	State  string
+	Via    string
+	Exit   int
+	Failed string
+	settled
 
-	hashes  []string
-	ready   []ready
+	late    bool
+	asked   []time.Time
 	out     []byte
 	dropped bool
 	ended   time.Time
 	change  chan struct{}
+}
+
+// settled is what a request's steps come to when looked at now.
+type settled struct {
+	Views    []view
+	Warnings []string
+	hashes   []string
+	ready    []ready
 }
 
 // view is a step as the approval page shows it.
@@ -178,36 +190,11 @@ func (s *Service) ask(a Ask) (*request, error) {
 		return nil, refusal("cwd must be a full path")
 	}
 	r := &request{Ask: a, ID: random(), At: s.now(), change: make(chan struct{})}
-	w := whoIs(s.c.UID)
-	rules, err := readRules(s.rulesPath())
+	covered, err := r.settle(s)
 	if err != nil {
-		log.Printf("no rules apply: %v", err)
+		return nil, refusal(err.Error())
 	}
-	covered := make([]string, len(a.Steps))
-	for i, st := range a.Steps {
-		if err := st.check(); err != nil {
-			return nil, refusal(err.Error())
-		}
-		rd, v, warn, unsafe, err := s.settle(w, st, a.Cwd)
-		if err != nil {
-			return nil, refusal(err.Error())
-		}
-		r.ready, r.Views, r.hashes = append(r.ready, rd), append(r.Views, v), append(r.hashes, st.hash(a.Cwd))
-		for _, x := range warn {
-			if !slices.Contains(r.Warnings, x) {
-				r.Warnings = append(r.Warnings, x)
-			}
-		}
-		if !unsafe && len(st.Argv) > 0 {
-			for _, rule := range rules {
-				if rule.allows(st.Argv) {
-					covered[i] = "rule: " + rule.Name
-					break
-				}
-			}
-		}
-	}
-	whole := sum([]byte(strings.Join(r.hashes, "\n")))
+	whole := r.whole()
 
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -217,7 +204,11 @@ func (s *Service) ask(a Ask) (*request, error) {
 			covered[i] = "approved earlier"
 		}
 	}
+	late := s.expired(whole)
 	if !slices.Contains(covered, "") {
+		if late != nil {
+			s.forget(late)
+		}
 		slices.Sort(covered)
 		r.Via = strings.Join(slices.Compact(covered), ", ")
 		s.reqs[r.ID] = r
@@ -242,14 +233,102 @@ func (s *Service) ask(a Ask) (*request, error) {
 	if open >= maxOpen {
 		return nil, refusal("too many requests are waiting already")
 	}
-	r.State, r.Code = Waiting, random()
-	s.reqs[r.ID] = r
+	if late != nil {
+		late.Ask, late.At, late.settled, late.ended = r.Ask, r.At, r.settled, time.Time{}
+		r = late
+		s.changed(r)
+	} else {
+		r.Code = random()
+		s.reqs[r.ID] = r
+	}
+	r.State = Waiting
+	r.asked = append(slices.DeleteFunc(r.asked, func(t time.Time) bool { return s.now().Sub(t) >= time.Hour }), s.now())
 	s.record(r, "asked")
 	s.notify(r)
 	return r, nil
 }
 
 func (r *request) whole() string { return sum([]byte(strings.Join(r.hashes, "\n"))) }
+
+// quiet is an ask they left unanswered so often within the hour that it only shows, without a push.
+func (r *request) quiet() bool { return len(r.asked) > loudAsks }
+
+// seen names everything the page shows of a request, so that a signature counts only for what was on the screen.
+func (r *request) seen() string {
+	return sum(fmt.Appendf(nil, "%q", []any{r.Who, r.Why, r.Cwd, r.hashes, r.Views, r.Warnings, r.ready}))
+}
+
+// expired is the request for these same steps that nobody answered. The caller holds the lock.
+func (s *Service) expired(whole string) *request {
+	for _, x := range s.reqs {
+		if x.State == Expired && x.whole() == whole {
+			return x
+		}
+	}
+	return nil
+}
+
+// forget drops a request nobody answered. The caller holds the lock.
+func (s *Service) forget(r *request) {
+	r.State = Gone
+	s.changed(r)
+	delete(s.reqs, r.ID)
+	s.notify(r)
+}
+
+// settle looks at the request's steps as they stand now, and says by which rule each may run without asking.
+func (r *request) settle(s *Service) (covered []string, err error) {
+	w := whoIs(s.c.UID)
+	rules, err := readRules(s.rulesPath())
+	if err != nil {
+		log.Printf("no rules apply: %v", err)
+	}
+	r.settled, covered = settled{}, make([]string, len(r.Steps))
+	for i, st := range r.Steps {
+		if err := st.check(); err != nil {
+			return nil, err
+		}
+		rd, v, warn, unsafe, err := s.settle(w, st, r.Cwd)
+		if err != nil {
+			return nil, err
+		}
+		r.ready, r.Views, r.hashes = append(r.ready, rd), append(r.Views, v), append(r.hashes, st.hash(r.Cwd))
+		for _, x := range warn {
+			if !slices.Contains(r.Warnings, x) {
+				r.Warnings = append(r.Warnings, x)
+			}
+		}
+		if !unsafe && len(st.Argv) > 0 {
+			for _, rule := range rules {
+				if rule.allows(st.Argv) {
+					covered[i] = "rule: " + rule.Name
+					break
+				}
+			}
+		}
+	}
+	return covered, nil
+}
+
+// refresh looks again at a request that ran out of time: what its steps would do may have changed since it was asked.
+func (s *Service) refresh(r *request) error {
+	s.mu.Lock()
+	now := request{Ask: r.Ask}
+	old, was := r.At, r.State
+	s.mu.Unlock()
+	if was != Expired {
+		return nil
+	}
+	if _, err := now.settle(s); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if r.State == Expired && r.At.Equal(old) {
+		r.settled = now.settled
+	}
+	return nil
+}
 
 // settle fixes everything about a step that could differ between the approval and the run, and says what can't be fixed.
 // unsafe is a step that hands the user's own files root, which no rule may do silently.
@@ -416,18 +495,29 @@ func (s *Service) units(w who, args []string) (warn []string) {
 	return warn
 }
 
+var (
+	errNotWaiting = errors.New("this request is no longer waiting")
+	errChanged    = errors.New("what this would do has changed since you opened the page. Reload it and look again")
+)
+
+// open is a request that can still be answered: one that waits, or one nobody answered in time.
+func (r *request) open() bool { return r.State == Waiting || r.State == Expired }
+
 // decide is called only once a passkey has signed for this request, or for a no.
-func (s *Service) decide(id string, hash string, yes, hour bool) error {
+func (s *Service) decide(id string, seen string, yes, hour bool) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.sweep()
 	r := s.reqs[id]
-	if r == nil || r.State != Waiting || r.whole() != hash {
-		return errors.New("this request is no longer waiting")
+	if r == nil || !r.open() {
+		return errNotWaiting
 	}
 	if !yes {
 		s.end(r, Denied)
 		return nil
+	}
+	if r.seen() != seen {
+		return errChanged
 	}
 	if hour && len(r.Warnings) > 0 {
 		return errors.New("this one can't be approved for an hour")
@@ -438,6 +528,9 @@ func (s *Service) decide(id string, hash string, yes, hour bool) error {
 		for _, h := range r.hashes {
 			s.given[h] = grant{s.now().Add(grantTTL)}
 		}
+	}
+	if r.late = r.State == Expired; r.late {
+		r.Via += ", late"
 	}
 	s.start(r)
 	return nil
@@ -463,12 +556,21 @@ func (s *Service) changed(r *request) {
 // sweep ends what nobody answered and forgets what is long over. The caller holds the lock.
 func (s *Service) sweep() {
 	now := s.now()
+	var late []*request
 	for id, r := range s.reqs {
 		switch {
+		case r.State == Expired:
+			late = append(late, r)
 		case r.State == Waiting && now.Sub(r.At) >= askTTL:
 			s.end(r, Expired)
 		case !r.ended.IsZero() && now.Sub(r.ended) > keepDone:
 			delete(s.reqs, id)
+		}
+	}
+	slices.SortFunc(late, func(a, b *request) int { return b.ended.Compare(a.ended) })
+	for i, r := range late {
+		if i >= maxLate || now.Sub(r.ended) >= keepLate {
+			s.forget(r)
 		}
 	}
 	for h, g := range s.given {
@@ -675,7 +777,11 @@ func (s *Service) notify(r *request) {
 	if s.c.Notify.URL == "" {
 		return
 	}
-	t := rootask.Told{ID: r.ID, Machine: s.c.Name, State: r.State, URL: s.link(r), Who: r.Who, Session: r.Session, Why: r.Why, Warnings: r.Warnings, Expires: r.At.Add(askTTL)}
+	t := rootask.Told{ID: r.ID, Machine: s.c.Name, State: r.State, URL: s.link(r), Who: r.Who, Session: r.Session, Why: r.Why, Warnings: r.Warnings, Expires: r.At.Add(askTTL),
+		Quiet: r.quiet(), Late: r.late, Exit: r.Exit}
+	if r.State == Expired {
+		t.Until = r.ended.Add(keepLate)
+	}
 	for _, st := range r.Steps {
 		t.Steps = append(t.Steps, st.Line())
 	}

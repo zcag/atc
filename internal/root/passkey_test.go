@@ -84,6 +84,12 @@ func web(s *Service, method, path string, body any) (int, string) {
 
 func challenge(t *testing.T, s *Service, path string) string {
 	t.Helper()
+	if _, body := web(s, "GET", strings.TrimSuffix(strings.Split(path, "?")[0], "/sign"), nil); strings.Contains(body, "data-seen") {
+		_, seen, _ := strings.Cut(body, `data-seen="`)
+		seen, _, _ = strings.Cut(seen, `"`)
+		p, q, _ := strings.Cut(path, "?")
+		path = p + "?seen=" + seen + "&" + q
+	}
 	code, body := web(s, "POST", path, nil)
 	if code != http.StatusOK {
 		t.Fatalf("%s: %d %s", path, code, body)

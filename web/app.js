@@ -1001,9 +1001,19 @@ function StaleLines({ off, stale, retry, roots }) {
     : stale && html`<${StaleLine}>Claude Code on ${stale.host} hasn't answered since <span class="tm">${hhmm(Date.parse(stale.since))}</span>. Its sessions show what was there then.<//>`}<${RootLines} asks=${roots} /></div>`;
 }
 
-// A request for root from no session here, such as a script in a plain shell: nothing else on screen would show it.
-const RootLines = ({ asks }) => asks.map((t) => html`<div class="staleline root" key=${t.id} role="status">${ICON.warn}<span class="t"><b>Root on ${t.machine}</b> ${t.why || t.steps.join("; ")}</span>
-  <button class="btn sm primary" onClick=${() => openReview(t.url, `root-${t.id}`)}>Review</button></div>`);
+// Requests for root no session here shows: one from a plain shell, and those nobody answered in time, which can still be
+// approved on their page. Several of those are one line until opened.
+const RootLine = ({ t }) => html`<div class="staleline root ${t.state}" role="status">${ICON.warn}<span class="t"><b>Root on ${t.machine}</b> ${t.state === "expired" && html`had no answer by <span class="tm">${hhmm(Date.parse(t.expires))}</span>: `}${t.why || t.steps.join("; ")}</span>
+  <button class="btn sm ${t.state === "expired" ? "" : "primary"}" onClick=${() => openReview(t.url, `root-${t.id}`)}>Review</button></div>`;
+
+function RootLines({ asks }) {
+  const [all, setAll] = useState(false);
+  const late = asks.filter((t) => t.state === "expired"), fold = late.length > 1;
+  return html`${asks.filter((t) => t.state !== "expired").map((t) => html`<${RootLine} key=${t.id} t=${t} />`)}
+    ${fold && html`<div class="staleline root expired" role="status">${ICON.warn}<span class="t"><b>${late.length} root requests</b> had no answer in time, you can still approve them</span>
+      <button class="btn sm" aria-expanded=${all} onClick=${() => setAll(!all)}>${all ? "Hide" : "Show"}</button></div>`}
+    ${(!fold || all) && late.map((t) => html`<${RootLine} key=${t.id} t=${t} />`)}`;
+}
 
 function MemMeter() {
   const b = useMachineBrief();

@@ -4,7 +4,13 @@ package rootask
 
 import "time"
 
-const Waiting = "waiting"
+const (
+	Waiting = "waiting"
+	Running = "running"
+	Done    = "done"
+	Denied  = "denied"
+	Expired = "expired"
+)
 
 type Told struct {
 	ID       string    `json:"id"`
@@ -17,4 +23,11 @@ type Told struct {
 	Steps    []string  `json:"steps"`
 	Warnings []string  `json:"warnings,omitempty"`
 	Expires  time.Time `json:"expires"`
+	// Until is how long one that expired can still be approved on its page.
+	Until time.Time `json:"until,omitzero"`
+	// Quiet is one asked so often without an answer that it should not buzz again.
+	Quiet bool `json:"quiet,omitempty"`
+	// Late is one approved after it expired, when whoever asked had stopped waiting.
+	Late bool `json:"late,omitempty"`
+	Exit int  `json:"exit,omitempty"`
 }

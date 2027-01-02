@@ -47,7 +47,8 @@ type shown struct {
 	Warnings                           []string
 	Exit                               int
 	Hour, Enroll                       bool
-	Until                              string
+	Until, Seen                        string
+	Late                               bool
 }
 
 // Web is the approval page. It is open to whoever can reach it and has a request's link: reading needs nothing, a no
@@ -58,9 +59,12 @@ func (s *Service) Web() http.Handler {
 		mux.HandleFunc("GET /"+f, func(w http.ResponseWriter, q *http.Request) { http.ServeFileFS(w, q, pageFiles, f) })
 	}
 	mux.HandleFunc("GET /r/{code}", s.withRequest(func(w http.ResponseWriter, q *http.Request, r *request) {
+		if err := s.refresh(r); err != nil {
+			log.Printf("looking again at %s: %v", r.ID, err)
+		}
 		s.mu.Lock()
 		v := shown{Machine: s.c.Name, Who: Visible(r.Who), Why: Visible(r.Why), State: r.State, Via: r.Via, Cwd: Visible(r.Cwd), Steps: r.Views, Warnings: r.Warnings, Exit: r.Exit,
-			Hour: len(r.Warnings) == 0, Until: r.At.Add(askTTL).Format("15:04")}
+			Hour: len(r.Warnings) == 0, Until: r.At.Add(askTTL).Format("15:04"), Seen: r.seen(), Late: r.State == Expired}
 		s.mu.Unlock()
 		s.render(w, v)
 	}))
@@ -70,10 +74,10 @@ func (s *Service) Web() http.Handler {
 		reply(w, map[string]any{"state": r.State, "exit": r.Exit, "failed": r.Failed})
 	}))
 	mux.HandleFunc("POST /r/{code}/deny", s.withRequest(func(w http.ResponseWriter, q *http.Request, r *request) {
-		answer(w, s.decide(r.ID, r.whole(), false, false))
+		answer(w, s.decide(r.ID, "", false, false))
 	}))
 	mux.HandleFunc("POST /r/{code}/sign", s.withRequest(func(w http.ResponseWriter, q *http.Request, r *request) {
-		opts, err := s.beginSign(r, q.URL.Query().Get("hour") == "1")
+		opts, err := s.beginSign(r, q.URL.Query().Get("seen"), q.URL.Query().Get("hour") == "1")
 		if err != nil {
 			answer(w, err)
 			return
