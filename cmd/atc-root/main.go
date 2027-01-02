@@ -45,7 +45,8 @@ Flags
 Group what one piece of work needs into one script or job, so they are asked once. Look things up and check the
 result without root where you can. In a job file a line may also be: put FILE DEST [MODE].
 It prints the command's output and exits with its code; 125 means it did not run, and why is on stderr.
-Denied or unanswered means no: don't ask for the same thing again.
+Denied means no: the same thing can't be asked again for an hour. Unanswered is not a no, they may be busy: ask again
+when they tell you to or are back, not over and over.
 
 The user, in a terminal
   sudo atc-root install    set it up as a service (Linux); again to update it. Flags: --user NAME (who may ask),
@@ -352,7 +353,7 @@ func follow(p root.Progress) error {
 		case root.Denied:
 			return quit{125, "they denied it. Nothing ran"}
 		case root.Expired:
-			return quit{125, "nobody answered in 10 minutes. Nothing ran"}
+			return quit{125, "nobody answered in 10 minutes. Nothing ran. That is not a no: ask again when they tell you to or are back"}
 		case root.Done:
 			return quit{p.Exit, p.Failed}
 		}

@@ -12,7 +12,8 @@ An agent asks with `atc-root run`, `script`, `job` or `put` (`atc-root -h`). The
 3. **Anything else waits for you,** for 10 minutes at most. The session shows it as its question, on its row and as a push
    like any other approval. Review opens the service's own page with everything that would run: each command, a script's full text,
    a file's changes. You approve there with a passkey, so your phone asks for your fingerprint, face or screen lock.
-   Denied or unanswered means nothing runs, and the same thing can't be asked again for an hour.
+   Denied or unanswered means nothing runs. After your no, the same thing can't be asked again for an hour; one you didn't
+   answer can be asked again at any time.
 
 A script or file is copied when the agent asks. That copy is what you see and what runs; changing the file afterwards changes nothing.
 One job can hold many steps and takes one approval. It stops at the first step that fails.

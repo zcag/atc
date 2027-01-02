@@ -225,7 +225,7 @@ func (s *Service) ask(a Ask) (*request, error) {
 		return r, nil
 	}
 	if s.cold[whole].After(s.now()) {
-		return nil, refusal("they said no to this, or didn't answer, within the last hour. Don't ask again; carry on without it, or tell them in your conversation what you need and why")
+		return nil, refusal("they said no to this within the last hour. Don't ask again; carry on without it, or tell them in your conversation what you need and why")
 	}
 	if !s.enrolled() {
 		return nil, refusal("no passkey is enrolled on this machine yet, so nobody can approve. They run: sudo atc-root enroll")
@@ -445,7 +445,7 @@ func (s *Service) decide(id string, hash string, yes, hour bool) error {
 
 func (s *Service) end(r *request, state string) {
 	r.State, r.ended = state, s.now()
-	if state == Denied || state == Expired {
+	if state == Denied {
 		s.cold[r.whole()] = s.now().Add(coolTTL)
 	}
 	s.changed(r)

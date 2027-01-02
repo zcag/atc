@@ -222,11 +222,14 @@ func TestDenyAndSilence(t *testing.T) {
 	if code, _ := web(s, "POST", "/r/"+r.Code+"/approve", k.sign(ch)); code == 204 || state(s, r) != Expired {
 		t.Error("approved after its time:", state(s, r))
 	}
-	if _, err := s.ask(cmd("echo", "b")); err == nil {
-		t.Error("asked again right after silence")
+	if again := mustAsk(t, s, cmd("echo", "b")); again == r || state(s, again) != Waiting {
+		t.Error("silence counted as an answer:", state(s, again))
+	}
+	if _, err := s.ask(cmd("echo", "a")); err == nil {
+		t.Error("a no wore off early")
 	}
 	ck.at = ck.at.Add(coolTTL)
-	mustAsk(t, s, cmd("echo", "b"))
+	mustAsk(t, s, cmd("echo", "a"))
 }
 
 func TestHour(t *testing.T) {
