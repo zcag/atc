@@ -198,7 +198,7 @@ kbd { font-family: var(--mono); font-size: var(--fs-micro); }
 .appbar > span { flex: 1 1 100%; min-width: 0; }
 .appbar .icon { position: absolute; top: var(--s1); right: var(--s1); }
 .appbar:has(.icon) > span { padding-right: var(--s5); }
-.toast .tmsg { min-width: 0; }
+.toast .tmsg { min-width: 0; overflow-wrap: anywhere; }
 .toast .tundo { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 var(--s2); border: 0; border-radius: var(--r2); background: none; color: inherit; font: inherit; font-weight: 600; white-space: nowrap; }
 .toast .tundo:hover { background: color-mix(in oklch, var(--toast-ink) 12%, transparent); }
 .toast .tundo svg { width: 14px; height: 14px; }

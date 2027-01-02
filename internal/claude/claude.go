@@ -230,7 +230,10 @@ func (c CLI) RemoveFrom(ctx context.Context, p Profile, id string) error {
 			_, err = c.run(ctx, p, "", "rm", id, "--discard-unpushed", tok)
 		}
 	}
-	return err
+	if err != nil {
+		return keptReason(ctx, err)
+	}
+	return nil
 }
 
 func (c CLI) Print(ctx context.Context, model, system, input string) (string, error) {
