@@ -66,6 +66,10 @@ object Calls {
     private const val KEEP = 200
     private const val TAIL_MS = 250L
 
+    /** The least time Telecom sees an outgoing call dialing. Android Auto loads the caller's picture again for each state
+     *  and shows whichever load ends last, so a call active at once could stay "Dialing" on the car's screen. */
+    private const val DIALING_MS = 1_500L
+
     fun extended(log: List<Turn>, yours: Boolean, who: String, text: String): List<Turn> {
         val last = log.lastOrNull()
         return if (last != null && last.yours == yours && last.who == who) log.dropLast(1) + last.copy(parts = last.parts + text)
@@ -219,6 +223,8 @@ object Calls {
             delay(if (incoming) 60_000 else 20_000)
             wire.send(Wire.Ended("no answer"))
         }
+        val added = SystemClock.elapsedRealtime()
+        var settling: Job? = null
         var answered = !incoming
         var ended: String? = null
         var tail: Job? = null
@@ -315,7 +321,10 @@ object Calls {
                         Wire.Active -> {
                             timeout.cancel()
                             if (state.value.phase != Phase.Active) {
-                                if (!incoming) tele.setActive()
+                                if (!incoming) settling = launch {
+                                    delay(added + DIALING_MS - SystemClock.elapsedRealtime())
+                                    tele.setActive()
+                                }
                                 voice.start(line)
                                 update { copy(phase = Phase.Active, since = SystemClock.elapsedRealtime()) }
                                 CallService.start(app)
@@ -332,6 +341,7 @@ object Calls {
                     "declined" -> DisconnectCause.REJECTED
                     else -> if (incoming && !answered) DisconnectCause.MISSED else DisconnectCause.REMOTE
                 }
+                settling?.cancel()
                 tele.disconnect(cause)
                 (watchers + timeout).forEach { it.cancel() }
                 tail?.cancel()
