@@ -201,6 +201,13 @@ func All() []Cap {
 			Fix:    Fix{Command: "atc voice install", Text: "The voice engine answers it, so this comes with calls. A service of your own that answers /api/voices works too: enter its address here.", Guide: "calls"},
 		},
 		{
+			ID: "face", Title: "Live faces", Group: Calls, Optional: true, Why: "Draws a character as video while it speaks, from the voice itself. Without it the drawn characters still move with the voice.",
+			Fields: []Field{{Key: "ATC_CALL_FACE", Label: "Face service address", Hint: "http://127.0.0.1:8843", URL: true}},
+			Needs:  []string{"talker"}, Check: checkFace,
+			Fix:  Fix{Text: "Run a service that speaks atc's face protocol, set TALK_FACE in voice.env to its /voice and its address here.", Guide: "calls#live-faces"},
+			Cost: "A GPU while a call with such a character is on.",
+		},
+		{
 			ID: "persons", Title: "Persons", Group: Calls, Optional: true, Why: "Who the assistant is in each language: a name, a character, a room and a voice.",
 			Check: checkPersons,
 			Fix:   Fix{Command: "atc app characters", Text: "Downloads the built-in characters and rooms. Your own go in the same place, personas/ and personas/_rooms/ in the app folder. Persons are changed under Settings, Persons.", Guide: "calls"},

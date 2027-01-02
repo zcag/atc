@@ -265,6 +265,7 @@ func serve(args []string) error {
 		CallTestLine: os.Getenv("ATC_CALL_TEST_LINE"),
 		CallNumber:   os.Getenv("ATC_CALL_LINE_NUMBER"),
 		CallVoices:   os.Getenv("ATC_CALL_VOICES"),
+		CallFace:     os.Getenv("ATC_CALL_FACE"),
 		Pal:          strings.TrimRight(os.Getenv("ATC_PAL"), "/"),
 		PalToken:     os.Getenv("ATC_PAL_TOKEN"),
 		Wisp:         strings.TrimRight(os.Getenv("ATC_WISP"), "/"),

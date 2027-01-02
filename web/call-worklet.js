@@ -50,13 +50,18 @@ class Down extends AudioWorkletProcessor {
     this.frac = 0;
     this.hold = MIN_HOLD + 1;
     this.holdMax = this.hold;
+    this.number = NaN;
     this.buffering = true;
     this.started = false;
     this.clean = currentTime;
     this.report = currentTime;
     this.s = { played: 0, underruns: 0, dropped: 0, deepest: 0 };
     this.port.onmessage = (e) => {
-      if (e.data instanceof ArrayBuffer) this.q.push(new Int16Array(e.data));
+      if (e.data instanceof ArrayBuffer) {
+        const f = new Int16Array(e.data);
+        f.n = this.number++;
+        this.q.push(f);
+      } else if (e.data.at != null) this.number = e.data.at;
       else if (e.data === "flush") { this.q = []; this.cur = null; }
     };
   }
@@ -95,6 +100,7 @@ class Down extends AudioWorkletProcessor {
       this.s.dropped++;
     }
     this.s.played++;
+    if (f.n % 5 === 0) this.port.postMessage({ playing: f.n, when: currentTime });
     return f;
   }
 

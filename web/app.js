@@ -2382,7 +2382,7 @@ async function personaList() {
   const index = await (await fetch(PERSONAS + "index.json")).json();
   const all = index.personas || [];
   const kinds = await Promise.all(all.map(({ name }) => fetch(`${PERSONAS}${name}/persona.json`).then((r) => r.json()).then((p) => p.kind).catch(() => null)));
-  const usable = all.map((p, i) => [p.name, kinds[i]]).filter(([, k]) => ["illustration", "footage", "rig"].includes(k));
+  const usable = all.map((p, i) => [p.name, kinds[i]]).filter(([, k]) => ["illustration", "footage", "rig", "live"].includes(k));
   return { names: ["orb", ...usable.map(([n]) => n)], kinds: Object.fromEntries(usable), revs: Object.fromEntries(all.map((p) => [p.name, p.rev])), def: index.default || "orb" };
 }
 
@@ -2499,7 +2499,7 @@ function Drawn({ name, background, state, on, onTap }) {
   now.current = state;
   useEffect(() => {
     let stop = null, gone = false;
-    persona(ref.current, `${PERSONAS}${name}/`, () => { const [you] = Call.levels(), [it, lo, hi] = Call.speech(); return { state: now.current, you, it, lo, hi }; }, { background: background && ROOMS + background })
+    persona(ref.current, `${PERSONAS}${name}/`, () => { const [you] = Call.levels(), [it, lo, hi] = Call.speech(); return { state: now.current, you, it, lo, hi, at: Call.playing() }; }, { background: background && ROOMS + background })
       .then((s) => (gone ? s() : (stop = s)))
       .catch((e) => console.warn("persona", name, e));
     return () => { gone = true; stop?.(); };

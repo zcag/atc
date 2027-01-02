@@ -8,6 +8,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -51,6 +52,34 @@ func (s *Server) callLine(w http.ResponseWriter, r *http.Request) {
 	}()
 	err = relay(ctx, up, down, nil)
 	log.Printf("call: app line closed (%v)", err)
+}
+
+// callFace passes the picture of a live character ("kind": "live") from the face service to the call screen. The pictures have a
+// connection of their own, so a slow one can't hold up the voice.
+func (s *Server) callFace(w http.ResponseWriter, r *http.Request) {
+	if s.CallFace == "" {
+		http.Error(w, "atc on "+s.Host+" has no face service (ATC_CALL_FACE)", http.StatusNotFound)
+		return
+	}
+	up, _, err := websocket.Dial(r.Context(), strings.Replace(s.CallFace, "http", "ws", 1)+"/face?character="+url.QueryEscape(r.URL.Query().Get("character")), nil)
+	if err != nil {
+		http.Error(w, "face service: "+err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer up.CloseNow()
+	up.SetReadLimit(4 << 20)
+	down, err := websocket.Accept(w, r, nil)
+	if err != nil {
+		return
+	}
+	defer down.CloseNow()
+	ctx, cancel := context.WithCancel(r.Context())
+	defer cancel()
+	go func() {
+		defer cancel()
+		relay(ctx, down, up, nil)
+	}()
+	relay(ctx, up, down, nil)
 }
 
 // relayTrace keeps, for each of the assistant's audio frames passed to the phone, how long after the previous one it came

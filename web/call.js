@@ -15,7 +15,7 @@ const subs = new Set();
 const emit = () => subs.forEach((f) => f());
 const set = (p) => { st = { ...st, ...p }; emit(); };
 
-let bell = null;
+let bell = null, heard = null;
 let ctx, mic, up, down, ears, voice, ws, live = false, lostAt = 0, closed = true, stats = {}, timers = [], lock = null, sink = null, tail = 0, held = false;
 const closedMic = () => st.muted || (st.ptt && !st.talking && !tail);
 const applyMic = () => up?.port.postMessage({ quiet: closedMic() });
@@ -28,6 +28,11 @@ export const Call = {
   subscribe(f) { subs.add(f); return () => subs.delete(f); },
   levels: () => [closedMic() ? 0 : rms(ears), voice?.level() || 0],
   speech: () => voice?.speech() || [0, 0, 0],
+  /** Where the speaker is in the call's sound, in ms, as the talker numbers it ("at"); -1 when nothing is playing. */
+  playing() {
+    const since = heard && ctx ? ctx.currentTime - (ctx.outputLatency || 0) - heard.when : 1;
+    return since < 1 ? heard.playing * 20 + since * 1000 : -1;
+  },
   supported: () => !!(navigator.mediaDevices?.getUserMedia && window.AudioWorkletNode && window.WebSocket),
 
   async dial() {
@@ -124,7 +129,10 @@ async function connect() {
     src.connect(new BiquadFilterNode(ctx, { type: "lowpass", frequency: 7000 })).connect(up).connect(ctx.destination);
     src.connect(ears);
     down = new AudioWorkletNode(ctx, "call-down", { numberOfInputs: 0, numberOfOutputs: 1, outputChannelCount: [1] });
-    down.port.onmessage = (e) => (stats = e.data);
+    down.port.onmessage = ({ data: d }) => {
+      if (d.playing == null) stats = d;
+      else heard = d;
+    };
     voice = voiceTap(ctx, down);
   } catch (e) {
     return end({ NotAllowedError: "no microphone permission", NotFoundError: "no microphone found" }[e.name] || e.message || String(e)), false;
@@ -193,6 +201,7 @@ function open(hello, more) {
       if (again && st.ptt && !tail) send({ cmd: st.talking ? "talk-down" : "talk-up" });
     } else if (o.event === "ended") end(WHY[o.why] || o.why || "ended");
     else if (o.event === "persona") persona(o);
+    else if (o.event === "at") down?.port.postMessage({ at: o.n });
   };
   w.onclose = (e) => dropped(w, e.reason || "line closed");
 }
@@ -264,7 +273,7 @@ function teardown() {
   mic?.getTracks().forEach((t) => t.stop());
   sink?.pause();
   ctx?.close();
-  ctx = mic = up = down = ears = voice = sink = null;
+  ctx = mic = up = down = ears = voice = sink = heard = null;
   lock?.release().catch(() => {});
   lock = null;
 }

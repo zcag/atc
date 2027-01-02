@@ -31,6 +31,24 @@ switches; its next sentence is in the new voice. It runs `atc voice find` and `a
 the machine that runs the calls. Searching needs the `elevenlabs` engine ([settings](../voice/README.md#settings-configatcvoiceenv));
 with any other, `atc voice use` picks among that engine's voices.
 
+## Live faces
+
+A character can be video of a person, drawn while they speak from the voice itself, by a service of yours on a GPU. atc ships
+the plumbing, not a service. Set its address in Settings (`ATC_CALL_FACE`), `TALK_FACE=ws://<address>/voice` in `voice.env`, and
+add a character: a folder in `personas/` with `persona.json` `{"kind": "live", "face": "<name at the service>", "files": ["poster.jpg"]}`
+and a `poster.jpg` of them, listed in `index.json`. The service answers:
+
+- **`/voice`**, which the talker connects to during a call. Text: `{"rate": 24000, "state": "listening"}` (and each change), and
+  `{"cut": n}` when frames from number n on will not play after all. Binary: `[u32 n now][u32 n of this frame][20 ms of s16le]`,
+  little endian, up to 2 s before the frame plays; a message without sound is the clock, 50 a second. It may answer
+  `{"hold_ms": N}`: how much of a reply it has to hear before the first sound, which delays the start of each reply by that.
+- **`/face?character=<name>`**, one connection per screen. Binary: `[u32 ms][u8 1 for a key frame][VP8]`, square pictures, ms on the clock
+  where frame n starts at 20 n. Text is ignored.
+- **`/status`**: `{"people": ["<name>"]}`.
+
+The pictures have a connection of their own, and a screen shows each one when its speaker reaches that moment, so a slow
+picture never holds up the voice.
+
 ## Your own voice server
 
 The voice can come from a server of yours instead of an engine on this machine: a GPU box with Higgs or Kokoro, or a hosted

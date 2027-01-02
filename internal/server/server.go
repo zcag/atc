@@ -96,6 +96,8 @@ type Server struct {
 	CallNumber string
 	// CallVoices is the voice service, which lists the voices calls can speak with and keeps the pick.
 	CallVoices string
+	// CallFace is the face service, which draws live characters from the voice as it is spoken.
+	CallFace string
 	// Pal is a pal launcher's remote address, whose embed.js the page loads for pal's bar and panel (ATC_PAL); PalToken is pal's token for atc's site, needed off the tailnet.
 	Pal, PalToken string
 	// Wisp is an inbox's address (ATC_WISP) whose embed.js draws its links under the transcript's messages; WispHosts are
@@ -368,6 +370,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/dial", s.dial)
 	mux.HandleFunc("POST /api/dial", s.dial)
 	mux.HandleFunc("GET /api/call/line", s.callLine)
+	mux.HandleFunc("GET /api/call/face", s.callFace)
 	mux.HandleFunc("POST /api/call/diag", s.callDiag)
 	mux.HandleFunc("GET /api/sessions/{sid}/stream", s.hubStream)
 	mux.HandleFunc("GET /api/debug/profile", pprof.Profile)

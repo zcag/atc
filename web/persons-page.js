@@ -4,7 +4,7 @@ import { usePortrait } from "./portrait.js";
 
 export const ROOMS = "/app/personas/_rooms/";
 const WORDS = { orb: "A glass sphere that swirls with the voices" };
-const KINDS = { rig: "A drawn portrait that looks, nods and talks", illustration: "A drawn portrait", footage: "A filmed portrait" };
+const KINDS = { rig: "A drawn portrait that looks, nods and talks", illustration: "A drawn portrait", footage: "A filmed portrait", live: "A face drawn live from the voice" };
 const takesRoom = (look, c) => look.kinds[c] === "rig";
 const title = (t) => t[0].toUpperCase() + t.slice(1);
 

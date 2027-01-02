@@ -18,10 +18,12 @@ import argparse, asyncio, concurrent.futures, difflib, hashlib, io, json, os, ra
 import aiohttp
 import soxr, numpy as np, onnxruntime
 import eleven
+from face import Face
 from langpack import Pack, agreement, fill, first_language, hangup_tags, like, saved_names
 from picker import FALLBACK, Picker, Wording, bank_lines
 
 RATE, FRAME = 16000, 640
+FACE_REST_S = .5   # silence after which the face may hold the next sound back to hear more of it first
 APP_RATE = 24000
 STT_URL = os.environ.get("TALK_STT", "")
 STT_MODEL = os.environ.get("TALK_STT_MODEL", "whisper-large-v3-turbo")
@@ -323,6 +325,8 @@ class HubBrain:
 
 
 class Talk:
+    face = None
+
     def __init__(self, args, http, send_audio, send_cmd):
         self.a, self.http, self.send_audio, self.send_cmd = args, http, send_audio, send_cmd
         self.brain = HubBrain(args, http, on_knock=self.knocked)
@@ -367,6 +371,7 @@ class Talk:
         self.said_recently, self.echoing, self.leaks, self.began_at, self.leaked_at = [], False, 0, 0.0, None
         self.bye_waiting, self.answered_at, self.hello = False, None, None
         self.on_hold = False
+        self.face = Face(args.face, http, self.log) if args.face else None
         self.first_audio = {}
         self.pressed = self.released = False
 
@@ -518,6 +523,8 @@ class Talk:
         or back from a dropped line draws the right person."""
         if self.app:
             asyncio.ensure_future(self.send_cmd({"cmd": "persona", "lang": self.lang, **kw}))
+        if self.face and "state" in kw:
+            self.face.tell(state=kw["state"])
 
     def follow(self, item):
         """Once per uplink frame: the state the call screen shows, sent once it has held for 100 ms (speech between
@@ -713,6 +720,9 @@ class Talk:
         than real time, and sending each at once put silence between them at 69 of 115 reply starts."""
         played_until = time.monotonic()
         idle = True
+        face = self.face if self.app else None
+        if face:
+            face.open()
         while True:
             now = time.monotonic()
             if now > played_until:
@@ -722,8 +732,16 @@ class Talk:
                 await asyncio.sleep(0.01)
                 continue
             quiet = self.paused or self.holding or self.on_hold or self.outbox.empty() or idle and not self.ready(self.outbox._queue[0][0])
+            if face:
+                face.tell(rate=self.rate)
+                if not quiet and idle and now - self.last_voice > FACE_REST_S:
+                    quiet = face.waits(self.outbox._queue)
             item, frame = (None, bytes(self.frame)) if quiet else self.outbox.get_nowait()
             idle = item is None
+            if face:
+                if face.n % 50 == -1 % 50:
+                    await self.send_cmd({"cmd": "at", "n": face.n + 1})
+                face.sent(self.outbox._queue, item is not None, item is not None and not self.outbox.empty())
             await self.send_audio(frame)
             self.place("out", self.recorded(frame))
             self.follow(item)
@@ -738,6 +756,8 @@ class Talk:
         cut = next((it[0] for it in self.speaking if len(it) == 4), None)
         while not self.outbox.empty():
             self.outbox.get_nowait()
+        if self.face:
+            self.face.cut()
         self.speaking.clear()
         self.first_audio.clear()
         self.converting.clear()
@@ -1321,6 +1341,8 @@ class Talk:
     def interrupt_quietly(self):
         while not self.outbox.empty():
             self.outbox.get_nowait()
+        if self.face:
+            self.face.cut()
         self.speaking.clear()
         self.first_audio.clear()
         self.converting.clear()
@@ -1459,6 +1481,8 @@ class Talk:
                 json.dump({"end": time.time()}, f)
         if self.speaking_task:
             self.speaking_task.cancel()
+        if self.face:
+            self.face.close()
         n = max(len(self.track["in"]), len(self.track["out"]))
         l, r = (np.frombuffer(bytes(self.track[s]).ljust(n, b"\0"), np.int16) for s in ("in", "out"))
         with wave.open(os.path.join(self.dir, "call.wav"), "wb") as w:
@@ -1902,6 +1926,7 @@ if __name__ == "__main__":
     p.add_argument("--ack-ms", type=int, default=2500, help="ms after their turn with nothing from Claude before a thinking phrase (0 = never)")
     p.add_argument("--reopen-ms", type=int, default=700, help="ms of speech that take back a turn already sent to Claude")
     p.add_argument("--barge-words", type=int, default=3, help="words (not hı hı, evet...) that make an overlap a real interruption")
+    p.add_argument("--face", default=os.environ.get("TALK_FACE", ""), help="a service that draws who is on the line from the voice (face.py), ws://host:port/voice; empty = none")
     p.add_argument("--picker", default=os.environ.get("TALK_PICKER", ""), help="the picker's llama.cpp server (picker.py): fillers, greetings, tool and hold lines; empty = today's rules")
     p.add_argument("--picker-ms", type=int, default=2000, help="ms the picker gets to choose a filler, from when the turn is sent")
     p.add_argument("--picker-greet-ms", type=int, default=400, help="ms the picker gets to choose the greeting")

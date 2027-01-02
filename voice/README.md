@@ -14,6 +14,7 @@ atc app ── atc (/api/call/line) ── call.py :8807 ── talk.py ── a
 | `call.py` | the call line: app calls, and with `DELTA_CALL_BRIDGE=1` a phone over adb (`device/`, SIM and WhatsApp) |
 | `talk.py` | the conversation on a call, one per line (`--line app`, `--line device`) |
 | `ttsd.py` | streaming TTS over HTTP; `--engine` names one or more engines |
+| `face.py` | sends the call's voice to a face service, early and numbered |
 | `langpack.py`, `lang/<code>.json` | every word in a language (below) |
 | `fetch.py` | downloads models and the TTS venv for the configured languages and engines; safe to rerun |
 | `deploy.sh` | fetch, install the units, restart each only between calls; on macOS through `atc voice unit`, which is launchd's side |
@@ -40,6 +41,7 @@ atc app ── atc (/api/call/line) ── call.py :8807 ── talk.py ── a
 | `TALK_STATE` | `~/.local/state/atc/voice` | `calls/<talk-time>/`, `calls.jsonl`, `voice.json` (the voice per language), `eleven.json` (what an ElevenLabs voice was picked with) |
 | `DELTA_CALL_BRIDGE`, `DELTA_CALL_PORT`, `DELTA_CALL_HOST`, `DELTA_CALL_DIAL_ALLOW`, `ANDROID_SERIAL` | `0`, `8807`, `127.0.0.1` (empty is every interface), none, adb's pick | the line |
 | `HIGGS_DIR`, `HIGGS_VOICES`, `HIGGS_URL` | under the data dir, `:8841` | Higgs, on a GPU, set up by hand |
+| `TALK_FACE` | empty | a face service's `/voice` (`ws://host:port/voice`), which draws live characters from the voice ([docs](../docs/calls.md#live-faces)) |
 | `TALK_PICKER`, `PICKER_DIR` | empty, `~/.local/share/atc/voice/picker` | the picker (below): `http://127.0.0.1:8842` turns it on, add `delta-picker` to the units; empty is the rules without it |
 
 ## Another voice, during a call

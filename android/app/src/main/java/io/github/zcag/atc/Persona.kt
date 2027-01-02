@@ -237,7 +237,7 @@ class PersonaHost(c: Context) : FrameLayout(c), Persona {
         enter(runCatching {
             when (made?.second?.optString("kind")) {
                 "head3d" -> Head3D(context, made.first, made.second)
-                "illustration", "footage", "rig" -> WebPersona(context, made.first, Prefs(context).server.orEmpty().trimEnd('/'), background)
+                "illustration", "footage", "rig", "live" -> WebPersona(context, made.first, Prefs(context).server.orEmpty().trimEnd('/'), background)
                 else -> Orb(context)
             }
         }.onFailure { Log.w("atc", "persona: ${it.message}") }.getOrElse { Orb(context) })

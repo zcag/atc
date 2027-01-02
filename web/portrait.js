@@ -36,6 +36,7 @@ export function usePortrait(character, background, rev, kind) {
   const [url, setUrl] = useState(null);
   useEffect(() => {
     setUrl(null);
+    if (kind === "live") setUrl(`/app/personas/${character}/poster.jpg?${rev || 0}`);
     if (kind !== "rig") return;
     let gone = false;
     portrait(character, background || "", rev).then((u) => !gone && setUrl(u), (e) => console.warn("portrait", character, e));

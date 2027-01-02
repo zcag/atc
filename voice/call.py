@@ -664,8 +664,8 @@ async def pump():
 async def command(msg, line=None):
     """A talker's command, for its own line; a client of every line (or HTTP) is routed as before the split: by via,
     then to whichever line has a call."""
-    on_app = line == "app" or line is None and (msg.get("via") == "app" or app.get("phase") and msg.get("cmd") in ("answer", "hangup", "mute", "persona", "flush"))
-    if msg.get("cmd") in ("persona", "flush"):
+    on_app = line == "app" or line is None and (msg.get("via") == "app" or app.get("phase") and msg.get("cmd") in ("answer", "hangup", "mute", "persona", "flush", "at"))
+    if msg.get("cmd") in ("persona", "flush", "at"):
         if app.get("phase") == "active" and on_app:
             if msg["cmd"] == "persona":
                 face.update((k, msg[k]) for k in FACE_KEPT if k in msg)

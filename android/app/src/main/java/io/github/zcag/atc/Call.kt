@@ -103,6 +103,8 @@ object Calls {
      *  levels(): at that gain most of a sentence sits at 1, and a mouth learns nothing from it. */
     fun speech() = voice?.heard()?.let { h -> FloatArray(3) { minOf(1f, h[it] * Voice.SPEECH_GAIN) } } ?: FloatArray(3)
 
+    fun playing() = voice?.playing() ?: -1L
+
     fun persona(o: JSONObject) {
         val f = face.value
         val next = f.copy(
@@ -367,6 +369,7 @@ class Line(private val c: Context, private val url: String, private val voice: V
                     "ended" -> wire.trySend(Calls.Wire.Ended(ended(o.optString("why"))))
                     "persona" -> ui.post { Calls.persona(o) }
                     "flush" -> voice.flush()
+                    "at" -> voice.at(o.optLong("n"))
                 }
             }
 
@@ -457,7 +460,9 @@ class Voice {
     @Volatile private var micZero = 0
     @Volatile private var withheld = 0
     @Volatile private var running = false
-    private val queue = LinkedBlockingDeque<ByteArray>()
+    private class Frame(val pcm: ByteArray, val n: Long)
+    private val queue = LinkedBlockingDeque<Frame>()
+    @Volatile private var number = -1L
     private var hold = MIN_HOLD + 1
     private var underruns = 0
     private var dropped = 0
@@ -474,7 +479,7 @@ class Voice {
     private var speechDropped = 0
     private var breaks = 0
     private var breakMs = 0L
-    private class Heard(val at: Long, val v: FloatArray)
+    private class Heard(val at: Long, val v: FloatArray, val n: Long = -1)
     private val heard = java.util.concurrent.ConcurrentLinkedDeque<Heard>()
     @Volatile private var now = Heard(0, FloatArray(3))
     private var low = 0f
@@ -484,17 +489,35 @@ class Voice {
      *  once nothing has played for a little while (an underrun, the end of a reply). */
     fun heard(): FloatArray {
         val t = SystemClock.elapsedRealtime()
+        val h = latest(t)
+        return if (t - h.at > 120) FloatArray(3) else h.v
+    }
+
+    /** The next frame to arrive is the talker's number [n]; the ones after it count on from there. */
+    fun at(n: Long) {
+        number = n
+    }
+
+    /** Where the speaker is in the talker's sound, in ms, or -1 when nothing has played for a second. */
+    fun playing(): Long {
+        val t = SystemClock.elapsedRealtime()
+        val h = latest(t)
+        return if (h.n < 0 || t - h.at > 1000) -1 else h.n * 20 + (t - h.at)
+    }
+
+    @Synchronized
+    private fun latest(t: Long): Heard {
         while (true) {
             val h = heard.peekFirst() ?: break
             if (h.at > t) break
             now = heard.pollFirst() ?: break
         }
-        return if (t - now.at > 120) FloatArray(3) else now.v
+        return now
     }
 
     /** Loudness overall and in a low and a high band of one frame, as one-pole filters see them, stamped with when
      *  the speaker plays it: a written frame waits behind the track's buffer. */
-    private fun measure(frame: ByteArray, delay: Long) {
+    private fun measure(frame: ByteArray, delay: Long, n: Long) {
         val a = .167f
         val b = .545f
         var all = 0.0
@@ -508,9 +531,9 @@ class Voice {
             lo += low * low
             hi += (v - high) * (v - high)
         }
-        val n = frame.size / 2
-        val k = { e: Double -> Math.sqrt(e / n).toFloat() }
-        heard.offerLast(Heard(SystemClock.elapsedRealtime() + delay, floatArrayOf(k(all), k(lo), k(hi))))
+        val size = frame.size / 2
+        val k = { e: Double -> Math.sqrt(e / size).toFloat() }
+        heard.offerLast(Heard(SystemClock.elapsedRealtime() + delay, floatArrayOf(k(all), k(lo), k(hi)), n))
         while (heard.size > 64) heard.pollFirst()
     }
 
@@ -531,7 +554,7 @@ class Voice {
             spike = gap
             spikeAt = now
         }
-        queue.offer(frame)
+        queue.offer(Frame(frame, if (number < 0) -1 else number++))
     }
 
     private fun silent(f: ByteArray) = f.all { it == 0.toByte() }
@@ -644,7 +667,7 @@ class Voice {
                 }
                 deepest = maxOf(deepest, queue.size)
                 trim()
-                val speech = !silent(f)
+                val speech = !silent(f.pcm)
                 if (dry && speech && lastSpeech) {
                     breaks++
                     breakMs += now - lastPlayed - 20
@@ -653,8 +676,9 @@ class Voice {
                 lastSpeech = speech
                 lastPlayed = now
                 played++
-                track.write(if (held) silence else f, 0, f.size)
-                measure(if (held) silence else f, 1000L * track.bufferSizeInFrames / OUT_RATE)
+                val pcm = if (held) silence else f.pcm
+                track.write(pcm, 0, pcm.size)
+                measure(pcm, 1000L * track.bufferSizeInFrames / OUT_RATE, f.n)
             }
         } finally {
             trace(line)
@@ -672,14 +696,14 @@ class Voice {
         var shed = 0
         val it = queue.iterator()
         while (shed < extra && it.hasNext()) {
-            if (silent(it.next())) {
+            if (silent(it.next().pcm)) {
                 it.remove()
                 shed++
             }
         }
         dropped += shed
         while (queue.size > MAX_QUEUE) {
-            if (!silent(queue.poll() ?: break)) speechDropped++
+            if (!silent((queue.poll() ?: break).pcm)) speechDropped++
             dropped++
         }
     }

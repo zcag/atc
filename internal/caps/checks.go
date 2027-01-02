@@ -588,6 +588,24 @@ func checkVoices(ctx context.Context, env Env) Result {
 	return Result{OK, fmt.Sprintf("%d voices in %d languages.", n, len(langs))}
 }
 
+func checkFace(ctx context.Context, env Env) Result {
+	u := env.Get("ATC_CALL_FACE")
+	if u == "" {
+		return Result{Missing, "Not set up."}
+	}
+	code, b, err := fetch(ctx, strings.TrimRight(u, "/")+"/status")
+	if err != nil {
+		return down(u, err)
+	}
+	var st struct {
+		People []string `json:"people"`
+	}
+	if code != 200 || json.Unmarshal(b, &st) != nil {
+		return Result{Broken, fmt.Sprintf("%s answers, but not as a face service (%d).", site(u), code)}
+	}
+	return Result{OK, fmt.Sprintf("It can draw %d.", len(st.People))}
+}
+
 func checkPush(ctx context.Context, env Env) Result {
 	if len(env.Devices) == 0 {
 		return Result{Missing, "No phone is registered, so nothing pushes."}

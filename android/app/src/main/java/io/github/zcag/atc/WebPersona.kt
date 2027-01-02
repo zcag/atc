@@ -23,6 +23,8 @@ class WebPersona(c: Context, private val dir: File, private val server: String, 
     private var go: (() -> Unit)? = null
     private var ready = false
     private var state = "listening"
+    @Volatile private var pictures: Pictures? = null
+    private var gone = false
 
     init {
         setBackgroundColor(Color.TRANSPARENT)
@@ -63,9 +65,30 @@ class WebPersona(c: Context, private val dir: File, private val server: String, 
         return true
     }
 
+    override fun onDetachedFromWindow() {
+        gone = true
+        pictures?.close()
+        pictures = null
+        super.onDetachedFromWindow()
+    }
+
     private inner class Bridge {
         @JavascriptInterface
         fun levels(): String = Calls.speech().let { "${Calls.levels().first},${it[0]},${it[1]},${it[2]}" }
+
+        /** A live character (web/live.js): its video comes over a socket of the app's own, for the login and the pinned
+         *  certificate, and the page takes what has arrived on every frame. */
+        @JavascriptInterface
+        fun openFace(name: String) {
+            post { if (pictures == null && !gone) pictures = Pictures(context, "$server/api/call/face?character=" + Uri.encode(name)) }
+        }
+
+        @JavascriptInterface
+        fun pictures(): String = pictures?.take().orEmpty()
+
+        /** Where the speaker is in the call's sound, in ms, as the talker numbers it. -1 when nothing is playing. */
+        @JavascriptInterface
+        fun playing(): Double = Calls.playing().toDouble()
 
         @JavascriptInterface
         fun drawn() = post {
