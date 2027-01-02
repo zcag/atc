@@ -56,6 +56,12 @@ class Feed(unittest.TestCase):
             self.assertEqual(f.seen, f.played)
             self.assertEqual(min(f.played), 20 + hold)
 
+    def test_earlier_when_asked(self):
+        f, out = make(), voice(200)
+        f.ahead = 150
+        tick(f, out, True)
+        self.assertEqual(max(f.seen), 150)
+
     def test_known_early(self):
         f, out = make(), voice(60)
         tick(f, out, True)

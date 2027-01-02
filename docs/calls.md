@@ -40,8 +40,9 @@ and a `poster.jpg` of them, listed in `index.json`. The service answers:
 
 - **`/voice`**, which the talker connects to during a call. Text: `{"rate": 24000, "state": "listening"}` (and each change), and
   `{"cut": n}` when frames from number n on will not play after all. Binary: `[u32 n now][u32 n of this frame][20 ms of s16le]`,
-  little endian, up to 2 s before the frame plays; a message without sound is the clock, 50 a second. It may answer
-  `{"hold_ms": N}`: how much of a reply it has to hear before the first sound, which delays the start of each reply by that.
+  little endian, up to 2 s before the frame plays unless it asks for more; a message without sound is the clock, 50 a second. It may answer
+  `{"hold_ms": N, "ahead_ms": M}`: how much of a reply it has to hear before the first sound, which delays the start of each
+  reply by that, and how early it wants the rest (up to 5 s).
 - **`/face?character=<name>`**, one connection per screen. Binary: `[u32 ms][u8 1 for a key frame][VP8]`, square pictures, ms on the clock
   where frame n starts at 20 n. Text is ignored.
 - **`/status`**: `{"people": ["<name>"]}`.
